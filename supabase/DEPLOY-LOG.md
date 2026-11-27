@@ -478,7 +478,7 @@ Dy gjetje që ndryshojnë dizajnin e klientit (të vendosura te shtresa, jo të 
    dhe pastrimi numëron rreshtat me `return=representation` — si te §39, kur `rows()` i
    ngatërroi GET me POST. Edhe këtu u kap me matje, jo me fat.
 
-**Në klient** (`.build/sbseam.js`, `reinstall-seam.py` → `index.html` 412 627 kark):
+**Në klient** (`.build/sbseam.js` → `index.html`, pas §44: 414 086 kark · 4 520 rreshta):
 `sbRtStart/Stop/Status/Companies/Event`, `SB_RT_TABLES` (7 tabela), debounce 350 ms,
 watcher 3 s për ndërrimin e kompanisë (vetëm kur dokumenta është `visible`, që testet të
 mos lërë timerë), `sbLiveBadge()` („● live · N brenda"), dhe **porta e hyrjes** me markë SVG
@@ -495,4 +495,40 @@ placeholder (para §43: 177); `pages-sim` → 4 skedarë · asnjë rrjedhje. `pg
 është kufizim i `libpg-query` 16.8.3/17.8.3 (metoda nuk ekziston aty, si te §40), jo i
 gramatikës: trupa u pranuan nga Postgres 17.12 real në instancë ( ekzekutimi i 0011-s
 kthehu 13 tabela në publikim + 2 politika).
+
+## 44. Marka: nga logot e gjeneruar në asetete të faqes (27-11-2026)
+
+Përdoruesi zgjodhi logon (variantin 1 nga 2). Veç ia futëm ashtu siç ishte: burimi
+`brand/autopilot-logo.png` (2656×880 · RGB me sfond të bardhë · 637 194 bajt) u përpunua
+me matje (`python3 .build/mkbrand.py`, i ripërsëritshëm):
+
+```
+përmbajtja: x 666–2034 · y 294–576        (profil kolonash, jo koordinata të fiksuara)
+hendeku: 63 px (ndarja markë|tekst në x=1079)
+boja mesatare e errët: (37, 76, 64)        (kampionuar nga vetë imazhi)
+→ 6 asetete · 261 336 bajt gjithsej
+```
+
+Dy vendime që dolën nga matjet, jo nga zakoni:
+1. **Alfa nga lumina** — kanaçi i burimit është 255 kudo (PNG pa transparencë), prandaj
+   prerja u ndërtua me `alpha = f(236 − lumina)`; përndryshe çdo asetet merr një katror
+   të bardhë mbi sfond (kjo ndodhi në xhirimin e parë dhe u kap me
+   `getchannel('A').getextrema()` = `(0,255)` dhe cepi `alpha = 0`).
+2. **Dy variante ngjyre** — boja e errët `(37,76,64)` mbi portën e hyrjes (sfond
+   `#061c1e`) do të ishte e padukshme, prandaj ekziston `autopilot-lockup-light.png`
+   (boja → `(243,248,246)`, aksenti jeshil ruhet) përfaqësuar në `sbLogo('light')`,
+   dhe `autopilot-mark-light.png` për shiritin anësor `#101828`.
+
+Lidhja me faqen: `sbGateHtml()` merr logon reale me `onerror → sbMark(30)` (SVG inline),
+shiriti anësor `onerror → „⚡"`, koka merr `favicon-32`, `apple-touch-icon` (180),
+`theme-color #0f3c36`. Asnjë rrugë absolute: `pages-sim` tregon **10 skedarë** dhe
+verifikon çdo `./assets/…` të index.html + kokën PNG të skedarëve.
+
+Publikimi: `_config.yml exclude` + `brand` + `Unselected files` (burimi dhe varianti i
+refuzuar mbeten në git, s'sherbehen nga faqja); `.gitignore` + `Unselected files/`.
+
+Suite pas §44: `node tests/proto-test.mjs` → **505 · 505 · 0** (testi i ri 'HOSTIM: marka e
+faqes — asetete relative, favicon, rrëzim tekstual' mat 0 referenca absolute, PNG të
+vlefshme, rrëzimet dhe 6 asetete të ndjekura nga git). `pages-sim` → 10 skedarë ·
+asnjë rrjedhje · 3 referenca ./assets → ekzistojnë.
 

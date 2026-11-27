@@ -7,15 +7,15 @@ pranimeve, Bordi, eksportet xlsx/PDF, regjistrimi fiskal, zëri dhe thellimi i U
 
 | Sa | Vlera (e matur, jo e supozuar) |
 |---|---|
-| `index.html` | 412627 kark · 4499 rreshta · i vetmi skedar që kërkon shfletuesi për të punuar |
+| `index.html` | 414 086 kark · 4 520 rreshta · i vetmi skedar që kërkon shfletuesi për të punuar (plus `./assets/brand/*` për markën)|
 | `vendor/supabase-2.45.0.js` | 108 678 kark · UMD, `createClient` — SDK i vinçuar në repo, pa detyrim CDN |
 | `supabase/migrations/` | **11 skedarë**, të 11 zbatuar në instancën `uqwcccvhihwzegntoikj` (0011 = kohë-real) |
 | Struktura live | 21 tabela · 8 pamje · 1 matview · 47 politika · RLS aktive 21/21 · Postgres 17.12 |
 | Prova e identitetit | `select * from public.rls_selftest()` → **45 kontrolle · 45 kaluan · 0 dështuan** |
 | Demo live | 6 role (`manager`, `accountant`, `cashier`, `warehouse`, `marketing`, **`owner`**) · tabela e matur te §3 |
-| Suite e faqes | `node tests/proto-test.mjs` → **504 pika · 504 kaluan · 0 dështuan** (15 për hostimin) |
+| Suite e faqes | `node tests/proto-test.mjs` → **505 pika · 505 kaluan · 0 dështuan** (16 për hostimin) |
 | Kohë-real | kanale private `autopilot:<companyId>` · **14/14** pohime mbi REST+WebSocket (`node .build/realtime-tenant.mjs`) · 2 kompani demo |
-| Faqja live | <https://genilufra-droid.github.io/eardhmja/> (built nga `286055b`; `f3539ed` + shtresa kohë-real s’janë shtytur ende — duhet token) |
+| Faqja live | <https://genilufra-droid.github.io/eardhmja/> · derisa të shtyhet `21fba4c`+marka (duhet tokeni yt), shërben ndërtimi nga `286055b` |
 
 ---
 
@@ -34,7 +34,7 @@ Verifikimi që u bë mbi faqen live (sha256 i njëjtë me skedarët lokalë, `cu
 
 | Kërkesa | E matur |
 |---|---|
-| `GET /eardhmja/` | `200` · 403 421 kark · sha256 `0ac65da2…` **identike** me `index.html` · `<html lang="sq">` |
+| `GET /eardhmja/` | `200` · 403 421 kark *(build i atij momenti, `286055b`)* · sha256 `0ac65da2…` **identike** me `index.html` · `<html lang="sq">` |
 | `GET /eardhmja/vendor/supabase-2.45.0.js` | `200` · 108 678 kark · identik |
 | `GET /eardhmja/vendor/26.supabase.js` | `200` · 221 kark · identik (chunk-u `ws` i të njëjtit UMD) |
 | `GET /eardhmja/autopilot.supabase.json` | `200` · 196 kark · identik |
@@ -125,6 +125,30 @@ Krijuar me `POST /auth/v1/signup` (jo me insert manual — shih `supabase/DEPLOY
 §42 për pronarin); `disable_signup` u kthye në `true` dhe `mailer_autoconfirm` në `false` pas
 provës (konfigurimi tregon edhe `site_url = https://genilufra-droid.github.io/eardhmja/`).
 
+## 3a. Marka dhe hyrja profesionale
+
+Logoja e zgjedhur është burimi `brand/autopilot-logo.png` (2656×880); asetet e faqes
+gjenerohen me `python3 .build/mkbrand.py` (PRNG i njëjtë → të ripërsëritshme):
+
+| Skedari | Për | Përmasa · bajt |
+|---|---|---|
+| `assets/brand/autopilot-lockup-light.png` | porta e hyrjes (sfond i errët) | 1368×282 · 36 416 |
+| `assets/brand/autopilot-lockup-dark.png` | fatura/eksperte mbi të bardhë | 1368×282 · 151 573 |
+| `assets/brand/autopilot-mark-light.png` | shiriti anësor (i errët) | 256×256 · 23 861 |
+| `assets/brand/autopilot-mark.png` | dokumente, PDF, dërgesa | 256×256 · 37 000 |
+| `assets/brand/favicon-32.png` · `favicon-180.png` | skeda e shfletuesit · apple-touch | 32 · 180 |
+
+Si punon pa u prishur kurrë:
+- çdo referencë është `./assets/...` (relativ) → funksionon nën `https://…/eardhmja/`
+  **dhe** me `file://`; testi e mat këtë (0 referenca absolute);
+- nëse aseteti s'mbërrihet (offline, `file://` pa dosje), `onerror` kthen markën inline SVG
+  te porta dhe emojin „⚡" te shiriti — faqja s'ka pamje të thyer;
+- PNG-të kontrollohen me kokë të vërtetë + madhësi në `pages-sim` dhe në testin e markës;
+- burimi (`brand/`) dhe variantet e refuzuara (`Unselected files/`) janë të përjashtuara nga
+  publikimi (`_config.yml exclude`), por mbeten në repo.
+
+Koka e faqes ka `favicon-32`, `apple-touch-icon` (180), `theme-color #0f3c36`.
+
 ## 3b. Sinkronizim kohë-real (multi-user) — si punon
 
 - **Kanal nga kompania:** `autopilot:<uuid i kompanisë>`, `private: true`. Hyrja autorizohet
@@ -160,7 +184,7 @@ node .build/parse-selftest.mjs && node .build/check-plans.mjs
 ./supabase/tools/typecheck.sh                 # Edge Functions (Deno)
 node .build/mkseed.mjs --check                # seed ↔ skema
 python3 .build/reinstall-seam.py              # ripërsërit .build/sbseam.js → index.html
-python3 .build/pages-sim.py                   # ç'do të botojë Pages (4 skedarë · pa rrjedhje)
+python3 .build/pages-sim.py                   # ç'do të botojë Pages (10 skedarë · 789 604 kark · 0 rrjedhje)
 ```
 
 Ndryshimet logjike bëhen te `.build/sbseam.js` (burimi i shtresës), jo te `index.html`;

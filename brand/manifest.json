@@ -1,0 +1,58 @@
+{
+ "source": "brand/autopilot-logo.png",
+ "assets": [
+  {
+   "file": "assets/brand/autopilot-lockup-dark.png",
+   "bytes": 151573,
+   "dim": [
+    1368,
+    282
+   ]
+  },
+  {
+   "file": "assets/brand/autopilot-lockup-light.png",
+   "bytes": 36416,
+   "dim": [
+    1368,
+    282
+   ]
+  },
+  {
+   "file": "assets/brand/autopilot-mark.png",
+   "bytes": 37000,
+   "dim": [
+    256,
+    256
+   ]
+  },
+  {
+   "file": "assets/brand/favicon-32.png",
+   "bytes": 1997,
+   "dim": [
+    32,
+    32
+   ]
+  },
+  {
+   "file": "assets/brand/autopilot-mark-light.png",
+   "bytes": 23861,
+   "dim": [
+    256,
+    256
+   ]
+  },
+  {
+   "file": "assets/brand/favicon-180.png",
+   "bytes": 10489,
+   "dim": [
+    180,
+    180
+   ]
+  }
+ ],
+ "darkInk": [
+  37,
+  76,
+  64
+ ]
+}

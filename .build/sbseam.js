@@ -416,13 +416,27 @@ function sbRtStatus() {
 }
 /* Dera e shtresës kohë-real: instaluesi (hapi 4) e fut te `supabase.rt` i derës
    publike të aplikacionit. `const` + globale: testet e thërrasin nga M, hostët nga window. */
-const __sbRtApi = { badge: sbLiveBadge, mark: sbMark, gateHtml: sbGateHtml, gate: sbGateShow, gateHide: sbGateHide, start: sbRtStart, stop: sbRtStop, status: sbRtStatus, companies: sbRtCompanies, event: sbRtEvent, tables: SB_RT_TABLES, topic: sbRtTopic };
+const __sbRtApi = { badge: sbLiveBadge, mark: sbMark, logo: sbLogo, gateHtml: sbGateHtml, gate: sbGateShow, gateHide: sbGateHide, start: sbRtStart, stop: sbRtStop, status: sbRtStatus, companies: sbRtCompanies, event: sbRtEvent, tables: SB_RT_TABLES, topic: sbRtTopic };
 window.__sbRtApi = __sbRtApi;
 
 /* ── porta e hyrjes: ekran i vetëm, me markë, kur instanca ka konfigurim por nuk ka sesion.
       Shtohet mbi prototip pa e prekur atë: mbyllet me 'Vazhdo lokal' (për punë offline)
       dhe automatikisht sapo `auth.getSession()` kthehet me përdorues. */
 const SB_GATE_ID = 'sbGate';
+function sbLogo(kind, w) {
+  const src = kind === 'dark' ? './assets/brand/autopilot-lockup-dark.png' : './assets/brand/autopilot-lockup-light.png';
+  const wid = w || 188, hei = Math.round(wid * 282 / 1368);
+  return '<img class="sblogo" src="' + src + '" alt="AutoPilot" width="' + wid + '" height="' + hei +
+    '" loading="eager" decoding="async" onerror="window.__sbLogoFail ? window.__sbLogoFail(this) : this.setAttribute(\'data-failed\',\'1\')">';
+}
+window.__sbLogoFail = (el) => {
+  try {
+    const fb = document.createElement('span');
+    fb.className = 'sblogo-fb';
+    fb.innerHTML = sbMark(30) + '<b style="color:#eef6f3;font-size:15px;margin-left:8px">AutoPilot</b>';
+    if (el.replaceWith) el.replaceWith(fb); else if (el.parentNode) el.parentNode.replaceChild(fb, el);
+  } catch (e) { }
+};
 function sbMark(size) {
   const px = size || 30;
   return '<svg viewBox="0 0 64 64" width="' + px + '" height="' + px + '" role="img" aria-label="AutoPilot" focusable="false">' +
@@ -438,7 +452,9 @@ function sbGateCss() {
     'background:radial-gradient(1100px 620px at 50% -8%,#0d3b36 0%,#061c1e 58%,#04141a 100%);color:#eef6f3}' +
     '#sbGate .gbox{width:min(430px,100%);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);' +
     'border-radius:20px;padding:26px 24px 20px;box-shadow:0 26px 70px rgba(0,0,0,.45);backdrop-filter:blur(7px)}' +
-    '#sbGate .gbrand{display:flex;align-items:center;gap:11px;margin-bottom:4px}' +
+    '#sbGate .gbrand{display:flex;align-items:center;gap:11px;margin-bottom:10px}' +
+    '#sbGate .sblogo{display:block;max-width:100%;height:auto}#sbGate .sblogo-fb{display:inline-flex;align-items:center}' +
+    '#sbGate h1{font-size:16px}' +
     '#sbGate h1{font-size:20px;margin:0;letter-spacing:.2px}#sbGate .gsub{font-size:12.5px;opacity:.72;margin:2px 0 18px;line-height:1.5}' +
     '#sbGate label{display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.7px;opacity:.68;margin:12px 0 5px}' +
     '#sbGate input{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:11px;border:1px solid rgba(255,255,255,.2);' +
@@ -454,8 +470,8 @@ function sbGateCss() {
   (document.head || document.documentElement).appendChild(st);
 }
 function sbGateHtml() {
-  return '<form class="gbox" novalidate><div class="gbrand">' + sbMark(32) +
-    '<div><h1>AutoPilot</h1></div></div>' +
+  return '<form class="gbox" novalidate><div class="gbrand">' + sbLogo('light', 196) + '</div>' +
+    '<h1>Hyr në llogarinë e punës</h1>' +
     '<p class="gsub">Back-office me TVSH, stok, pagesa dhe marketing. Hyr me llogarinë e kompanisë tënde — ' +
     'të dhënat filtrohen nga rolet (RLS) në server, jo në shfletues.</p>' +
     '<label for="sbgEmail">Email i punës</label><input id="sbgEmail" name="email" type="email" autocomplete="username" placeholder="emri@kompania.al" spellcheck="false">' +

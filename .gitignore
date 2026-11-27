@@ -32,3 +32,6 @@ supabase/.branches/
 
 # Dalja e simulimit të Pages (riprodhohet me .build/pages-sim.py)
 .pages-preview/
+
+# variantet e logos që s’u zgjodhën (të editorit të imazheve)
+Unselected files/

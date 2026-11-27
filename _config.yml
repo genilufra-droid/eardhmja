@@ -17,5 +17,7 @@ exclude:
   - DEPLOY-LOG.md
   - .build
   - .gitignore
+  - brand
+  - 'Unselected files'
 keep_files:
   - vendor

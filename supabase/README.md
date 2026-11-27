@@ -281,7 +281,7 @@ Faqja: <https://genilufra-droid.github.io/eardhmja/> (repo `genilufra-droid/eard
 rrënja e repo-s · u verifikua `404` për `supabase/*`). Rezultatet e plota të matur janë te
 `DEPLOY-LOG.md` §41 dhe te `../README.md` §1.
 
-Faqja e plotë (`index.html`, 403 421 kark) shërbehet direkt nga rrënja e repo-s; skema,
+Faqja e plotë (`index.html`, 418 978 kark + 6 asetete markë) shërbehet direkt nga rrënja e repo-s; skema,
 migrimet, `seed.sql`, testet dhe gjeneruesit jetojnë në të njëjtën repo por **përjashtohen
 nga faqja** me `_config.yml` (`exclude:`), që `…/supabase/migrations/0001_tables.sql` të mos
 shkarkohet nga kushdo. Urdhërat e shtytjes dhe tabela e rezultateve E2E janë te

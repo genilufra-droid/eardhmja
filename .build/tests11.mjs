@@ -728,14 +728,45 @@ await t('HOSTIM: simulimi i ndërtimit Pages botohet me 0 rrjedhje (python3 .bui
   const m = out.match(/faqja e publikuar \(simulim\) · (\d+) skedarë · (\d+) kark/);
   if (!m) throw new Error('raporti: ' + out.split('\n')[0].slice(0, 90));
   const n = Number(m[1]), bytes = Number(m[2]);
-  if (n > 8) throw new Error('shumë skedarë në faqe: ' + n);
-  if (bytes < 400000 || bytes > 1200000) throw new Error('përmasa e faqes: ' + bytes);
-  return 'ok: ' + n + ' skedarë · ' + bytes + ' kark · 0 rrjedhje';
+  // lista e pritshme lexohet nga vetë raporti (që testi të mos mbajë numra me dorë)
+  const needLine = (out.match(/duhet publikuar: ([^\n]+) →/) || [])[1] || '';
+  const need = needLine.split(', ').filter(Boolean);
+  if (!need.length) throw new Error('raporti s’ka listën e pritshme');
+  if (n !== need.length) throw new Error('skedarë në faqe: ' + n + ' (prishej ' + need.length + ')');
+  for (const a of ['assets/brand/autopilot-lockup-light.png', 'assets/brand/favicon-32.png'])
+    if (need.indexOf(a) < 0) throw new Error('asete pa pritur në listë: ' + a);
+  if (/[A-Za-z0-9_.-]+\.sql/.test(out.split('── përjashtuar')[0])) throw new Error('SQL në bllokun e publikuar');
+  if (bytes < 400000 || bytes > 1400000) throw new Error('përmasa e faqes: ' + bytes);
+  return 'ok: ' + n + ' skedarë · ' + bytes + ' kark · 0 rrjedhje · asetete markë ' + need.filter(x => x.startsWith('assets/')).length;
+});
+await t('HOSTIM: marka e faqes — asetete relative, favicon, rrëzim tekstual', () => {
+  const src = sbHtml();
+
+  const refs = [...src.matchAll(/["'](\.\/assets\/[A-Za-z0-9_./-]+)["']/g)].map(m => m[1]);
+  if (refs.length < 2) throw new Error('referenca ./assets: ' + refs.length);
+  if (/(?:src|href)="\/assets/.test(src)) throw new Error('referencë absolute /assets (do të thyej në /eardhmja/)');
+  for (const r of new Set(refs)) {
+    const f = path.join(root, r.slice(2));
+    if (!fs.existsSync(f)) throw new Error('mungon aseteti: ' + r);
+    const b = fs.readFileSync(f);
+    if (b.slice(0, 8).toString('hex') !== '89504e470d0a1a0a') throw new Error('jo PNG: ' + r);
+    if (b.length < 400) throw new Error('PNG bosh: ' + r);
+  }
+  // favicon + apple-touch + theme-color te koka
+  for (const need of ['rel="icon"', 'sizes="32x32" href="./assets/brand/favicon-32.png"', 'rel="apple-touch-icon"', 'name="theme-color" content="#0f3c36"'])
+    if (src.indexOf(need) < 0) throw new Error('koka pa: ' + need);
+  // rrëzimet: logo e portës → SVG; marka anësore → ⚡
+  if (src.indexOf("this.parentNode.textContent='⚡'") < 0) throw new Error('shiriti pa rrëzim tekstual kur aseteti mungon');
+  if (src.indexOf('window.__sbLogoFail') < 0) throw new Error('porta pa rrëzim SVG');
+  // asetet e markës duhet të jenë të ndjekur nga git (përndryshe Pages s’i shikon)
+  const tracked = execFileSync('git', ['ls-files', 'assets/brand'], { encoding: 'utf8', cwd: root }).trim().split('\n').filter(Boolean);
+  if (tracked.length < 6) throw new Error('të ndjekur nga git: ' + tracked.length + ' → ' + tracked.join(','));
+  return 'ok: ' + new Set(refs).size + ' referenca relative · ' + tracked.length + ' asetete të ndjekura';
 });
 await t('HOSTIM: _config.yml (.gitignore) — faqja publikohet, SQL/vejrat jo; repo-ja përmban vendor', () => {
   const cfg = sbRead('_config.yml'), gi = sbRead('.gitignore');
   if (!cfg) throw new Error('mungon _config.yml');
-  for (const e of ['supabase', 'tests', '.build', 'node_modules'])
+  for (const e of ['supabase', 'tests', '.build', 'node_modules', 'brand', "'Unselected files'"])
     if (!new RegExp('^\\s*-\\s*' + e.replace(/[.\\]/g, '\\$&') + '\\s*$', 'm').test(cfg)) throw new Error('mungon exclude: ' + e);
   if (/^exclude:\s*$/m.test(cfg) === false && !/^exclude:/m.test(cfg)) throw new Error('pa bllok exclude');
   if (!gi) throw new Error('mungon .gitignore');
@@ -856,14 +887,21 @@ await t('HOSTIM: shtresa kohë-real — tema, izolimi sipas kompanisë, debounce
 await t('HOSTIM: porta e hyrjes (markë + fusha + gjendje gabimi) dhe shenja live', () => {
   const h = M.sbGateHtml();
   if (!/^<form/.test(h) || h.length < 800) throw new Error('garanci e shkurtër: ' + h.length);
-  if (h.indexOf('<svg') < 0 || h.indexOf('</svg>') < 0) throw new Error('pa markë SVG');
+  // marka vizuale: logo reale e ruajtur pranë faqes (rrugë relative) + rrëzim te SVG pa variabla
+  if (h.indexOf('src="./assets/brand/autopilot-lockup-light.png"') < 0) throw new Error('porta nuk merr logon relative');
+  if (h.indexOf('alt="AutoPilot"') < 0) throw new Error('logo pa alt');
+  if (/src="(\/|http)/.test(h)) throw new Error('referencë absolute në garanci: ' + (h.match(/src="[^"]{0,40}/) || [''])[0]);
+  const fb = M.sbMark(30);
+  if (fb.indexOf('<svg') < 0 || fb.indexOf('</svg>') < 0) throw new Error('s’ka markë SVG për rrëzim');
+  if (/undefined|\$\{/.test(fb)) throw new Error('SVG ka gjurmë gjeneratori');
   for (const need of ['sbgEmail', 'sbgPass', 'sbgGo', 'sbgErr', 'sbgLocal', 'type=\"email\"', 'type=\"password\"', 'autocomplete=\"username\"', 'autocomplete=\"current-password\"']) {
     if (h.indexOf(need) < 0) throw new Error('mungon: ' + need);
   }
   if (/undefined|NaN|\[object Object\]/.test(h)) throw new Error('garanci ka: ' + (h.match(/.{0,40}(undefined|NaN).{0,16}/) || [''])[0]);
   // asnjë sekret, asnjë URL absolute e instancës në markup
   if (/supabase\.co|eyJ|fjalëkalimi i demo/.test(h)) throw new Error(' Markup-u tërheq sekret ose URL të fiksuar');
-  if (!/aria-label=\"AutoPilot\"/.test(h)) throw new Error('marka pa emër për lexuesit e ekranit');
+  if (h.indexOf('window.__sbLogoFail') < 0) throw new Error('logo pa rrëzim kur skedari mungon (offline/file://)');
+  if (!/aria-label="AutoPilot"/.test(M.sbMark(30))) throw new Error('rrëzimi SVG pa emër për lexuesit e ekranit');
   // CSS-ja e portës: një rregull për klasën, pa !important
   M.sbGateCss();
   const st = (globalThis.document.getElementById && globalThis.document.getElementById('sbGateCss')) || null;

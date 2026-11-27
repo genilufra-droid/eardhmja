@@ -83,14 +83,29 @@ def main():
     print('   dot-skedarë/direktorna:', ' '.join(sorted(skipped_dot)) or '—')
     print('   ', n_jekyll[0])
 
-    need = ['index.html', 'vendor/supabase-2.45.0.js', 'vendor/26.supabase.js', 'autopilot.supabase.json']
+    need = ['index.html', 'vendor/supabase-2.45.0.js', 'vendor/26.supabase.js', 'autopilot.supabase.json',
+            'assets/brand/autopilot-lockup-dark.png', 'assets/brand/autopilot-lockup-light.png',
+            'assets/brand/autopilot-mark.png', 'assets/brand/autopilot-mark-light.png', 'assets/brand/favicon-32.png', 'assets/brand/favicon-180.png']
     bad = [f for f in need if not os.path.exists(os.path.join(OUT, f))]
     leaks = [r for r in copied if r.startswith('supabase/') or r.endswith('.sql')
-             or r.startswith('tests/') or r.startswith('.build')]
+             or r.startswith('tests/') or r.startswith('.build')
+             or r.startswith('brand/') or 'Unselected' in r or r.endswith('manifest.json')]
+    # çdo referencë ./assets/ e faqes duhet të ekzistoje midis të publikuarve (Pages nuk ka rewrite)
+    idx = open(os.path.join(OUT, 'index.html'), encoding='utf-8').read()
+    refs = sorted(set(re.findall(r'"\./assets/[A-Za-z0-9_./-]+"', idx)))
+    missing = [r.strip('"')[2:] for r in refs if not os.path.exists(os.path.join(OUT, r.strip('"')[2:]))]
+    badpng = []
+    for r in copied:
+        if r.endswith('.png'):
+            with open(os.path.join(OUT, r), 'rb') as fh:
+                if fh.read(8) != b'\x89PNG\r\n\x1a\n':
+                    badpng.append(r)
     print('── pohimet ──')
     print('   duhet publikuar: %s → %s' % (', '.join(need), '✓' if not bad else '✗ mungon ' + ', '.join(bad)))
-    print('   s’dUHET publikuar (SQL/teste/mjet): %s' % ('✓ asnjë rrjedhje' if not leaks else '✗ ' + ', '.join(leaks[:6])))
-    if bad or leaks:
+    print('   s’dUHET publikuar (SQL/teste/mjet/burim markë): %s' % ('✓ asnjë rrjedhje' if not leaks else '✗ ' + ', '.join(leaks[:6])))
+    print('   referencat ./assets te faqes: %d → %s' % (len(refs), '✓ të gjitha ekzistojnë' if not missing else '✗ mungon ' + ', '.join(missing)))
+    print('   PNG të vlefshme: %s' % ('✓ %s' % len([r for r in copied if r.endswith('.png')]) if not badpng else '✗ ' + ', '.join(badpng)))
+    if bad or leaks or missing or badpng:
         sys.exit(1)
     if '--serve' in sys.argv:
         print('\nserve:  python3 -m http.server 8123 --bind 0.0.0.0 --directory %s' % OUT)
