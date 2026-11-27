@@ -2560,6 +2560,18 @@ await t('HOSTIM: index.html s’mban asnjë kyç dhe thërret vendor-in me rrug�
   if (!/const SB_FILE = '\.\/autopilot\.supabase\.json'/.test(src)) throw new Error('SB_FILE s’është relativ');
   return 'ok: ' + src.length + ' kark · 0 kyça · ' + nSecret + ' përmendje e formatit secret (vetëm guard-i)';
 });
+await t('HOSTIM: simulimi i ndërtimit Pages botohet me 0 rrjedhje (python3 .build/pages-sim.py)', () => {
+  let out = '';
+  try { out = execFileSync('python3', ['.build/pages-sim.py'], { encoding: 'utf8', cwd: root }) }
+  catch (e) { throw new Error('pages-sim: ' + String((e && (e.stdout || e.stderr || e.message)) || '').replace(/\s+/g, ' ').slice(-160)) }
+  if (out.indexOf('asnjë rrjedhje') < 0) throw new Error('rrjedhje: ' + (out.match(/s’dUHET publikuar.*/) || [''])[0].slice(0, 120));
+  const m = out.match(/faqja e publikuar \(simulim\) · (\d+) skedarë · (\d+) kark/);
+  if (!m) throw new Error('raporti: ' + out.split('\n')[0].slice(0, 90));
+  const n = Number(m[1]), bytes = Number(m[2]);
+  if (n > 8) throw new Error('shumë skedarë në faqe: ' + n);
+  if (bytes < 400000 || bytes > 1200000) throw new Error('përmasa e faqes: ' + bytes);
+  return 'ok: ' + n + ' skedarë · ' + bytes + ' kark · 0 rrjedhje';
+});
 await t('HOSTIM: _config.yml (.gitignore) — faqja publikohet, SQL/vejrat jo; repo-ja përmban vendor', () => {
   const cfg = sbRead('_config.yml'), gi = sbRead('.gitignore');
   if (!cfg) throw new Error('mungon _config.yml');
@@ -2575,7 +2587,11 @@ await t('HOSTIM: _config.yml (.gitignore) — faqja publikohet, SQL/vejrat jo; r
   const need = ['index.html', 'vendor/supabase-2.45.0.js', 'vendor/26.supabase.js', 'autopilot.supabase.json', '_config.yml'];
   for (const f of need) if (files.indexOf(f) < 0) throw new Error('s’është në git: ' + f);
   if (files.some(f => f.startsWith('node_modules/'))) throw new Error('node_modules në git');
-  return 'ok: ' + files.length + ' skedarë të ndjekur · ' + need.length + ' thelbësorë pranë · 5 exclude';
+  const ex = (cfg.split(/^exclude:/m)[1] || '').split(/^keep_files:/m)[0];
+  const nEx = (ex.match(/^\s*-\s+\S+$/gm) || []).length;
+  if (nEx < 4) throw new Error('exclude me pak: ' + nEx);
+  if (/^\s*-\s+vendor\s*$/m.test(ex)) throw new Error('vendor/ përjashtohet → ./vendor/supabase-2.45.0.js do të jepte 404');
+  return 'ok: ' + files.length + ' skedarë të ndjekur · ' + need.length + ' thelbësorë pranë · ' + nEx + ' exclude (vendor/ jashtë listës)';
 });
 fs.unlinkSync(tmp);
 console.log(`\n=${'='.repeat(52)}=\n  Pikë testimi: ${pass + fail} · kaluan: ${pass} · dështuan: ${fail}\n=${'='.repeat(52)}=`);

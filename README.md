@@ -12,7 +12,7 @@ regjistrimi fiskal, zëri dhe thellimi i URL-së `#doc=`.
 | `supabase/migrations/` | 10 skedarë, **të 10 zbatuar** në instancën `uqwcccvhihwzegntoikj` |
 | Struktura live | 21 tabela · 8 pamje · 1 matview · 47 politika · RLS aktive 21/21 · Postgres 17.12 |
 | Prova e identitetit | `select * from public.rls_selftest()` → **45 kontrolle · 45 kaluan · 0 dështuan** |
-| Suite e faqes | `node tests/proto-test.mjs` → **500 pika · 500 kaluan · 0 dështuan** |
+| Suite e faqes | `node tests/proto-test.mjs` → **501 pika · 501 kaluan · 0 dështuan** (12 për hostimin) |
 
 ---
 
@@ -88,13 +88,14 @@ resht, 1 kundërshtar, 2 përdorues Auth (`kontabilitet@…` accountant, `kase@�
 ## 4. Kontrolli (para çdo shtytjeje)
 
 ```bash
-node tests/proto-test.mjs                     # 500 pika (përfshin 11 për hostimin)
+node tests/proto-test.mjs                     # 501 pika (12 për hostimin)
 python3 supabase/tools/check_migrations.py    # 177 pohime · 0 gabime · 2 paralajmërime placeholder
 node .build/pgparse.mjs                       # gramatika reale e Postgres për 177 deklarata
 node .build/parse-selftest.mjs && node .build/check-plans.mjs
 ./supabase/tools/typecheck.sh                 # Edge Functions (Deno)
 node .build/mkseed.mjs --check                # seed ↔ skema
 python3 .build/reinstall-seam.py              # ripërsërit .build/sbseam.js → index.html
+python3 .build/pages-sim.py                   # ç'do të botojë Pages (4 skedarë · 512 486 kark)
 ```
 
 Ndryshimet logjike bëhen te `.build/sbseam.js` (burimi i shtresës), jo te `index.html`;

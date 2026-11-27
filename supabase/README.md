@@ -3,7 +3,7 @@
 Kjo direktori bën të mundur që prototipi një-faqësh (`../index.html`) të punojë me një
 bazë reale Postgres, **pa e zëvendësuar menjëherë** dhe **pa dy motore logjike**:
 
-* `migrations/` — skema (21 tabela + 7 pamje) e ndarë në shtresa me rend logjik;
+* `migrations/` — skema (21 tabela · 8 pamje · 1 matview, të numëruara mbi instancën) e ndarë në shtresa me rend logjik;
 * `seed.sql` — e njëjta të dhënë demo që prodhon `generate()` i prototipit (e gjeneruar, jo e kopjuar);
 * `functions/` — 3 Edge Functions (Deno/TS) + `_shared` i përbashkët;
 * `config.toml` — ç'do funksion me `verify_jwt = true`, seed i aktivizuar;
@@ -107,18 +107,31 @@ Pa token funksionet kthejnë tekst qartësisht dhe faqja vazhdon me simulimin lo
 
 ## 4. Lidhja me faqen
 
-```js
-localStorage.autopilot_sb = JSON.stringify({
-  url: 'https://<ref>.supabase.co', anonKey: '<anon>',
-  ready: ['documents','counterparties','articles','stock_movements','goods_receipts','campaigns','audit_log']
-})
+Konfigurimi zbulohet me radhë (parakuptohet pa pyetur, pa hyrje në `localStorage`):
+
+1. `window.__AUTOPILOT_SB` — injeksion nga host-i (test/vegla);
+2. `<script type="application/json" id="autopilot-sb-config">` brenda `index.html` — lexohet
+   sinkron, prandaj hidratare ndodh që në gjendjen e parë (dhe punon edhe me `file://`);
+3. `./autopilot.supabase.json` pranë `index.html` — `fetch` relativ me `cache: 'no-store'`,
+   i njëjti skedar që mban faqja e hostuar;
+4. `localStorage['autopilot_sb']` — ç’ruan kartela me `sbSet(...)`.
+
+Forma (e njëjta për të katrat):
+
+```json
+{ "url": "https://<ref>.supabase.co", "anonKey": "sb_publishable_…",
+  "ready": ["documents"], "autoload": false }
 ```
 
 * `ready` = tabelat ku migrimet janë zbatuar PLOTËSISHT. Hiq një tabelë nga lista →
   ajo tabelë mbetet lokale. Kjo lejon migrim gradual (hapi 1: vetëm `documents`).
-* UI: pamja **Migrimi** ka kartelën "Shtresa e të dhënave" me butonat
-  *Marr nga Supabase*, *Sync CIS (Edge Function)*, *Test RLS me 2 përdorues*
-  dhe një fushë konfigurimi JSON (`sbSet(...)`).
+* `autoload: true` bën `sbLoad()` nëse ekziston sesion; `false` ( parazgjedhja jonë) e lë
+  faqen prototip derisa dikush të shtypë butonin — pa sesion, RLS-ja jep 0 rreshta.
+* UI: pamja **Migrimi** ka kartelën "Shtresa e të dhënave" me `⟳ Faro nga Supabase`,
+  `⇅ Sync CIS (Edge Function)`, `✓ Test RLS me 2 përdorues`, rreshtin
+  `email + fjalëkalimi → Hyr / Dil` (`auth.signInWithPassword`) dhe një fushë konfigurimi JSON.
+* Kyçi verifikohet në hyrje: `sb_secret_…` ose një JWT me `role=service_role` refuzohen
+  (`sbCheckKey`), sepse faqja e hostuar e ka burimin publik.
 * API publike: `window.AutoPilot.supabase = { cfg, set, on, load, write, call, status, mapDoc, … }`.
 
 ## 5. Identiteti dhe RLS
@@ -252,3 +265,22 @@ Kufizimet e njohura (të ndershme): `stock_movements.article_id` është `text`
 `v_stock_legacy_orphans`; për t'a ngritur: `alter table stock_movements
 alter column article_id type uuid using (…)`. `assistant_readonly` (0009)
 krijohet pa fjalëkalim dhe pa `login`.
+
+## 8. Hostimi: GitHub Pages (dega rrënjë)
+
+Faqja e plotë (`index.html`, 403 421 kark) shërbehet direkt nga rrënja e repo-s; skema,
+migrimet, `seed.sql`, testet dhe gjeneruesit jetojnë në të njëjtën repo por **përjashtohen
+nga faqja** me `_config.yml` (`exclude:`), që `…/supabase/migrations/0001_tables.sql` të mos
+shkarkohet nga kushdo. Urdhërat e shtytjes dhe tabela e rezultateve E2E janë te
+`../README.md` §1–§3; gjurmi i matur hap pas hapi është te `DEPLOY-LOG.md` §28–§37.
+
+Pika që ndikojnë te kjo direktorë:
+
+| Ç’duhet ditur | Implikimi |
+|---|---|
+| SDK vijon nga `../vendor/supabase-2.45.0.js` (UMD i vinçuar nga `npm pack`) | faqja punon pa CDN dhe pa internet të jashtëm; CDN-të janë vetëm rrjedhës |
+| `../autopilot.supabase.json` përmban **vetëm** kyçin publishable | nuk ka asnjë sekret në repo; `sb_secret_…`/`service_role` refuzohen nga kodi |
+| Hyrja bëhet me përdorues `auth.users` + rresht në `public.memberships` | pa hyrje: `anon` → `401 · 42501 permission denied` (në qëllim) |
+| `POST /functions/v1/sync-cis` → `404 NOT_FOUND` (i matur 27-11) | Edge Function-at s’ janë deployuar ende → §0 Spike J0 |
+| `git ls-remote https://github.com/…` kalon nga sandbox-i, por `db.<ref>:5432` → `ENETUNREACH` | verifikimet online bëhen me REST/Auth (`*.supabase.co`), jo me `psql` |
+

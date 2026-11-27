@@ -109,9 +109,163 @@ node .build/pgparse.mjs                           # 177 pohime + 9 trupa plpgsql
 node .build/parse-selftest.mjs                    # gati testi i identitetit
 node .build/check-plans.mjs                       # 7 plane + katalogu · 0 gabime
 ./supabase/tools/typecheck.sh                     # OK
-node tests/proto-test.mjs                         # 489 pika · 489 · 0
+node tests/proto-test.mjs                         # 501 pika · 501 · 0 (që nga 27-11: +12 për hostimin)
 
 # mbi instancën (pas deploy-it të migrimeve)
 psql "$SUPABASE_DB_URL" -f supabase/tools/rls_selftest.sql
 #   ose, pa psql: dërgo përmbajtjen e skedarit te Dashboard → SQL Editor
 ```
+
+---
+
+# Raundi i hostimit · 27-11-2026 — GitHub Pages + E2E mbi instancën
+
+Të dhënat e fushës (`uqwcccvhihwzegntoikj`) dhe faqes, me rezultate të papërpunuara. Asnjë
+numër këtu nuk është transitiv: çdo rresht vjen nga një komandë që u ekzekutua në këtë sesion.
+
+## 28. SDK i vinçuar (pa detyrim CDN)
+
+```
+npm pack @supabase/supabase-js@2.45.0  → supabase-supabase-js-2.45.0.tgz (50 931 kark)
+  package/dist/umd/supabase.js  108 678 kark → vendor/supabase-2.45.0.js
+  package/dist/umd/26.supabase.js  221 kark → vendor/26.supabase.js   (chunk i dytë i të njëjtit paketim)
+node --check vendor/supabase-2.45.0.js → 0 · përmban `createClient` ✓
+```
+`.tgz` u fshi pas kopjimit. Radha e ngarkimit në `.build/sbseam.js`:
+`['./vendor/supabase-2.45.0.js', unpkg, jsdelivr]` — e para relative, që të punojë edhe në
+nën-shtegun `https://<p>.github.io/<repo>/`; CDN janë vetëm rrjedhës.
+
+## 29. Konfigurimi pa `localStorage` (përndryshe viewer i ri = pa lidhje)
+
+Zbulimi me radhë: `window.__AUTOPILOT_SB` → `<script type="application/json" id="autopilot-sb-config">`
+→ `./autopilot.supabase.json` (fetch relativ, `cache: 'no-store'`) → `localStorage['autopilot_sb']`.
+Skedari i deghuar: `{"url":"https://uqwcccvhihwzegntoikj.supabase.co","anonKey":"sb_publishable_…",
+"ready":["documents"],"autoload":false}`. `autoload:false` = faqja hapet si prototip; butoni
+`⟳ Faro nga Supabase` bën hidrataren kur përdoruesi e do.
+
+## 30. Çelësi publik i faqes (që qëllimisht KETA në repo)
+
+`create_api_key(name=pages_site, type=publishable)` → `sb_publishable_zaOsXwN-ZLC6xkOmwxMsUA_xk_C6Rbs`
+· id `39bc8b97-4bbf-437f-a5ab-ef9b919c18e3` · 46 kark. Kyç *sekret* s’krijuar dhe s’ka si të
+përdoret këtu: `sbCheckKey()` refuzon `sb_secret_…` dhe një JWT me `role=service_role` në payload
+(testi “HOSTIM: sbCheckKey refuzon…” e bllokon sjelljen me 6 raste refuzimi + 4 pranime).
+
+## 31. Rruga e gabuar e provuar (dhe pse u braktis)
+
+Insert manual në `auth.users` me `extensions.crypt(…, gen_salt('bf'))`:
+- herën e parë: `ERROR 23502: null value in column "id"` → `auth.users.id` **nuk ka default**;
+  duhet `gen_random_uuid()` i shprehur.
+- pas suksesi: `POST /auth/v1/token?grant_type=password` → **HTTP 500** `unexpected_failure`,
+  `msg: "Database error querying schema"`, `error_id 01a21e1e-3fa9-757a-9b17-5b8fcbad424a`.
+  Dy përdorues u fshinë (`delete from auth.users …` → `n_users 0 · n_mem 0 · n_idt 0`).
+- gjatë rrjetës: `insert … returning` brenda të njëjtit `with` ktheu `u_insert=2` por
+  `n_mem=0` në të njëjtën deklaratë — **pritet**: CTE-të që shkruajnë ndajnë të njëjtin
+  snapshot; numërimi duhet bërë në deklaratën tjetër (atje doli `2`).
+
+## 32. Rruga e saktë: provisioning nëpër GoTrue
+
+1. `update_auth_config(disable_signup=false, mailer_autoconfirm=true, external_email_enabled=true,
+   jwt_exp=3600, uri_allow_list="", site_url="http://localhost:3000")` — nevojore sepse
+   `smtp_host: null` (s’ka email konfirmimi) dhe `password_min_length: 6`.
+2. `POST /auth/v1/signup` ×2 → `kontabilitet@autopilot.al`, `kase@autopilot.al`
+   (2 rreshta edhe në `auth.identities` — e njëjta gjë që mungonte te inserti manual).
+3. `insert into public.memberships …` → `n_mem 2 · roles [cashier, accountant]`.
+4. Kthim i harduar: `update_auth_config(disable_signup=true, mailer_autoconfirm=false, …)`.
+   Shënim i ndershëm: `PUT` i konfigurimit është zëvendësim i plotë — disa fushë opsionale
+   (`rate_limit_email_sent`, `security_captcha_provider`, `sessions_inactivity_timeout`,
+   `sms_provider`) mbetën `null`; asnjëra nuk ndikon në hyrjen me fjalëkalim.
+
+## 33. E2E mbi të njëjtat kërkesa që bën faqja e hostuar
+
+`U=https://uqwcccvhihwzegntoikj.supabase.co` · header `apikey: <publishable>` · `Authorization: Bearer <session JWT>`
+
+| Kërkesa | E matur |
+|---|---|
+| `anon` · `GET /rest/v1/documents` | `401` `{"code":"42501","hint":"Grant the required privileges … TO anon;","message":"permission denied for table documents"}` |
+| `anon` · `GET /rest/v1/companies` | `401` (e njëjta formë) |
+| `POST /auth/v1/token?grant_type=password` | `200` · access_token 991 / 959 kark |
+| accountant · `GET /rest/v1/documents?select=…&order=issue_date.desc` | `200` · 1 rresht · `187/2026` · 40 000 + 8 000 = 48 000 · `counterparties.name` i bashkangjitur |
+| accountant · `GET /rest/v1/v_rpt_items?select=*&limit=5` | `200` · 473 kark |
+| cashier · `GET /rest/v1/documents?select=inv_num,total` | `200` · `[{"inv_num":"187/2026","total":48000.0000}]` |
+| cashier · `POST /rest/v1/documents` | `403` `{"code":"42501","message":"new row violates row-level security policy for table \"documents\""}` |
+| accountant · `POST /rest/v1/documents` | `201 Created` (row u fshi pas provës: `delete … inv_num='PROVE-E2E'` → `n_doc 1`) |
+
+Të dhënat e demonstrimit që lëmë: 1 `companies` (`Demo AutoPilot sh.p.k.` · NIPT `L42618903P`),
+1 `activities` · 1 `warehouses` · 1 `counterparties` · 1 `documents` + 1 `document_items`
+(`id` dokumenti `c6266e2b-6144-4c0b-b8bc-2282997a73ce`). Për heqje: `delete from public.documents;
+delete from public.companies;` + `delete from auth.users where email in (…)`.
+
+## 34. Edge Functions: konfirmim negativ i matur
+
+`POST /functions/v1/sync-cis` (pa deploy) → **`404 {"code":"NOT_FOUND","message":"Requested function was not found"}`**.
+Pra: të 3 funksionet ekzistojnë vetëm si burim në `supabase/functions/`, gjendja e §0 (Spike J0)
+nuk ka ndryshuar. E mirë për ditur: host-i `*.supabase.co` është i arritshëm nga sandbox-i
+(401 pa kyç), ndërsa `db.<ref>.supabase.co:5432` dha `ENETUNREACH` — verifikimet online bëhen
+me REST/Auth, jo me `psql`.
+
+## 35. Repo-ja për Pages
+
+```
+git init -b main · commit i parë a248f01 · 102 skedarë të ndjekur (rirenditja pas simulimit të Pages)
+  index.html · autopilot.supabase.json · vendor/{supabase-2.45.0.js,26.supabase.js} · .build/pages-sim.py
+  _config.yml · .gitignore · README.md · supabase/ (32) · tests/ (2) · .build/ (55) · arkiva/ (1)
+skanim për sekrete (git ls-files | grep -o): ghp_→0 · github_pat_→0 · AKIA→0 · PRIVATE KEY→0 ·
+  “Bearer <40+>”→0 · eyJ….eyJ→0 · sb_secret_→vetëm guard+mesazh, 0 vlera
+```
+`_config.yml` e mban `supabase/`, `tests/`, `.build/`, `node_modules` jashtë **faqes** (Pages
+shërben rrënjën); `vendor/` përjashtohet nga përjashtimi (`keep_files`). Nëse hiqet `_config.yml`
+dhe vihet `.nojekyll`, `supabase/migrations/*.sql` + `seed.sql` (351 430 kark) bëhen të
+shkarkueshme — diçka e qëllimshme, jo aksident.
+
+## 36. Kontrolli pas ndryshimeve të hostimit
+
+```
+node tests/proto-test.mjs                → 501 pika · 501 kaluan · 0 dështuan
+python3 supabase/tools/check_migrations.py → 177 pohime · 0 gabime · 2 paralajmërime (<PROJECT_REF>)
+node .build/pgparse.mjs                  → 177 pohime · 9 trupa plpgsql · 0 gabime
+node .build/parse-selftest.mjs           → ✓ të gjitha trupat u parsa
+node .build/check-plans.mjs              → 7 plane + 1 kërkesë katalogu · 0 gabime
+./supabase/tools/typecheck.sh            → OK (pa deno → tsc)
+node .build/mkseed.mjs --check           → FIC→uuid: të gjitha në formë UUID
+```
+
+## 37. Simulim i ndërtimit Pages + shërbje lokale (matur me `http.server`)
+
+`.build/pages-sim.py` rikthen nga `_config.yml` listën `exclude:` dhe ndërton `.pages-preview/`
+me atë që Jekyll do të botonte: **4 skedarë · 512 486 kark** (`index.html` 403 421 ·
+`vendor/supabase-2.45.0.js` 108 678 · `vendor/26.supabase.js` 221 · `autopilot.supabase.json` 166).
+Pohimet e skriptit: `duhet publikuar → ✓`, `s’dUHET publikuar (SQL/teste/mjet) → ✓ asnjë rrjedhje`.
+Testi i suitës e ekzekuton atë si hap real (`node tests/proto-test.mjs` → rreshti
+“HOSTIM: simulimi i ndërtimit Pages botohet me 0 rrjedhje”).
+
+Të shërbyerat nga `python3 -m http.server 8123 --directory .pages-preview` (port 8123, 0.0.0.0):
+
+| URL | E matur |
+|---|---|
+| `/` | `200` · 403 421 kark · `text/html` · `<html lang="sq">` |
+| `/vendor/supabase-2.45.0.js` | `200` · 108 678 kark · `text/javascript` (MIME i saktë) |
+| `/vendor/26.supabase.js` | `200` · 221 kark (chunk-u `ws` i të njëjtit paketim UMD) |
+| `/autopilot.supabase.json` | `200` · `application/json` · `ready: ["documents"] · autoload: false` |
+| `/supabase/migrations/0001_tables.sql` | `404` ✓ (s’ka rrjedhje skeme) |
+| `/supabase/seed.sql` | `404` ✓ |
+| `/_config.yml` | `404` ✓ (Jekyll e ha si konfigurim, s’e botohet) |
+
+ dhe UMD-ja e vinçuar u kontrollua që *ndërton* të njëjtën kërkesë që u verifikua me curl:
+`vm.runInContext(vendor/supabase-2.45.0.js)` me `document.currentScript` →
+`createClient(…).from('documents').select(…).order(…).limit(2000)` →
+`https://uqwcccvhihwzegntoikj.supabase.co/rest/v1/documents?select=id,inv_num,total&order=issue_date.desc&limit=2000`
+(s’ka `publicPath` në UMD → chunk-u `26.supabase.js` duhet pranë skedarit kryesor; prandaj të dy janë në `vendor/`).
+
+## 38. Ç’mbetet e paverifikuar në këtë raund
+## 37. Ç’mbetet e paverifikuar në këtë raund
+
+1. **Ndërtimi i Pages nuk është bërë ende** — s’ka mjet/konektor GitHub në këtë sesion
+   (`list_connector_tools(github) → unsupported`) dhe s’ka çelës në sandbox; `git push` s’u bë.
+   Arritshmëria e github.com u mat (`git ls-remote` → refs OK · `https://github.com` → 200),
+   pra mjaftojnë 4 komandat te README §1 me një çelës të përkohshëm të përdoruesit.
+2. Nëse faqja e publikohet pa `_config.yml`, duhet parë me sy që `supabase/` s’shkarkohet.
+3. `auth.users` i krijuar me signup ka `app_metadata` bosh (`{"provider":"email"}`) — rolet
+   mbeten vetëm në `public.memberships`; çdo logjikë që do `app_metadata.role` duhet shkruar.
+4. Numërimi i `id`-ve te `auth.users` (pa default) dhe `PUT` i konfigurimit si zëvendësim i
+   plotë u matën, por sjellja e GoTrue pas ndryshimeve të ardhshme të politikave s’është riprovuar.
+

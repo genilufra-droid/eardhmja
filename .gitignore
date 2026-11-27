@@ -29,3 +29,6 @@ supabase/.branches/
 
 # Skedari i përkohshëm që prodhon test-runner-i
 .proto-eval.mjs
+
+# Dalja e simulimit të Pages (riprodhohet me .build/pages-sim.py)
+.pages-preview/
