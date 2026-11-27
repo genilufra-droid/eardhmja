@@ -32,9 +32,10 @@ await t('ADV: advPass — 10 raste kufitare (data, shuma, TVSH, status, operator
 });
 await t('ADV: Dokumentet — filtri aplikohet në pamje (numri & totali ripërllogariten)', async () => {
   set('all', 'all'); M.advClear('docs'); M.inboxFilter.q = ''; M.inboxFilter.kind = 'all';
-  const all = M.scopeDocs({}).concat(S.docs.filter(d => d.status === 'rejected'));
+  const live = () => M.scopeDocs({}).concat(M.S.docs.filter(d => d.status === 'rejected'));   // (live: testet asinkrone shtojnë dokumente)
+  const all = live();
   M.advSet('docs', 'amin', '100000');
-  const kept = all.filter(d => M.advPass(d, M.advGet('docs')));
+  const kept = live().filter(d => M.advPass(d, M.advGet('docs')));
   if (kept.length >= all.length) throw new Error('filtri mbi 100 mijë nuk_eleminoi asnjë dokument');
   const h = M.vInbox();
   if (!h.includes('Totali i ' + kept.length + ' dokumenteve')) throw new Error('pamja numëron ndryshe: ' + kept.length);
@@ -42,7 +43,7 @@ await t('ADV: Dokumentet — filtri aplikohet në pamje (numri & totali ripërll
   if (!h.includes(M.fmt(sumAll))) throw new Error('totali i kolonës nuk përputhet (' + M.fmt(sumAll) + ' mungon)');
   if (M.advN('docs') !== 1) throw new Error('numri i filtrave aktivë = ' + M.advN('docs'));
   M.advClear('docs');
-  if (!M.vInbox().includes('Totali i ' + all.length + ' dokumenteve')) throw new Error('pastrimi nuk riktheu të gjitha');
+  if (!M.vInbox().includes('Totali i ' + live().length + ' dokumenteve')) throw new Error('pastrimi nuk riktheu të gjitha (' + live().length + ')');
   return `ok: ${all.length} → ${kept.length} dokumente me shumë ${M.fmt(sumAll)}`;
 });
 await t('ADV: Raportet — filtri ndryshon rreshtat burim dhe SQL-në (pasqyrë e saktë)', async () => {

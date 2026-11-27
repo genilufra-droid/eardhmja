@@ -28,6 +28,7 @@ function sbStub(rows = {}) {
     const q = {
       select() { return q }, eq() { return q }, order() { return q }, limit() { return q },
       upsert(row, opt) { log.push({ table, kind: 'upsert', row, opt }); return Promise.resolve({ data: row, error: null }) },
+      update(patch) { log.push({ table, kind: 'update', patch }); return q },
       then(res, rej) { log.push({ table, kind: 'select' }); return Promise.resolve({ data: rows[table] || [], error: null }).then(res, rej) },
     };
     return q;
@@ -784,7 +785,7 @@ await t('HOSTIM: _config.yml (.gitignore) — faqja publikohet, SQL/vejrat jo; r
   if (/^\s*-\s+vendor\s*$/m.test(ex)) throw new Error('vendor/ përjashtohet → ./vendor/supabase-2.45.0.js do të jepte 404');
   return 'ok: ' + files.length + ' skedarë të ndjekur · ' + need.length + ' thelbësorë pranë · ' + nEx + ' exclude (vendor/ jashtë listës)';
 });
-await t('HOSTIM: hidratare me 2 tabela (documents + goods_receipts) → të 16 pamjet renderohen', async () => {
+await t('HOSTIM: hidratare me 2 tabela (documents + goods_receipts) → të gjitha pamjet renderohen', async () => {
   const snap = sbSnap();
   const REC = {
     id: 'b1f0a1c2-3d4e-4f50-9a6b-7c8d9e0f1a2b', company_id: 'c1', warehouse_id: 'w1', activity_id: 'a1',
@@ -804,7 +805,7 @@ await t('HOSTIM: hidratare me 2 tabela (documents + goods_receipts) → të 16 p
     if (M.S.receipts.length !== 1 || M.S.receipts[0].lines[0].qty_received !== 160) throw new Error('hartimi i pranimit: ' + JSON.stringify(M.S.receipts[0] && M.S.receipts[0].lines));
     if (M.S.receipts[0].supplier.name.indexOf('Agro') !== 0) throw new Error('furnitori: ' + JSON.stringify(M.S.receipts[0].supplier));
     const views = Object.keys(M.RENDERERS);
-    if (views.length !== 16) throw new Error('pamje: ' + views.length);
+    if (views.length < 17 || views.length !== M.VIEWS.length) throw new Error('pamje: ' + views.length + ' (VIEWS ' + M.VIEWS.length + ')');
     const scopes = [['c1', 'all'], ['c1', 'a1'], ['all', 'all']];
     for (const v of views) for (const [c, a] of scopes) {
       M.S.companyId = c; M.S.activityId = a;
@@ -968,7 +969,7 @@ await t('SB: sbApplyScope ndëron strukturën NË VEND dhe refuzon të dhëna pa
   return 'ok: ' + before + ' → 1 tenant real (' + r2.hidden + ' i fshehur nga RLS) → ' + sbScopeIds() + ' · ' + M.ACTIVITIES[0].wh.length + ' magazinë e lidhur';
 });
 
-await t('SB: hidratare reale + 16 pamjet — asnjë pamje e bardhë kur company_id është UUID', async () => {
+await t('SB: hidratare reale + çdo pamje — asnjë pamje e bardhë kur company_id është UUID', async () => {
   const snap = sbSnap();
   const C1 = '5417530c-0000-4000-8000-0000000000a1', C2 = '8c2c3165-0000-4000-8000-0000000000b2';
   const before = sbScopeIds();
@@ -1026,6 +1027,71 @@ await t('SB: hidratare reale + 16 pamjet — asnjë pamje e bardhë kur company_
   }
 });
 
+await t('SB: AutoPilot→cloud — sbPatch dhe hartimi rregull→tabelë (inert pa ready)', async () => {
+  const snap = sbSnap();
+  const stub = sbStub({ documents: [SB_ROW], goods_receipts: [{ id: 'r1', company_id: 'c1' }] });
+  try {
+    if (typeof window.__sbAutoAfter !== 'function') throw new Error('window.__sbAutoAfter s’është funksion');
+    if (typeof M.__sbRtApi.auto !== 'function') throw new Error('AutoPilot.supabase.rt.auto mungon');
+    // (a) pa konfigurim → mbyllje e qetë (s’ka shkrim)
+    M.sbSet(null);
+    const r0 = await M.sbPatch('documents', 'x', { status: 'posted' });
+    if (r0.ok !== false || !/lokal/.test(r0.reason)) throw new Error('pa konfigurim: ' + JSON.stringify(r0));
+    // (b) vetëm tabelat ready; përditësim i pjesshëm, jo upsert
+    //     (sbSet e pastron window.__sbClient → stub-i vendoset PAS tij, përndryshe thirret ngarkuesi i SDK)
+    M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'sb_publishable_ABC', ready: ['documents'] });
+    globalThis.window.__sbClient = stub.cli;
+    const rb = await M.sbPatch('articles', 'a1', { name: 'x' });
+    if (rb.ok !== false || !/ready/.test(rb.reason)) throw new Error('tabelë lokale: ' + JSON.stringify(rb));
+    const rn = await M.sbPatch('documents', '', { status: 'posted' });
+    if (rn.ok !== false || !/pa id/.test(rn.reason)) throw new Error('pa id: ' + JSON.stringify(rn));
+    const ok = await M.sbPatch('documents', '7c9e6679-7425-40de-944b-e07fc1f90ae7', { status: 'posted' });
+    if (!ok.ok || ok.rows !== 1 || ok.id !== '7c9e6679') throw new Error('patch: ' + JSON.stringify(ok));
+    const ups = stub.log.filter(x => x.kind === 'upsert').length, upd = stub.log.filter(x => x.kind === 'update');
+    if (ups) throw new Error('u bë upsert (duhet PATCH): ' + ups);
+    if (upd.length !== 1 || upd[0].table !== 'documents' || upd[0].patch.status !== 'posted') throw new Error('log: ' + JSON.stringify(upd));
+    // (c) hartimi rregull → tabelë
+    stub.log.length = 0;
+    const a1 = await M.sbAutoAfter('post-hc', { id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', status: 'posted' });
+    if (!a1.ok) throw new Error('post-hc: ' + JSON.stringify(a1));
+    if (!/reviewed_at/.test(JSON.stringify(stub.log))) throw new Error('pa review_at: ' + JSON.stringify(stub.log));
+    const a2 = await M.sbAutoAfter('ask-inv', { id: 'r1', note: 'kërkesë' });
+    if (a2.ok !== false || !/lokal/.test(a2.reason)) throw new Error('ask-inv pa ready: ' + JSON.stringify(a2));
+    const a3 = await M.sbAutoAfter('vat-close', { id: 'z' });
+    if (a3.ok !== false || !/s’ka kolonë/.test(a3.reason)) throw new Error('rregull pa hartë: ' + JSON.stringify(a3));
+    // (d) me goods_receipts ready → shkruan match/note
+    M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'sb_publishable_ABC', ready: ['documents', 'goods_receipts'] });
+    globalThis.window.__sbClient = stub.cli;
+    stub.log.length = 0;
+    const a4 = await M.sbAutoAfter('diff-ok', { id: 'r1', note: 'Diferenca ≤5% u pranua nga AutoPilot' });
+    if (!a4.ok || a4.table !== 'goods_receipts') throw new Error('diff-ok: ' + JSON.stringify(a4));
+    if (!/match/.test(JSON.stringify(stub.log))) throw new Error('pa match: ' + JSON.stringify(stub.log));
+    // (e) gabimi i RLS nuk thithet: arsyen e shohim, dhe faqja s’ndalohet
+    globalThis.window.__sbClient = { auth: { getUser: async () => ({ data: { user: { id: 'u', email: 'x@y.al' } } }), getSession: async () => ({ data: { session: { access_token: 'T' } } }) }, from: () => ({ update: () => ({ eq: () => ({ select: () => Promise.resolve({ error: { message: 'new row violates row-level security policy for table "goods_receipts"' } }) }) }) }) };
+    const a5 = await M.sbAutoAfter('ask-inv', { id: 'r1', note: 'x' });
+    if (a5.ok !== false || !/row-level security/.test(a5.reason)) throw new Error('RLS: ' + JSON.stringify(a5));
+    return 'ok: 5 grupe · ' + Object.keys(M.SB_AUTO_MAP).join('/') + ' · PATCH (pa upsert) · RLS njoftohet';
+  } finally {
+    globalThis.window.__sbClient = null; M.sbSet(null); sbRestore(snap);
+  }
+});
+
+await t('HOSTIM: lidhja AutoPilot→cloud është hook, jo varësi', () => {
+  const h = sbHtml();
+  const i0 = h.indexOf('const AUTO_RULES='), i2 = h.indexOf('/* ===================== SHTRESA E SUPABASE');
+  const eng = h.slice(i0, i2);
+  if (!/typeof window.__sbAutoAfter==='function'/.test(eng)) throw new Error('bërthama s’provon hook-un ekzistues');
+  if (/await window.__sbAutoAfter/.test(eng)) throw new Error('bërthama e bllokon veten pas shkrimit cloud');
+  if (!/p\.catch\(\(\)=>\{\}\)/.test(eng)) throw new Error('premtim i papaftuar (unhandled rejection)');
+  if (/sbPatch\(|sbWrite\(|sbCall\(/.test(eng)) throw new Error('motori thërret shtresën direkt (duhet vetëm përmes hook-ut)');
+  if (h.indexOf('async function sbPatch(') < 0 || h.indexOf('window.__sbAutoAfter = (id, obj) => sbAutoAfter(id, obj)') < 0) throw new Error('shtresa pa sbPatch/hook');
+  const m = h.slice(h.indexOf('const SB_AUTO_MAP'), h.indexOf('async function sbAutoAfter'));
+  if (m.length < 200) throw new Error('SB_AUTO_MAP: ' + m.length + ' kark');
+  if (!/status:/.test(m) || !/match: 'ok'/.test(m) || !/slice\(0, 300\)/.test(m)) throw new Error('hartimi:\n' + m.slice(0, 200));
+  if (/documents.*match|goods_receipts.*status/.test(m)) throw new Error('hartimi vendos kolona të tabelës tjetër');
+  return 'ok: hook në bërthamë · ' + (m.match(/table: '/g) || []).length + ' përkatësi · ' + eng.length + ' kark motorri';
+});
+
 await t('HOSTIM: kontrata e shumë-kompanisë — strukturë nga baza, forma pa "c1" të fiksuar', () => {
   const h = sbHtml();
   const at = (needle, from) => h.indexOf(needle, from || 0);
@@ -1066,4 +1132,180 @@ await t('HOSTIM: kontrata e shumë-kompanisë — strukturë nga baza, forma pa 
   if (nDef < 9) throw new Error('defCo() përdoret ' + nDef + ' herë (pritej ≥9)');
   if (at("mob.wh=whs[0].id") < at('if(!whs.length)mob.wh=null')) throw new Error('ekrani i magazinierit pa rojë për tenant pa magazina');
   return 'ok: 9 pika kontracti · bllok 3d ' + blk.length + ' kark · defCo ×' + nDef + ' · ' + sbScopeIds();
+});
+
+/* ════ 13. §20 — QENDRA E AUTOMATIZIMEVE (ekonomist / jurist / magazinier) ════ */
+const autoSnap = () => ({ docs: JSON.parse(JSON.stringify(M.S.docs)), receipts: JSON.parse(JSON.stringify(M.S.receipts)),
+  audit: M.S.audit.slice(), batches: M.S.batches.slice(), autonomy: M.S.autonomy, companyId: M.S.companyId, activityId: M.S.activityId, view: M.S.view });
+const autoBack = (o) => { M.S.docs = o.docs; M.S.receipts = o.receipts; M.S.audit = o.audit; M.S.batches = o.batches; M.S.autonomy = o.autonomy; M.S.companyId = o.companyId; M.S.activityId = o.activityId; M.S.view = o.view; M.save(); };
+const autoIds = rid => (M.AUTO_RULES.find(r => r.id === rid) || { f: () => [] }).f(M.autoCtx()).map(x => x.id);
+
+await t('AUTO: rregullat janë të mbyllura (filter + shkallë + veprim) dhe skopa e ndjek', () => {
+  const R = M.AUTO_RULES;
+  if (R.length < 9) throw new Error('rregulla: ' + R.length + ' (pritej ≥9)');
+  const roles = new Set(['Ekonomist', 'Jurist', 'Magazinier']);
+  const ids = new Set();
+  for (const r of R) {
+    for (const k of ['id', 'role', 't', 'why', 'f', 'run']) if (!(k in r)) throw new Error(r.id + ' pa ' + k);
+    if (ids.has(r.id)) throw new Error('id i përsëritur: ' + r.id); ids.add(r.id);
+    if (!roles.has(r.role)) throw new Error('rol i panjohur: ' + r.role);
+    if (r.noRun && r.run !== null) throw new Error(r.id + ': noRun kërkon run:null');
+    if (!r.noRun && typeof r.run !== 'function') throw new Error(r.id + ': pa run dhe pa noRun');
+    if (typeof r.f !== 'function') throw new Error(r.id + ': filter f');
+    if (!/^⚡|^[a-z0-9-]+$/.test(r.id)) throw new Error('id i parregullt: ' + r.id);
+  }
+  // çdo rregull gjen punë në të dhënat bazë (përndryhes është dekorativ)
+  M.S.companyId = 'all'; M.S.activityId = 'all';
+  const g = M.autoItems();
+  if (g.length < 4) throw new Error('rregulla me punë: ' + g.length);
+  const tot = g.reduce((t, x) => t + x.items.length, 0);
+  if (tot < 5) throw new Error('rreshta pune: ' + tot);
+  // skopa: ndërrimi i kompanisë ndan edhe punën e rolet
+  M.S.companyId = 'c2';
+  const only2 = M.autoItems();
+  for (const x of only2) for (const it of x.items) {
+    if (it.company_id && it.company_id !== 'c2') throw new Error(x.rule.id + ' solli rresht të kompanisë ' + it.company_id);
+  }
+  const t2 = only2.reduce((t, x) => t + x.items.length, 0);
+  if (t2 >= tot) throw new Error('skopa c2 s’ngushton punën: ' + t2 + ' / ' + tot);
+  // determinizmi: e njëjta gjendje → e njëjta listë
+  M.S.companyId = 'all';
+  const a1 = M.autoItems().map(x => x.rule.id + ':' + x.items.length).join(','), a2 = M.autoItems().map(x => x.rule.id + ':' + x.items.length).join(',');
+  if (a1 !== a2) throw new Error('scan i pasigurt: ' + a1 + ' ≠ ' + a2);
+  return 'ok: ' + R.length + ' rregulla (' + [...roles].join('/') + ') · ' + tot + ' rreshta pune · ' + g.length + ' rregulla me punë · skopa c2 → ' + t2;
+});
+
+await t('AUTO: ekzekutimi ndryshon vetëm objektivin dhe lë gjurmë në audit', () => {
+  const snap = autoSnap();
+  try {
+    M.S.companyId = 'all'; M.S.activityId = 'all'; M.S.autonomy = 3; M.S.view = 'auto';
+    const g = M.autoItems().find(x => x.rule.run);
+    if (!g) throw new Error('asnjë rregull me veprim në të dhënat bazë (' + M.autoItems().length + ' rregulla)');
+    const rid = g.rule.id, before = autoIds(rid), obj0 = JSON.stringify(g.items[0]), id0 = g.items[0].id;
+    const n0 = M.S.audit.length, doc0 = M.S.docs.length, rec0 = M.S.receipts.length;
+    const r = M.autoExec(rid, 0);
+    if (!r.ok) throw new Error('ekzekutimi: ' + JSON.stringify(r));
+    if (M.S.audit.length !== n0 + 1) throw new Error('audit: ' + (M.S.audit.length - n0) + ' rreshta të rinj');
+    if (!new RegExp('^⚡ ' + rid + ' · ').test(M.S.audit[0].what)) throw new Error('gurma: ' + M.S.audit[0].what);
+    if (M.S.docs.length < doc0) throw new Error('dokumente u humbën: ' + doc0 + ' → ' + M.S.docs.length);
+    const grew = (M.S.docs.length - doc0) + (M.S.receipts.length - rec0);
+    if (grew > 1) throw new Error('u shtuan ' + grew + ' objekte (pritej 0-1, vetëm link-gr)');
+    const coll = [...M.S.docs, ...M.S.receipts, ...M.S.batches, ...M.S.moves].find(x => x.id === id0);
+    if (!coll) throw new Error('objektivi nuk u gjet pas ekzekutimit');
+    // efekti duhet të jetë i matshëm: ose objekti ndryshon, ose krijohet një dokument i ri (link-gr)
+    if (JSON.stringify(coll) === obj0 && grew !== 1) throw new Error('as objektivi s’ndryshoi, as u krijua rresht: ' + rid);
+    if (autoIds(rid).length !== before.length - 1) throw new Error('radha s’u shkurtua: ' + autoIds(rid).length + ' (para ' + before.length + ')');
+    if (M.autoDoneToday() < 1) throw new Error('numërimi i veprimeve të sotme: ' + M.autoDoneToday());
+    // ekzekutim i dytë mbi të njëjtin objekt → refuzohet (radha u shkurtua, s’ka duplikim)
+    if (autoIds(rid).indexOf(before[0]) >= 0) throw new Error('objektivi u kthye në radhë');
+    const again = M.autoExec(rid, before.length);   // indeks përtej fundit pas shkurtimit
+    if (again.ok || !/trajtua tashmë/.test(again.why)) throw new Error('rishikimi: ' + JSON.stringify(again));
+    // gabim i qëllimshëm: rregull ekzistues pa veprim → njoftim
+    const nr = M.AUTO_RULES.find(x => x.noRun);
+    const r3 = M.autoExec(nr.id, 0);
+    if (r3.ok || !/vetëm njoftim/.test(r3.why)) throw new Error('njoftim u ekzekutua: ' + JSON.stringify(r3));
+    const r4 = M.autoExec('rregull-qe-s-ekziston', 0);
+    if (r4.ok) throw new Error('id fantazmë u pranoa');
+    return 'ok: ' + rid + ' ' + before.length + ' → ' + autoIds(rid).length + ' rreshta · audit +' + (M.S.audit.length - n0) + ' · ' + M.S.audit[0].what.slice(0, 54);
+  } finally { autoBack(snap); }
+});
+
+await t('AUTO: dyert e autonomisë — L0 asgjë, L1 vetëm propozimet, L2 auto-regjistrimet', () => {
+  const snap = autoSnap();
+  try {
+    M.S.companyId = 'all'; M.S.activityId = 'all';
+    const autoR = M.AUTO_RULES.find(r => r.auto && r.run), prop = M.AUTO_RULES.find(r => !r.auto && r.run);
+    if (!autoR || !prop) throw new Error('mungon rregull auto ose propozim');
+    for (const lvl of [0, 1, 2, 3]) {
+      M.S.autonomy = lvl;
+      const ca = M.autoCan(autoR), cp = M.autoCan(prop);
+      if (ca !== (lvl >= 2)) throw new Error('L' + lvl + ': auto=' + ca);
+      if (cp !== (lvl >= 1)) throw new Error('L' + lvl + ': propozim=' + cp);
+      const hasA = autoIds(autoR.id).length > 0, hasP = autoIds(prop.id).length > 0;
+      const ra = M.autoExec(autoR.id, 0), rp = M.autoExec(prop.id, 0);
+      if (ra.ok !== (lvl >= 2 && hasA)) throw new Error('L' + lvl + ' auto ekzekutoi: ' + JSON.stringify(ra));
+      if (rp.ok !== (lvl >= 1 && hasP)) throw new Error('L' + lvl + ' propozim ekzekutoi: ' + JSON.stringify(rp));
+      if (!ra.ok && hasA && lvl < 2 && !/autonomia L/.test(ra.why)) throw new Error('arsye (L' + lvl + '): ' + ra.why);
+      if (!rp.ok && hasP && lvl < 1 && !/autonomia L/.test(rp.why)) throw new Error('arsye propozim (L' + lvl + '): ' + rp.why);
+    }
+    // autoRunAll: në L1 s’lëviz asgjë; në L3 kryen çdo rregull auto deri në bosh
+    M.S.autonomy = 1;
+    const a1n = M.S.audit.length;
+    const s1 = M.autoRunAll();
+    if (s1.ran !== 0 || M.S.audit.length !== a1n) throw new Error('L1: ' + JSON.stringify(s1) + ' · audit +' + (M.S.audit.length - a1n));
+    const propBefore = autoIds(prop.id).length;
+    M.S.autonomy = 3;
+    const s3 = M.autoRunAll();
+    if (!(s3.ran > 0)) throw new Error('L3 s’kryeri asgjë: ' + JSON.stringify(s3));
+    for (const r of M.AUTO_RULES) if (r.auto && r.run && M.autoCan(r)) {
+      const left = r.f(M.autoCtx()).length;
+      if (left !== 0) throw new Error(r.id + ' la ' + left + ' rreshta pas ekzekutimit');
+    }
+    // propozimet mbeten të hapura (s’i mbyll autoRunAll)
+    if (autoIds(prop.id).length !== propBefore) throw new Error('autoRunAll u mbylli propozimet (' + propBefore + ' → ' + autoIds(prop.id).length + ')');
+    return 'ok: L0 0 · L1 ' + (s1.ran) + ' · L3 ' + s3.ran + ' veprime · propozimi ' + prop.id + ' ende ' + autoIds(prop.id).length + ' radhë';
+  } finally { autoBack(snap); }
+});
+
+await t('AUTO: pamja 17 — regjistrim, badge në nav, butona që thërrasin autoTap', () => {
+  const snap = autoSnap();
+  try {
+    M.S.companyId = 'all'; M.S.activityId = 'all'; M.S.autonomy = 2; M.S.view = 'auto';
+    const nav = M.VIEWS.find(v => v.id === 'auto');
+    if (!nav) throw new Error('VIEWS pa „auto”');
+    if (!/^⚡\s/.test(nav.label)) throw new Error('etiketa: ' + nav.label);
+    if (typeof nav.badge !== 'function') throw new Error('badge mungon');
+    if (M.RENDERERS.auto !== M.vAuto) throw new Error('RENDERERS.auto nuk tregon vAuto');
+    M.renderShell();
+    const n = M.autoCount();
+    const navHtml = String(document.getElementById('nav').innerHTML || '');
+    if (!/Automatizimet/.test(navHtml)) throw new Error('nav pa pamjen: ' + navHtml.slice(0, 80));
+    if (n > 0 && navHtml.indexOf('>' + n + '<') < 0) throw new Error('badge ' + n + ' s’shfaqet në nav');
+    const h = M.vAuto();
+    for (const need of ['Rreshta të hapur pune', 'Kryhen pa njeri', 'Kërkojnë një klikim', 'U kryen sot', 'autoTap(', 'Ç’ka bërë sistemi'])
+      if (h.indexOf(need) < 0) throw new Error('mungon: ' + need);
+    if (n > 0 && h.indexOf('Ekzekuto gjithçka të sigurt (' + n + ')') < 0) throw new Error('butoni i numëruar: ' + n);
+    // L1 → karta e bllokimit, jo butonat e gjelbër
+    M.S.autonomy = 1; const h1 = M.vAuto();
+    if (h1.indexOf('bllokuar nga autonomia') < 0) throw new Error('L1 pa tregim bllokimi');
+    if (h1.indexOf('Ngrit në L2') < 0) throw new Error('L1 pa udhëzimin për ngritje');
+    M.S.autonomy = 2;
+    // asnjë rrugë ku butonat thërrasin veprime të panjohura
+    const calls = [...h.matchAll(/onclick="([a-zA-Z_$][\w$]*)\(/g)].map(m => m[1]);
+    const known = new Set(['autoTap', 'autoRunAll', 'render', 'go', 'showDoc', 'showArticle', 'S']);
+    for (const c of new Set(calls)) if (!known.has(c)) throw new Error('onclick i panjohur: ' + c + '()');
+    if (/autoExec\('/.test(h)) throw new Error('butonat duhet të thërrasin autoTap (me toast + rifreskim)');
+    if (/undefined|NaN|\[object Object\]/.test(h)) throw new Error('pamja ka: ' + ((h.match(/.{0,44}(undefined|NaN).{0,14}/) || [''])[0]));
+    return 'ok: ' + M.VIEWS.length + ' pamje · badge ' + n + ' · ' + new Set(calls).size + ' lloje veprimesh · ' + h.length + ' kark';
+  } finally { autoBack(snap); }
+});
+
+await t('HOSTIM: kontrata e motorrit — pa rrjet, pa sekrete, me mbrojtje nga përsëritjet', () => {
+  const h = sbHtml();
+  const i0 = h.indexOf('const AUTO_RULES='), i1 = h.indexOf('function vAuto(){'), i2 = h.indexOf('/* ===================== SHTRESA E SUPABASE');
+  if (i0 < 0 || i1 < 0 || i2 < 0 || !(i0 < i1 && i1 < i2)) throw new Error('rendi: rules=' + i0 + ' vAuto=' + i1 + ' seam=' + i2);
+  const eng = h.slice(i0, i2);
+  // (a) motori s’bën kurrë rrjet vetë (shkrimet shkojnë nëpër sbWrite/sbCall, kur të aktivizohen)
+  if (/fetch\(|XMLHttpRequest|localStorage\.setItem|\.upsert\(/.test(eng)) throw new Error('motori preket direkt me rrjet/ruajtje');
+  // (b) pa emra kompanish/fjalëkalime/UUID të fiksuar
+  if (/LALA COMPANY|Green Life|autopilot\.al|supabase\.co|eyJ/.test(eng)) throw new Error('motori mban emra/sekrete të fiksuar');
+  if (/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/.test(eng)) throw new Error('UUID e fiksuar në rregulla');
+  // (c) mbrojtjet e numërimit: prag 60 përsëritjeje + kontroll `left !== 0` në test
+  if (!/for\(let k=0;k<400;k\+\+\)/.test(eng)) throw new Error('autoRunAll pa kapak përsëritjeje');
+  // (d) dyert e autonomisë janë në kod, jo vetëm në UI
+  if (!/const need=r\.auto\?2:1/.test(eng)) throw new Error('autoExec pa pragun e autonomisë');
+  if (!/autoCan\(r\)\{return !!r\.run&&S\.autonomy>=\(r\.auto\?2:1\)/.test(eng)) throw new Error('autoCan s’përputhet me autoExec');
+  // (e) gjurma: të gjitha veprimet shkruajnë në audit me prefiks ⚡
+  if (!/audit\('⚡ '\+id/.test(eng)) throw new Error('autoExec pa gjurmë audit');
+  if (!/filter\(a=>a\.what&&\/\^⚡\//.test(eng)) throw new Error('pamja pa filtër të gjurmës');
+  // (f) regjistrimet
+  if (!/\{id:'auto',label:'⚡ Automatizimet',badge:\(\)=>autoCount\(\)\}/.test(h)) throw new Error('VIEWS: regjistrim i pamjes 17');
+  if (!/auto:vAuto/.test(h)) throw new Error('RENDERERS pa auto:vAuto');
+  if (!/function autoTap\(id,i\)/.test(eng)) throw new Error('autoTap mungon');
+  // (g) rregujtë me veprim kanë objektiva realë (jo vetëm tekste)
+  for (const rid of ['post-hc', 'link-gr', 'ask-inv', 'diff-ok', 'late-pay', 'legal-case'])
+    if (!new RegExp("id:'" + rid + "'").test(eng)) throw new Error('rregull mungon: ' + rid);
+  const n = (eng.match(/role:'/g) || []).length;
+  if (n < 10) throw new Error('rregulla: ' + n);
+  return 'ok: ' + n + ' rregulla · motor ' + eng.length + ' kark · 7 pika kontracti · rrjet: 0';
 });

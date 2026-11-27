@@ -570,3 +570,34 @@ UUID, por ndërruesi i kompanive dhe 14 përdorues të tjerë të `COMPANIES`/`A
 edhe pa sesion (ose me përdorues pa anëtarësime) sillet si para ndryshimit — lista lokale;
 ndërrimi i kompanisë ndjek kanalin kohë-real brenda 3 s (§43).
 
+## 46. Pamja 17 «⚡ Automatizimet» + shkrimi cloud i veprimever (`sbPatch`)
+
+**Kërkesa:** sistemi të zëvendësojë punën manuale të ekonomistit, juristit, magazinierit.
+
+**Ç'bërë**
+- Bërthama: `AUTO_RULES` (10 rregulla · Ekonomist/Jurist/Magazinier), `autoCtx/autoItems/
+  autoCount/autoOpen/autoDoneToday/autoExec/autoRunAll/autoTap` + `vAuto()` e regjistruar te
+  `VIEWS`/`RENDERERS` (17 pamje). Rregujt `auto` kërkojnë L2, `propozim` L1, `njoftim` s'kanë
+  `run` (dhe `autoRunAll` i përjashton — vetë butoni thotë "të sigurt").
+- Shtresa (blloku 3e): `sbPatch(table,id,patch)` me PATCH + `SB_AUTO_MAP` (post-hc → documents
+  status/reviewed_at; ask-inv, diff-ok → goods_receipts note/match) + hook `window.__sbAutoAfter`;
+  bërthama e thërret pa `await` (fire-and-forget) → pa konfigurim shtresa nuk lë gjurmë.
+- Harness (dy defekte reale të testeve u ndreqën): `tests9` e zëvendësonte `globalThis.window`
+  (humbiste hook-un e shtresës për testet pas tij) → tani patchohet vetëm `window.open` dhe
+  rikthehet; shim-i i `document.createElement('script')` nuk dërgonte `onerror` → çdo
+  `sbLoadScript` mbetej me timeout 15 s (suite-i 68–116 s, rrejhe të lira mes testeve) →
+  tani dështon menjëherë, koha 26 s.
+- `memo()` (përmbledhja e javës) dhe format me `'c1'` të fiksuar: shih §44/§45 + `defCo()`.
+
+**Matjet:** `node tests/proto-test.mjs` → **524 · 524 · 0** (6 teste të reja: struktura e
+rregullave + skopa, efekti i ekzekutimit (audit +1, objektivi ndryshon/rihet), dyert e
+autonomisë L0–L3 me autoRunAll, pamja 17 me badge, kontrata e hook-ut, `sbPatch` pa upsert);
+`node .build/scope-live.mjs` → **32 · 32 · 0** (5 përdorues: 0 rreshta kur RLS refuzon,
+1 kur lejon, gjendja demo kthehet); `node .build/realtime-tenant.mjs` → 14/14;
+`pages-sim` → 10 skedarë · 0 rrjedhje; `check_migrations` → 184 · 0 gabime.
+
+**Kufijtë:** `late-pay`/`legal-case` shënojnë dhe përgatisin tekste, por dërgesa reale
+(e-mail/WhatsApp) dhe dosjet ligjore kërkojnë integrimet (§5 README, spike J0 easyPos);
+`sbPatch` nuk bën insert — krijimi i pranimeve mbetet lokal derisa `goods_receipts`+
+`goods_receipt_lines` të jenë në `ready`.
+

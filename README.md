@@ -7,16 +7,17 @@ pranimeve, Bordi, eksportet xlsx/PDF, regjistrimi fiskal, zëri dhe thellimi i U
 
 | Sa | Vlera (e matur, jo e supozuar) |
 |---|---|
-| `index.html` | 423 762 kark · 4 632 rreshta · i vetmi skedar që kërkon shfletuesi për të punuar (plus `./assets/brand/*` për markën) |
+| `index.html` | 438 893 kark · 4 797 rreshta · i vetmi skedar që kërkon shfletuesi për të punuar (plus `./assets/brand/*` për markën) |
 | `vendor/supabase-2.45.0.js` | 108 678 kark · UMD, `createClient` — SDK i vinçuar në repo, pa detyrim CDN |
 | `supabase/migrations/` | **11 skedarë**, të 11 zbatuar në instancën `uqwcccvhihwzegntoikj` (0011 = kohë-real) |
 | Struktura live | 21 tabela · 8 pamje · 1 matview · 47 politika · RLS aktive 21/21 · Postgres 17.12 |
 | Prova e identitetit | `select * from public.rls_selftest()` → **45 kontrolle · 45 kaluan · 0 dështuan** |
 | Demo live | 6 role (`manager`, `accountant`, `cashier`, `warehouse`, `marketing`, **`owner`**) · tabela e matur te §3 |
-| Suite e faqes | `node tests/proto-test.mjs` → **508 pika · 508 kaluan · 0 dështuan** (17 për hostimin, 22 për shtresën Supabase) |
-| Multi-kompani | ndërruesi i sipërm merr emrat nga `companies` **nën RLS** · `node .build/scope-live.mjs` → **24/24** pohime me 4 përdorues realë (§3c) |
+| Suite e faqes | `node tests/proto-test.mjs` → **524 pika · 524 kaluan · 0 dështuan** (18 për hostimin, 24 për shtresën Supabase; 26 s, pa timeout-e të humbur) |
+| Multi-kompani | ndërruesi i sipërm merr emrat nga `companies` **nën RLS** · `node .build/scope-live.mjs` → **32/32** pohime me 5 përdorues realë (§3c, §3d) |
+| Automatizime | pamja 17: 10 rregulla Ekonomist/Jurist/Magazinier me prag L1–L2 + shkrim në cloud (`sbPatch`) · §3d |
 | Kohë-real | kanale private `autopilot:<companyId>` · **14/14** pohime mbi REST+WebSocket (`node .build/realtime-tenant.mjs`) · 2 kompani demo |
-| Faqja live | <https://genilufra-droid.github.io/eardhmja/> · derisa të shtyhet `21fba4c`+marka (duhet tokeni yt), shërben ndërtimi nga `286055b` |
+| Faqja live | <https://genilufra-droid.github.io/eardhmja/> · derisa të shtyhet ndërtimi i fundit (duhet tokeni yt), shërben ai nga `286055b` |
 
 ---
 
@@ -210,19 +211,56 @@ pambyllur të mos e bardhosojë faqen.
 `activities`/`warehouses` lexohen por nuk shkruhen nga faqja (menaxhimi i tyre është në
 Dashboard/SQL); ndërrimi i kompanisë rifillon kanalin kohë-real brenda 3 s (§3b).
 
+## 3d. Automatizimet e roleve (pamja 17) — ç'bëhet pa njeri, ç'kërkon një klikim
+
+Pamja **⚡ Automatizimet** (`vAuto` + `AUTO_RULES`) merr punën që ekonomisti, juristi dhe
+magazinieri e bënin me dorë. Çdo rregull është i mbyllur në vete: filtri mbi gjendjen
+aktuale (lista shkurtvetë kur puna mbaron), shkalla (`auto` / `propozim` / `njoftim`),
+dhe veprimi. Nuk ka rregulla dekorative — secili gjendet në test se ka objekt.
+
+| Rregulli | Rol | Shkalla | Veprimi | Prag autonomia |
+|---|---|---|---|---|
+| `post-hc` | Ekonomist | auto | faturë OCR ≥97% me FIC + rreshta të përputhur → `status=posted` | L2 |
+| `link-gr` | Magazinier | auto | blerje e regjistruar pa pranim → gjenerohet `goods_receipt` 1:1 | L2 |
+| `ask-inv` | Magazinier | auto | pranim pa faturë > 3 ditë → kërkohet fatura + shënim | L2 |
+| `diff-ok` | Magazinier | propozim | diferencë sasje ≤5% → mbyllet si korrigjim stoku | L1 |
+| `late-pay` | Ekonomist | propozim | shitje pas afati → paketë modalesh (WhatsApp + email) | L1 |
+| `legal-case` | Jurist | propozim | detyrim 30+ ditë → dosje ndjekjeje (shënim te dokumenti) | L1 |
+| `legal-nipt` | Jurist | njoftim | faturë joparash pa NIPT blerësi (rrezik TVSH) | — |
+| `legal-exp` | Jurist | njoftim | lotë që skadojnë brenda 21 ditëve | — |
+| `stock-neg` | Magazinier | njoftim | stok negativ / pa çmim (integritet llogaritjesh) | — |
+| `vat-close` | Ekonomist | njoftim | muaji pa dokumente të hapura → libri i TVSH-së gati | — |
+
+**Nivelet:** L0 nuk lëviz asgjë · L1 lejon vetëm propozimet (një klikim) · L2+ lejon
+auto-regjistrimet. Butoni «⚡ Ekzekuto gjithçka të sigurt» ka vetëm rregujt `auto` —
+propozimet s'mbyllen kurrë pa njeri. Çdo veprim lë rresht në `S.audit` me prefiks `⚡ `.
+
+**Shkrimi në cloud (blloku 3e i shtresës):** pas veprimit, bërthama troket në hook-un
+`window.__sbAutoAfter(id, objekt)`; shtresa e përkthen në **PATCH** REST (`sbPatch`) për
+rregujt që kanë kolona të forta (status/reviewed_at te `documents`, match/note te
+`goods_receipts`) — jo `upsert`, sepse payload-i i pjesshëm dështon te NOT NULL. Pa
+konfigurim ose kur tabela është `lokale`, veprimi mbetet thjesht lokal (s'ka gabim).
+RLS është leja e vetme: nëse roli s'ka `update`, ndryshimi kthehet me 0 rreshta.
+
+**Si matet:** `node .build/scope-live.mjs` (§5) e xhiron `sbPatch`-n e dërguar me klient
+REST real dhe 5 përdorues: kontabiliteti e kthen dokumentin A në `review` (1 rresht),
+përdoruesi i B mbi të njëjtin dokument → 0 rreshta (RLS e filtroj), menaxheri e kthen
+`posted`, kontabiliteti nuk e prek dot dokumentin e B, magazinieria shkruan `note+match`
+te pranimi — dhe të dhënat demo kthehen si ishin.
+
 ## 4. Kontrolli (para çdo shtytjeje)
 
 ```bash
-node tests/proto-test.mjs                     # 508 pika (17 për hostimin)
+node tests/proto-test.mjs                     # 524 pika
 DEMO_PW='…' node .build/realtime-tenant.mjs  # 14 pohime kohë-real (kanale + izolim tenantësh)
-DEMO_PW=$(cat /tmp/demopw) node .build/scope-live.mjs  # 24 pohime multi-kompani: 4 përdorues → COMPANIES/ndërrues/skopa
+DEMO_PW=$(cat /tmp/demopw) node .build/scope-live.mjs  # 32 pohime: ndërrues + ndarja e rreshtave + shkrim real në cloud
 python3 supabase/tools/check_migrations.py    # 184 pohime · 0 gabime · 2 paralajmërime placeholder
 node .build/pgparse.mjs                       # gramatika reale e Postgres për 177 deklarata
 node .build/parse-selftest.mjs && node .build/check-plans.mjs   # degjenerojnë në PARALAJMËRIM pa libpg-query
 ./supabase/tools/typecheck.sh                 # Edge Functions (Deno)
 node .build/mkseed.mjs --check                # seed ↔ skema
 python3 .build/reinstall-seam.py              # ripërsërit .build/sbseam.js → index.html
-python3 .build/pages-sim.py                   # ç'do të botojë Pages (10 skedarë · 799 499 kark · 0 rrjedhje)
+python3 .build/pages-sim.py                   # ç'do të botojë Pages (10 skedarë · 0 rrjedhje)
 ```
 
 Ndryshimet logjike bëhen te `.build/sbseam.js` (burimi i shtresës), jo te `index.html`;

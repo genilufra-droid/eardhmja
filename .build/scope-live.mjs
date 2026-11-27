@@ -58,6 +58,7 @@ const USERS = {
   pronare: 'pronare@autopilot.al',     // owner në A + B
   kontabilitet: 'kontabilitet@autopilot.al', // accountant, A vetëm
   marketing: 'marketing@autopilot.al',  // manager te B, A s’ekziston për të
+  magaziniere: 'magaziniere@autopilot.al', // warehouse te A (shkruan te goods_receipts)
 };
 const data = {};
 for (const [key, email] of Object.entries(USERS)) {
@@ -137,6 +138,84 @@ const rr = M.sbRestoreScope();
 tick('sbRestoreScope kthen listat lokale', rr.ok && M.COMPANIES.map(c => c.id).join(',') === before, M.COMPANIES.map(c => c.id).join(',') + ' · burimi ' + M.SB_SCOPE.source);
 const idsOut = M.COMPANIES.map(c => c.id).join(',');
 tick('asnjë gjurmë UUID pas daljes', idsOut === before && idsOut.indexOf(A.id) < 0 && idsOut.indexOf(B.id) < 0, idsOut);
+
+
+/* ── 5) AutoPilot→cloud: e njëjta rrugë shkrimi që bën faqja (sbPatch), mbi RLS real ── */
+const q2 = async (tok, table, select, extra) => {
+  const r = await rest('/rest/v1/' + table + '?select=' + encodeURIComponent(select) + (extra ? '&' + extra : ''), tok);
+  if (!r.ok) throw new Error(table + ' → HTTP ' + r.status + ' ' + (await r.text()).slice(0, 140));
+  return r.json();
+};
+const DOC_A = (await q2(data.kontabilitet.tok, 'documents', 'id,status,description', 'order=issue_date.desc&limit=1'))[0];
+const REC_A = (await q2(data.magaziniere.tok, 'goods_receipts', 'id,note,match', 'order=received_at.desc&limit=1'))[0];
+const DOC_B = (await q2(data.marketing.tok, 'documents', 'id,status,description', 'order=issue_date.desc&limit=1'))[0];
+if (!DOC_A || !DOC_B) throw new Error('s’ka dokumente demo për të matur shkrimin (A: ' + !!DOC_A + ', B: ' + !!DOC_B + ')');
+/** klient i vërtetë: zinxhiri update→eq→select përkthehet në PATCH REST me JWT-në e aktorit */
+const restClient = (tok) => ({
+  auth: { getUser: async () => ({ data: { user: { id: 'live', email: 'live@autopilot.al' } } }), getSession: async () => ({ data: { session: { access_token: tok } } }) },
+  from: (table) => ({
+    update: (patch) => ({
+      eq: (col, val) => ({
+        select: async () => {
+          const r = await rest('/rest/v1/' + table + '?' + col + '=eq.' + encodeURIComponent(val), tok,
+            { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(patch) });
+          let body = null; try { body = await r.json() } catch (e) { }
+          const data2 = Array.isArray(body) ? body : null;
+          return { data: data2, error: r.ok ? null : { message: table + ' → HTTP ' + r.status + ' ' + JSON.stringify(body).slice(0, 120) } };
+        },
+      }),
+    }),
+  }),
+});
+const stSel = t => (t === 'documents' ? 'status,description' : 'note,match');
+const st = async (tok, table, id) => (await q2(tok, table, stSel(table), 'id=eq.' + encodeURIComponent(id)))[0] || null;
+M.sbSet({ url: U, anonKey: K, ready: ['documents', 'goods_receipts'], source: 'live-scope-test' });
+try {
+  /* (a) ekonomisti: `post-hc` i vërtetë — kontabilitet e kthen dokumentin A në review */
+  globalThis.window.__sbClient = restClient(data.kontabilitet.tok);
+  const pa = await M.sbAutoAfter('post-hc', { id: DOC_A.id, status: 'review' });
+  const afterA = await st(data.kontabilitet.tok, 'documents', DOC_A.id);
+  tick('kontabilitet · sbAutoAfter post-hc → PATCH në bazë', pa.ok === true && pa.rows === 1 && afterA && afterA.status === 'review',
+    JSON.stringify(pa) + ' · statusi në bazë: ' + (afterA && afterA.status));
+  /* (b) kasieri: e njëjta kërkesë → RLS e filtroj (0 rreshta), dokumenti s’ndryshon */
+  globalThis.window.__sbClient = restClient(data.marketing.tok);   // marketing: anëtar vetëm i B
+  const pb = await M.sbPatch('documents', DOC_A.id, { status: 'posted' });
+  const afterB = await st(data.kontabilitet.tok, 'documents', DOC_A.id);
+  tick('përdorues B · PATCH mbi dokumentin e A → asnjë rresht', (pb.ok === true ? pb.rows === 0 : true) && afterB && afterB.status === 'review',
+    JSON.stringify(pb) + ' · statusi: ' + (afterB && afterB.status) + ' (RLS s’lejon as leximin e ndryshimit)');
+  /* (c) menaxheri: përmbysja e kthim mbrapsht (riautentikim me të njëjtin kanal) */
+  globalThis.window.__sbClient = restClient(data.menaxhere.tok);
+  const pc = await M.sbAutoAfter('post-hc', { id: DOC_A.id, status: DOC_A.status });
+  const afterC = await st(data.kontabilitet.tok, 'documents', DOC_A.id);
+  tick('menaxhere · kthimi i statusit ' + DOC_A.status, pc.ok === true && afterC && afterC.status === DOC_A.status,
+    JSON.stringify(pc) + ' · statusi: ' + (afterC && afterC.status));
+  /* (d) dokumenti i B: menaxheri (A+B) shkruan, kontabiliteti (A) jo */
+  const pd = await M.sbPatch('documents', DOC_B.id, { description: 'auto: ' + Date.now() });
+  globalThis.window.__sbClient = restClient(data.kontabilitet.tok);
+  const pe = await M.sbPatch('documents', DOC_B.id, { description: 'ndërhyrje' });
+  const afterE = await st(data.marketing.tok, 'documents', DOC_B.id);
+  tick('kontabilitet · PATCH mbi dokumentin e B → refuzohet', pd.ok === true && pd.rows === 1 && (pe.ok === true ? pe.rows === 0 : true) && afterE && !/ndërhyrje/.test(String(afterE.description || '')),
+    'A+B ' + pd.rows + ' rreshta · A-vetëm ' + (pe.ok ? pe.rows : 'error') + ' · description e B: ' + JSON.stringify(String((afterE || {}).description || '').slice(0, 24)));
+  globalThis.window.__sbClient = restClient(data.menaxhere.tok);
+  // pastrimi: kthehet përshkrimi i MARË në fillim (jo ai i shkruara nga matja)
+  const cl = await M.sbPatch('documents', DOC_B.id, { description: DOC_B.description || null });
+  tick('rimarrja e të dhënave demo (description i B)', cl.ok === true && cl.rows === 1, JSON.stringify(cl) + ' → ' + JSON.stringify(DOC_B.description || null));
+  /* (e) pranimi i magazinës: revista e shënimit (goods_receipts → receipts_update) */
+  if (REC_A) {
+    globalThis.window.__sbClient = restClient(data.magaziniere.tok);
+    const pf = await M.sbAutoAfter('diff-ok', { id: REC_A.id, note: 'AutoPilot: matje live' });
+    const afterF = await st(data.magaziniere.tok, 'goods_receipts', REC_A.id);
+    tick('magaziniere · sbAutoAfter diff-ok → note+match', pf.ok === true && pf.rows === 1 && afterF && /AutoPilot/.test(String(afterF.note || '')) && afterF.match === 'ok',
+      JSON.stringify(pf) + ' · note: ' + JSON.stringify(String((afterF || {}).note || '').slice(0, 24)) + ' · match: ' + (afterF || {}).match);
+    globalThis.window.__sbClient = restClient(data.menaxhere.tok);
+    const pg = await M.sbPatch('goods_receipts', REC_A.id, { note: REC_A.note || null });
+    tick('rimarrja e të dhënave demo (note e mëparshme)', pg.ok === true && pg.rows === 1, JSON.stringify(pg));
+  } else {
+    tick('magaziniere · goods_receipts', false, 's’ka pranim demo në A (hedhja e seed-it u refuzua) → matje e pamundur');
+  }
+} finally {
+  M.sbSet(null); globalThis.window.__sbClient = null;
+}
 
 const fail = RES.filter(r => !r.ok);
 console.log('\n' + '═'.repeat(72));

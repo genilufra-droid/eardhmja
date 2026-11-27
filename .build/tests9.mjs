@@ -106,9 +106,10 @@ await t('WEB SHARE: WhatsApp-i merr File-in (emër + application/pdf + tekst); a
   if (!(got.text || '').includes('Fatura ' + d.inv_num)) throw new Error('teksti: ' + (got.text || '').slice(0, 40));
   let opened = 0, dl = 0; const ce = document.createElement;
   globalThis.document.createElement = id => { const e = ce(id); const k = e.click; e.click = () => { dl++; return k() }; return e };
-  globalThis.window = { addEventListener() { }, open: () => { opened++; return null } };
+  const winOpen0 = globalThis.window && globalThis.window.open;   /* s’zëvendësohet window-i (humbiste hook-ut e shtresës) — patchohet vetëm open */
+  if (globalThis.window) globalThis.window.open = () => { opened++; return null };
   const rest2 = navWith({ canShare: () => true, share: async () => { const e = new Error('anuluar'); e.name = 'AbortError'; throw e } });
-  let r2; try { r2 = await M.waSendDoc(d.id) } finally { rest2(); globalThis.document.createElement = ce }
+  let r2; try { r2 = await M.waSendDoc(d.id) } finally { rest2(); globalThis.document.createElement = ce; if (globalThis.window) globalThis.window.open = winOpen0 }
   if (r2.state !== 'cancelled') throw new Error('anulimi → ' + r2.state);
   if (opened || dl) throw new Error('pas anulimit u hap diçka (open ' + opened + ', download ' + dl + ')');
   M.fiskSet('token', '');
@@ -118,11 +119,12 @@ await t('PA WEB SHARE (desktop): skedari shkarkohet dhe hapet wa.me me tekstin e
   const d = fiskDoc(); M.fiskSet('token', 'tok-DESK'); globalThis.File = ShimFile;
   const { f } = fetchJson({ file: b64s('%PDF-1.4\n%desktop test\n%%EOF\n') }, 'application/json');
   globalThis.fetch = f;
-  let url = ''; globalThis.window = { addEventListener() { }, open: u => { url = u; return null } };
+  let url = ''; const winOpen1 = globalThis.window && globalThis.window.open;
+  if (globalThis.window) globalThis.window.open = u => { url = u; return null };
   const names = []; const ce = document.createElement;
   globalThis.document.createElement = id => { const e = ce(id); const k = e.click; e.click = () => { names.push(e.download); return k() }; return e };
   const rest = noNav(); let r;
-  try { r = await M.waSendDoc(d.id) } finally { rest(); globalThis.document.createElement = ce; delete globalThis.fetch }
+  try { r = await M.waSendDoc(d.id) } finally { rest(); globalThis.document.createElement = ce; delete globalThis.fetch; if (globalThis.window) globalThis.window.open = winOpen1 }
   if (r.state !== 'unsupported') throw new Error('state: ' + r.state);
   if (names.length !== 1 || !/^Fature-fiskale-.*\.pdf$/.test(names[0])) throw new Error('shkarkimi: ' + JSON.stringify(names));
   if (!/^https:\/\/wa\.me\/\S*\?text=/.test(url)) throw new Error('wa.me: ' + (url || '(s’hap)'));
