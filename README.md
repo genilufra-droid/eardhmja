@@ -7,7 +7,7 @@ pranimeve, Bordi, eksportet xlsx/PDF, regjistrimi fiskal, zëri dhe thellimi i U
 
 | Sa | Vlera (e matur, jo e supozuar) |
 |---|---|
-| `index.html` | 438 893 kark · 4 797 rreshta · i vetmi skedar që kërkon shfletuesi për të punuar (plus `./assets/brand/*` për markën) |
+| `index.html` | 439 610 kark · 4 799 rreshta · i vetmi skedar që kërkon shfletuesi për të punuar (plus `./assets/brand/*` për markën) |
 | `vendor/supabase-2.45.0.js` | 108 678 kark · UMD, `createClient` — SDK i vinçuar në repo, pa detyrim CDN |
 | `supabase/migrations/` | **11 skedarë**, të 11 zbatuar në instancën `uqwcccvhihwzegntoikj` (0011 = kohë-real) |
 | Struktura live | 21 tabela · 8 pamje · 1 matview · 47 politika · RLS aktive 21/21 · Postgres 17.12 |
@@ -269,6 +269,16 @@ migrimet gjenerohen nga `.build/supabase-extra.py` + `.build/mkappschema.py`.
 ## 5. Ç'është ende e hapur (i njëjti listë si `supabase/README.md`)
 
 1. **Spike J0** — token-at easyPos Cloud (pa to, `sync-cis`/`ocr-extract` nuk kanë burim). Kontakt: WhatsApp `+355 69 708 8899`, `support@easypos.al`.
+   Studio i bërë (2026-11-27): SPA live e easyPos (`app.easypos.al`) është shkarkuar dhe
+   nxjerrë në [`EASYPOS-MODELET.md`](EASYPOS-MODELET.md) — 13 bazat e shërbimeve
+   (`app.easypos.al/backoffice-api/v2` · `api.easypos.al/<shërbim>/v1`, **jo**
+   `cloud.easypos.al`), modeli i dokumentit (`{ document }` me `articles[]`, `meta`,
+   `status/voided` që s'shkruhen nga klienti), formati i tabelave
+   (`buildTableRequest`/`filterModel`, 16 entitete `t_*`, kapak 50 000 rreshta),
+   emrat SPI të librave (`SPB_*`/`INV_*`), printimi (pdfmake + QR + NIVF/NSLF/EIC) dhe
+   19 rregullat e automatizmit që tregu i paraqet. Payload-et reale të shkrimit
+   (vlerat e `pendingType`/`confirmType`) mbeten të paspecifikuara: hyrja me
+   kredencialet e dhënë u refuzua nga `auth-service` (400 `InvalidCredentials`).
 2. Edge Functions **s' janë të deployuara**: `POST https://uqwcccvhihwzegntoikj.supabase.co/functions/v1/sync-cis` → `404 NOT_FOUND` (i matur). Burimet janë në `supabase/functions/`; `supabase functions deploy` kërkon `EASYPOS_BASE` si sekret projekti.
 3. `seed.sql` (351 430 kark) s'është ngarkuar — u zgjodh struktura vetëm.
 4. Te 0009, `cron.schedule('sync-cis', …)` ka `<PROJECT_REF>` (përdoruesi duhet ta zëvendësojë); `refresh-mv-pnl` është aktiv çdo 15 min.

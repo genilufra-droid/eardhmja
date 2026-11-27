@@ -1363,6 +1363,8 @@ function qrEncode(text, opts) {
 /* ════════════════ §5.8d Kanal fiskal: dokumenti nga easyPos (Self Care) + dërgesa ════════════════
    Parimi: dokumenti fiskal NUK vizatohet nga këtu kur easyPos mund ta japë — merret si file:
      POST {base}/fiscalisation-service/v1/invoice/pdf   body: { iic, pdfType, lang }   → base64 PDF/PNG
+   Kontrata e SPA-së live (studio 2026-11-27, EASYPOS-MODELET.md): app.easypos.al/backoffice-api/v2
+   + api.easypos.al/<shërbim>/v1; dokumenti = kokë + articles[], pagesa CASH|NONCASH, numërimi nrdoc/viti. 
    pastaj i jepet WhatsApp-it me Web Share API (navigator.share({files})), që në telefon
    të mbërrijë skedari i vërtetë, jo tekst i copy-pastuar.
    Vetëm kur s'ka IIC / token / rrjet bëhet paraqitje vendase, dhe ajo nuk është sipas shijes:
@@ -1585,6 +1587,7 @@ function vWa() {
       <label class="fl"><span>Formati i dokumentit</span><select onchange="fiskSet('pdfType',this.value)" style="padding:6px 8px;border:1px solid var(--line);border-radius:7px;font-size:12.5px">${FISK_TYPES.map(t=>`<option value="${t[0]}" ${fiskCfg().pdfType===t[0]?'selected':''}>${esc(t[1])}</option>`).join('')}</select></label>
     </div>
     <div class="mini muted" style="margin-top:8px">Kërkesa: <span class="mono">POST {base}/fiscalisation-service/v1/invoice/pdf</span> me trupin <span class="mono">{ iic, pdfType, lang }</span> → dokumenti base64 siç e lëshon easyPos. Pa token, pa rrjet ose pa IIC, fatura A4 gjenerohet këtu me elementët e detyrueshëm të DPT-së (NIVF/NSLF, normat e TVSH-së, QR verifikimi) — formati vjen nga standardi, jo nga shija.</div>
+    <div class="mini muted" style="margin-top:6px">Adresat e shërbimit sipas SPA live: <span class="mono">app.easypos.al/backoffice-api/v2</span> · <span class="mono">api.easypos.al/&lt;shërbim&gt;/v1</span> — kontrata e saktë e Cloud API konfirmohet me ofruesin. Modelet e dokumentave dhe formatet (iic 32-hex, fic = NIVF numerik, <span class="mono">nrdoc/viti</span>, pagesa CASH/NONCASH) janë të përmbledhura në <span class="mono">EASYPOS-MODELET.md</span> (dokument i repo-s, nuk botohet me faqen).</div>
   </div>
   <div class="card" style="margin-top:14px"><h3>Kujtesa për pagesa — klientë</h3>
     <table><tr><th>Data</th><th>Klienti</th><th>Numri</th><th>Nr.</th><th class="num">Total</th><th>Afati</th><th>Veprimi</th></tr>

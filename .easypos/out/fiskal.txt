@@ -1,0 +1,17 @@
+rto faturat":"Ausfuhrrechnungen","Eksporto Financa 5":"Exportfinanzierung 5","Eksporto PDF":"PDF exportieren","Eksporto sipas filtrave":"Exportieren durch Filter","Eksporto të gjitha":"Exportieren Sie alle","Eksporto të zgjedhurat":"Export ausgewählt","Eksportoni faturat apo veprimet me arkën të pa fiskalizuara të cilat mund të fiskalizohen nëpërmjet portalit ose zyrës së administrimit të taksave.":"Exportieren Sie Rechnungen oder Transaktionen mit der nicht-fiskalisierten Kasse, die über das Portal oder die Steuerverwaltungsstelle fiskalisiert werden können.","Ekzekutimi tjetër":"Nächste Hinrichtung","Ekziston një kategori me të njëjtin emër!":"Eine Kategorie mit dem gle
+
+───
+
+n","Eksporto Financa 5":"Exportfinanzierung 5","Eksporto PDF":"PDF exportieren","Eksporto sipas filtrave":"Exportieren durch Filter","Eksporto të gjitha":"Exportieren Sie alle","Eksporto të zgjedhurat":"Export ausgewählt","Eksportoni faturat apo veprimet me arkën të pa fiskalizuara të cilat mund të fiskalizohen nëpërmjet portalit ose zyrës së administrimit të taksave.":"Exportieren Sie Rechnungen oder Transaktionen mit der nicht-fiskalisierten Kasse, die über das Portal oder die Steuerverwaltungsstelle fiskalisiert werden können.","Ekzekutimi tjetër":"Nächste Hinrichtung","Ekziston një kategori me të njëjtin emër!":"Eine Kategorie mit dem gleichen Namen existiert bereits!
+
+───
+
+osHistory","EPosList":"EPosList","error code {0}":"Fehlercode {0}","ErrorCorrectionDialog":"ErrorCorrectionDialog","ErrorDisplay":"ErrorDisplay","ErrorsTesting":"ErrorsTesting","është korrigjuar më parë me: {0}.":"wurde bereits korrigiert durch: {0}.","Eskportoni faturat apo veprimet me arkën të pa fiskalizuara cilat ju mund ti fiskalizoni nëpermjet portalit ose zyrës së administrimit të taksave.":"Exportieren Sie Rechnungen oder Aktionen mit der unversteuerten Kasse, die Sie über das Portal oder die Steuerverwaltung besteuern können.","etiketa për printim":"Etiketten","etiketë":"Kennzeichnung","Evaluation":"Bewertung","EvaluationTotals":"EvaluationTotals","Excel":"Excel"
+
+───
+
+t","error code {0}":"Fehlercode {0}","ErrorCorrectionDialog":"ErrorCorrectionDialog","ErrorDisplay":"ErrorDisplay","ErrorsTesting":"ErrorsTesting","është korrigjuar më parë me: {0}.":"wurde bereits korrigiert durch: {0}.","Eskportoni faturat apo veprimet me arkën të pa fiskalizuara cilat ju mund ti fiskalizoni nëpermjet portalit ose zyrës së administrimit të taksave.":"Exportieren Sie Rechnungen oder Aktionen mit der unversteuerten Kasse, die Sie über das Portal oder die Steuerverwaltung besteuern können.","etiketa për printim":"Etiketten","etiketë":"Kennzeichnung","Evaluation":"Bewertung","EvaluationTotals":"EvaluationTotals","Excel":"Excel","Excel · rreshtat e zgjedhur"
+
+───
+
+,"Fatura / dokumenti i jashtëm":"Rechnung / externes Dokument","Fatura #{0}":"Rechnung #{0}","Fatura A4":"A4 Rechnung","Fatura Automatike":"Automatische Rechnungen","Fatura blerje":"Eingangsrechnungen","Fatura blerjeje të marra elektronikisht":"Kaufrechnungen elektronisch erhalten","Fatura duhet të fiskalizohet përpara se të bëhet fatura korrigjuese!":"Die Rechnung muss vor der Korrekturrechnung fiskalisiert werden!","Fatura e fundit: {0}":"Letzte Rechnung: {0}","Fatura e siguruesit":"Rechnung des Versicherers","Fatura elektronike e regjistruar":"Die registrierte elektronische Rechnung","Fatura është {0}. Kopja do të krijohet pa rakordim dhe e pa procesuar.":"Die Rechnung

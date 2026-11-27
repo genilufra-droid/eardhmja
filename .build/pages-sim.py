@@ -87,7 +87,7 @@ def main():
             'assets/brand/autopilot-lockup-dark.png', 'assets/brand/autopilot-lockup-light.png',
             'assets/brand/autopilot-mark.png', 'assets/brand/autopilot-mark-light.png', 'assets/brand/favicon-32.png', 'assets/brand/favicon-180.png']
     bad = [f for f in need if not os.path.exists(os.path.join(OUT, f))]
-    leaks = [r for r in copied if r.startswith('supabase/') or r.endswith('.sql')
+    leaks = [r for r in copied if r.startswith('supabase/') or r.endswith('.sql') or r.endswith('-MODELET.md')
              or r.startswith('tests/') or r.startswith('.build')
              or r.startswith('brand/') or 'Unselected' in r or r.endswith('manifest.json')]
     # çdo referencë ./assets/ e faqes duhet të ekzistoje midis të publikuarve (Pages nuk ka rewrite)

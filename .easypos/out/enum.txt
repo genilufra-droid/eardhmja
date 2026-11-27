@@ -1,0 +1,34 @@
+pendingType (1):
+pendingType:a}
+
+confirmType (1):
+confirmType:a}
+
+docType (0):
+
+
+docTypeEq (5):
+documentType:"Lloji i Dokumentit"
+documentType:"FSHmag"
+documentType:"Document Type"
+documentType:"Belegart"
+documentType:"Tipo di Documento"
+
+entryDoc (2):
+entryDoc"
+entryDocId"
+
+paymentType (23):
+paymentType"
+paymentType:"Tipi i Pagesës"
+paymentTypes:[{value:"ACCOUNT"
+paymentType:"NONCASH"}
+paymentType:"CASH"}]}}
+paymentTypes}
+paymentTypes.find((function(e
+paymentType===t}
+paymentType:"Payment Type"
+paymentType:"CASH"}
+paymentType:"NONCASH"}]
+paymentType:"Zahlungsart"
+paymentType:"Tipo di Pagamento"

@@ -1,0 +1,21 @@
+gurationen hinzu.","I Varjueshëm":"abhängig","I vlefshëm deri":"gültig bis","I vlefshëm deri në fund të datës":"Gültig bis Ende des Datums","I vlefshëm nga":"Gültig ab","I vlefshëm prej":"Gültig ab","IBAN *":"IBAN *","IBAN: {0}":"IBAN: {0}","Icon":"Icon","Id (nipt)":"ID (NIPT)","ID / NUIS:":"ID/NUIS:","ID e kategorive":"Kategorie-IDs","ID e lidhjes":"Verbindungskennung","ID e lidhjes u rifreskua":"Connection ID aktualisiert","ID e njësive":"Einheitenkennungen","ID e printerit":"Druckerkennung","ID e skanerit":"Scanner-ID","ID e TVSH-së":"MwSt.-IDs","ID e
+
+───
+
+urës",marginScheme:"Shitje që i nënshtrohet skemës së marzhit të fitimit.",pointsForInvoice:"Pikë për këtë faturë",totalPoints:"Totali i pikëve",buyerDetails:"DETAJET E BLERËSIT",sellerDetails:"DETAJET E SHITËSIT",transporterDetails:"DETAJET E TRANSPORTUESIT",nipt:"NIPT",pendingWarning:"Kjo faturë elektronike është ende në pritje të konfirmimit.",pendingHint:"Fatura merr vlerë pas marrjes së EIC-së."})}},"199c":function(e,t,a){"use strict";var i=a("4ea4").default;Object.defineProperty(t,"__esModule",{value:!0}),t.default=void 0;var r=i(a("b85c")),n=i(a("
+
+───
+
+orrection:"Related to invoice correction",marginScheme:"Subject to Profit Margin Scheme",pointsForInvoice:"Points for this invoice",totalPoints:"Total points",buyerDetails:"BUYER DETAILS",sellerDetails:"SELLER DETAILS",transporterDetails:"TRANSPORTER DETAILS",nipt:"NUIS",pendingWarning:"This electronic invoice is still pending confirmation.",pendingHint:"The invoice becomes valid once the EIC is received."})}},6349:function(e,t,a){},6713:function(e,t,a){"use strict";a.r(t);var i=a("b027"),r=a("91e2");for(var n in r)["default"].indexOf(n)<0&&function(e){a
+
+───
+
+ configurations.","I Varjueshëm":"Dependent","I vlefshëm deri":"Valid until","I vlefshëm deri në fund të datës":"Valid until end of date","I vlefshëm nga":"Valid from","I vlefshëm prej":"Valid from","IBAN *":"IBAN *","IBAN: {0}":"IBAN: {0}","Icon":"Icon","Id (nipt)":"ID (NIPT)","ID / NUIS:":"ID / NUIS:","ID e kategorive":"Category IDs","ID e lidhjes":"Connection ID","ID e lidhjes u rifreskua":"Connection ID refreshed","ID e njësive":"Unit IDs","ID e printerit":"Printer ID","ID e skanerit":"Scanner ID","ID e TVSH-së":"VAT IDs","ID e vjetër nuk do të funks
+
+───
+
+unction(e){while(1)switch(e.prev=e.next){case 0:if(t){e.next=2;break}return e.abrupt("return",null);case 2:return a=null,e.prev=3,e.next=6,IDBKeyRange.only(t);case 6:return i=e.sent,e.next=9,window.IndexedDBService.getDB().transaction(P).objectStore(P).index("nipt").get(i);case 9:a=e.sent,e.next=16;break;case 12:e.prev=12,e.t0=e["catch"](3),console.log(e.t0),a=null;case 16:return e.prev=16,e.abrupt("return",a);case 19:case"end":return e.stop()}}),e,null,[[3,12,16,19]])}))),Zt.apply(this,arguments)}function Jt(e){return Xt.apply(this,arguments)}function X
+
+───
+
+p((function(e){while(1)switch(e.prev=e.next){case 0:if(t){e.next=2;break}return e.abrupt("return",[]);case 2:return a=[],e.prev=3,e.next=6,IDBKeyRange.only(t);case 6:return i=e.sent,e.next=9,window.IndexedDBService.getDB().transaction(P).objectStore(P).index("nipt").getAll(i);case 9:a=e.sent,e.next=16;break;case 12:e.prev=12,e.t0=e["catch"](3),console.log(e.t0),a=[];case 16:return e.prev=16,e.abrupt("return",a);case 19:case"end":return e.stop()}}),e,null,[[3,12,16,19]])}))),Xt.apply(this,arguments)}function Yt(e,t,a){return Qt.apply(this,arguments)}funct

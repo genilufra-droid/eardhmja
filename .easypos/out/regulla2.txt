@@ -1,0 +1,184 @@
+ nuk është aktiv. Faturat automatike mund të bllokohen në fillim të ditës pa hapjen automatike të arkës.
+ që easyInvoice të hapet me kompjuterin dhe faturat automatike të ekzekutohen sipas orarit.
+ që easyPos të hapet me kompjuterin dhe faturat automatike të ekzekutohen sipas orarit.
+*Ju nuk keni akses për të bërë veprime me arkën
+*Konfiguro TVSH-n për eksport
+*Në totalin e komisioneve përfshihet edhe përshtatja
+*Në vlerën e faturave nuk përfshihen kartat SIM
+A jeni të sigurt që doni ta fshini këtë kategori?
+A jeni të sigurt që doni ta fshini llogarinë?
+A jeni të sigurt që doni ta fshini subjektin?
+A jeni të sigurt që doni të fshini artikullin?
+A jeni të sigurt që doni të fshini draftin?
+A jeni të sigurtë që doni të fshini metodën e verifikimit
+Aktivizo pagesat automatike me kartë
+Anullim automatik i faturës me NSLF:
+Artikuj të fshirë ({0})
+Artikuj të fshirë ose pa kod, nuk përfshihen ({0})
+Data prej së cilës TVSH bëhet efektive
+Deklaro arkën automatikisht në fillim të ditës me
+Deklaro arkën automatikisht në fillim të ditës me 0 lekë
+Do të përfshihen vetëm rreshtat e faturës ku sasia është më e vogël se zero.
+Duke përpunuar faturat automatike...
+Eksporti përfshin të gjitha faqet sipas filtrave të aplikuar.
+Eksportoni faturat apo veprimet me arkën të pa fiskalizuara të cilat mund të fiskalizohen nëpërmjet portalit ose zyrës së administrimit të taksave.
+Eskportoni faturat apo veprimet me arkën të pa fiskalizuara cilat ju mund ti fiskalizoni nëpermjet portalit ose zyrës së administrimit të taksave.
+Fatura me pikë ju lejon që një klient të këmbej pikët e tij kundrejt mallrave
+Fatura përmbledhëse e thjeshtuar
+Faturat automatike nuk u përpunuan. Kontrolloni lidhjen dhe hyrjen në llogari.
+Faturat automatike të llogarive të ruajtura kontrollohen kur hapni ose riktheheni te easyInvoice dhe ndërsa aplikacioni është i hapur.
+Faturat e përmbledhura (NSLF)
+Fshi Metodën e Verifikuar
+Fshi kërkimin kur fillon një faturë e re
+Fshi kërkimin pasi zgjidhet një artikull
+Furnitorët me vlerën më të madhe të blerjeve dhe pjesa e mbetur
+Gjendja e arkës llogaritet si: Vlera fillestare + depozitime - tërheqje + xhiro
+Gjendja e arkës nuk mund të llogaritej.
+Gjendja e parave në arkë
+Gjendja në arkë: {0} L
+Gjendja në magazinë shfaqet sipas aksesit të magazinës edhe kur kostoja fshihet.
+I vlefshëm deri në fund të datës
+Importoni faturat apo veprimet me arkën të cilat ju i fiskalizaut nëpermjet portalit ose zyrës së administrimit të taksave.
+Importoni faturat apo veprimet me arkën të fiskalizuara nëpërmjet portalit ose zyrës së administrimit të taksave.
+Jeni të sigurt që doni t\'i fshini llogaritë?
+Jeni të sigurt që doni ta fshini llogarine ?
+Jeni të sigurt që doni të fshini API Key?
+Jeni të sigurt që doni të fshini dyqanin me emër
+Jeni të sigurt që doni të fshini kartën SIM?
+Jeni të sigurt që doni të fshini kategorinë
+Jeni të sigurt që doni të fshini modulin e jashtëm?
+Jeni të sigurt që doni të fshini të gjithë kategoritë e zgjedhura?
+Jeni të sigurt që dëshironi ta fshini rolin
+Jeni të sigurt që dëshironi të fshini logon e biznesit?
+Jeni të sigurtë që doni të fshini draftin e zgjedhur?
+Jeni të sigurtë që doni të fshini klientin
+Jeni të sigurtë që doni të fshini monedhat e mëposhtme:
+Jeni të sigurtë që doni të fshini monedhën
+Jeni të sigurtë që doni të fshini njësinë
+Jeni të sigurtë që doni të fshini punonjësin me email:
+Jeni të sigurtë që doni të fshini rolin
+Jeni të sigurtë që doni të fshini të gjithë klientët e zgjedhur?
+Jeni të sigurtë që doni të fshini të gjithë njësitë e zgjedhura?
+Jeni të sigurtë që doni të fshini të gjithë punonjësit e mëposhtëm?
+Jeni të sigurtë që doni të fshini të gjithë rolet e mëposhtëm?
+Ju nuk keni akses për të bërë veprime me arkën
+Ju nuk keni akses për të parë të dhënat e arkës
+Ka kaluar afati i vlefshmërisë!
+Ka {0} rreshta me SKU të artikujve të fshirë që kërkojnë zgjedhje.
+Kategoria nuk mund të fshihet , sigurohuni që nuk ka artikuj që po përdorin këtë kategori dhe që keni lidhje me internet.
+Kategoria nuk mund të ruhej. Kontrolloni emrin dhe lidhjen me internetin.
+Kjo faturë ishte përfshirë më sipër në listë.
+Kjo pagesë ka tashmë një faturë të ruajtur. Kontrolloni listën e faturave.
+Klienti i faturës nuk gjendet i regjistruar në program!
+Klienti i zgjedhur nuk mund të përdoret në një faturë elektronike
+Klienti i zgjedhur nuk është i vlefshëm.
+Kliko këtu për të fshirë këtë metodë.
+Klikoni mbi një operator për të parë klientët dhe artikujt e tij.
+Kodi rezervë i TVSH-së
+Kontabilizimi u ndal sepse disa hyrje nuk kanë kosto. Kontrolloni kostot dhe konfirmoni përsëri.
+Kontrollo statusin e TVSH-së
+Kontrollo vetëm faturat me blerës
+Kontrollo çdo faturë para lëshimit
+Kontrolloni dhe ritransmetoni faturat që nuk janë fiskalizuar.
+Kontrolloni konfigurimin e terminalit të kartave.
+Kontrollova rezultatin në terminal ose në bankë
+Kthe në pozitive vetëm artikujt me sasi negative nga një listë NSLF. Nuk kërkohet emri i artikullit.
+Kujdes ky veprim duhet të kryhet më kërkesë të klientit.
+Kujdes! Jeni të sigurt që doni të fshini metodën
+Kujdes! Jeni të sigurt që doni të fshini metodën e verifikuar
+Kur zgjidhni furnitorin, plotësoni numrin dhe datën e faturës
+Ky dokument është korrigjim i {0}. Artikujt dhe sasitë janë plotësuar automatikisht, kontrollojini para se të konfirmoni.
+Ky fjalëkalim është i vlefshëm vetëm për kycjen e parë.
+Ky variant është fshirë veçmas dhe nuk rikthehet me artikullin.
+Kërko faturë shoqëruese, NSLFSH ose NIVFSH...
+Kërkoni për të shfaqur shitjet sipas klientit...
+Këto SKU ekzistojnë te artikujt e fshirë. Zgjidhni rikthimin me të dhënat e ruajtura ose krijimin e një artikulli të ri me të dhënat nga Excel.
+Lejo ndryshimin e TVSH-së në faturë
+Llogari bankare e fshirë
+Me gjendje: sasi mbi zero. Pa gjendje: sasi zero. Stok negativ: sasi nën zero.
+Migrimi i stokut nga magazina e vjetër
+Monedha ose kursi i këmbimit nuk është i vlefshëm për pagesën me kartë.
+Mund të shesi pa klient
+Mënyra e mëparshme. Çmimi i shitjes përdoret me TVSH. Zgjidheni vetëm kur kostot e hyrjeve në magazinë janë regjistruar me TVSH.
+Mënyra e rekomanduar. Çmimi i shitjes llogaritet pa TVSH dhe krahasohet me koston e magazinës, e cila duhet regjistruar pa TVSH.
+Ndodhi një gabim gjatë marrjes së detajeve të klientit.
+Ndryshimi i dokumentit do të shkëpusë sinkronizimin automatik me faturën e lidhur. Vazhdoni?
+Ndrysho datën e planifikimit të këtij abonimi ose fshi planifikimin ekzistues.
+Nisje automatike e minimizuar në System Tray
+Një ose më shumë fatura porosi nuk u gjetën në pajisje. Kontrolloni lidhjen dhe provoni përsëri.
+Një rresht për faturë, me bazën dhe TVSH-në sipas normave, pagesat dhe totalet
+Notë krediti ose fatura me shuma negative, të lëshuara për një sërë arsyesh, përfshirë kthimin e paketimit bosh.
+Nuk ka TVSH të konfiguruara!
+Nuk ka artikuj për këtë klient
+Nuk ka artikuj të fshirë që kërkojnë zgjedhje.
+Nuk ka asnjë faturë automatike të konfiguruar.
+Nuk ka fatura për këtë klient
+Nuk ka furnitorë për këtë periudhë
+Nuk keni raportuar arkën e valutave!
+Nuk u gjet asnjë furnitor
+Nuk u ruajt regjistri i pagesave. Kontrolloni hapësirën e pajisjes përpara se të vazhdoni.
+Numri i faturave dhe vlerat për çdo furnitor
+Nëse lihet bosh, përdoret emri i biznesit automatikisht.
+P9 Note krediti ose fatura me shuma negative, të lëshuara për një sërë arsyesh, përfshirë kthimin e paketimit bosh
+Pagesa u miratua në konfigurimin e mëparshëm të POS-it. Kontrolloni faturën përpara se të vazhdoni.
+Pagesat automatike kërkojnë aplikacionin Electron ose Android me modulin e terminalit.
+Paguaj automatikisht faturat duke nisur nga fatura më e hershme.
+Pamja e kërkuar nuk është e vlefshme.
+Paneli kryesor · Përmbledhje ditore
+Periudha e zgjedhur nuk është e vlefshme.
+Pozicionimi i kodit të TVSH
+Printo seksionin e TVSH në formatin A4
+Përbërja e xhiros me dhe pa TVSH
+Përcakto cilat abonime do aktivizohen automatikisht në momentin kur do skadoj abonimi ekzistues.
+Përdor automatikisht email-in e klientit
+Përdor gjithmonë kodin rezervë të TVSH-së
+Përfshi artikujt e faturës
+Përfshi artikujt e fshirë
+Përmbledhja e shitjeve · Grafik
+Përmbledhja e shitjeve · Tabelë
+Përshtat gjendjen e pikëve
+Raportim ditor i arkës së valutave
+Rezultati i pagesës është i panjohur. Kontrolloni terminalin ose bankën përpara çdo riprovimi.
+Rikthe logon në gjendjen fillestare
+Shfaq TVSH-në e artikullit në POS
+Shiko artikujt e fshirë
+Shiko normat e TVSH-së që aplikohen për artikujt dhe faturat.
+Shuma që do të kthehet ({0} L) është më e madhe se gjendja e arkës ({1} L). Për të korrigjuar faturën, depozitoni të paktën {2} L në arkë.
+Skedari nuk është i vlefshëm
+Standardi i kodit të klientit
+TVSH {0} nuk gjendet te TVSH-të e biznesit!
+TVSH {0} përdoret nga disa kode ({1}). Shkruani kodin e TVSH-së!
+Terminali e refuzoi kërkesën. Kontrolloni konfigurimin ECR.
+Terminali ktheu një shumë tjetër. Kontrolloni pagesën në terminal.
+Terminali nuk e pranon këtë monedhë. Kontrolloni monedhat e aktivizuara nga banka.
+Testi kontrollon lidhjen dhe nuk nis pagesë.
+Totalet përfshijnë vetëfaturimet sepse është zgjedhur vetëm Autofaturat: Po. Faturat porosi nuk përfshihen.
+Të gjitha më sipër dhe TVSH-ja sipas normave, secila në fletën e vet
+Të gjithë artikujt e kësaj fature do të shtohen automatikisht në shportë me sasi negative.
+Të gjithë artikujt me gjendje jo-zero në magazinën dhe datën e zgjedhur do të ngarkohen me sasi të numëruar 0. Lista aktuale do të zëvendësohet. Vazhdoni?
+Vendos sasinë e pikëve për këtë klient
+Vendosni email-in ose numrin e telefonit të administratorit/ekonomistit që do të menaxhojë llogaritë e klientëve, si dhe një përshkrim për të identifikuar kompjuterin.
+Vendosni një NIPT të vlefshëm.
+Vendosni një adresë IP ose emër hosti të vlefshëm.
+Vendosni një fjalëkalim për llogari të klientit.
+Veprimi me arkën data: {0}
+Verifikon klientin e faturës
+Vetëfaturimet dhe faturat porosi nuk janë të përfshira në vlerat totale në fund të tabelës.
+Vetëfaturimet, faturat me afat pagese, pagesat pa para në dorë nuk janë të përfshira në xhiron totale.
+Vetëm artikujt me gjendje
+Vetëm kolona NIPT u gjet. Të dhënat si emri, adresa, qyteti dhe shteti do të merren automatikisht nga regjistri i tatimpaguesve.
+Vetëm metodat e paverifikuara mund të fshihen!
+Vlera e hapjes së arkës
+Vlera nuk mund të fshihet pasi do rezultonte në fshirjen e të gjithë varianteve.
+Zbatohet për çdo klient me email në këtë pajisje.
+Zerimi u ndal: totali i raportit të loteve nuk përputhet me gjendjen e artikullit.
+Zgjidh kodin e TVSH i cili do aplikohet për të gjithë artikujt në faturë.
+Zgjidh llojet që do përfshihen në grafik
+Zgjidhni llojin Furnitor për subjektin.
+Zgjidhni një operator nga tabela më sipër për të parë klientët
+Zgjidhni një shpejtësi porte të vlefshme.
+Zgjidhni të paktën një monedhë të vlefshme.
+Çfarë është blerë nga çdo furnitor: sasia, çmimet dhe vlerat për artikull
+Çmimi për njësi (me TVSH)
+Çmimi për njësi (pa TVSH)
+⚠️Jeni të sigurtë që doni të zeroni gjendjen e gjithë artikujve ne magazinë? Ky veprim nuk mund te çbëhet!⚠️

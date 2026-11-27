@@ -601,3 +601,40 @@ autonomisë L0–L3 me autoRunAll, pamja 17 me badge, kontrata e hook-ut, `sbPat
 `sbPatch` nuk bën insert — krijimi i pranimeve mbetet lokal derisa `goods_receipts`+
 `goods_receipt_lines` të jenë në `ready`.
 
+## 47. Studio i easyPos: modelet e dokumentave dhe formatet (2026-11-27)
+
+**Ç'bërë.** SPA live e easyPos (`app.easypos.al`) u shkarkua (app + vendors + runtime + 8
+chunk, 9.8 MB) dhe u minua për modelin e dokumentave: 13 bazat e shërbimeve, forma e hyrjes,
+`POST|PATCH /document` me `{ document }` plus normalizuesi `v()` (33 fusha që klienti s'i
+shkruan kurrë), `document/pending`, `document/confirm`, `document/set-costs`,
+`buildTableRequest` me 16 entitete `t_*` dhe kapakun 50 000 rreshta, emrat SPI të librave
+(`SPB_*` / `INV_*` … `-SALES_BOOK_ITEM`), printimi pdfmake (QR, NIVF/NSLF/EIC) dhe eksporti
+`report-export`. 19 rregulla automatizimi që SPA i shfaq përdoruesit u krahasuan me
+AutoPilot-in. Rezultati: `EASYPOS-MODELET.md` (në repo; përjashtohet nga faqja me
+`_config.yml`, dhe `pages-sim.py` e konsideron `*-MODELET.md` rrjedhje që ndalohet).
+
+**Përputhje e konfirmuar pa token.** numërimi `nrdoc/viti` (ne `` `${seq}/2026` ``, aty
+`438/2026`); pagesa `CASH|NONCASH` (ne `type_of_inv`); `iic` 32 shifra hex (formën e ka edhe
+seed-i); formula e arkës „vlera fillestare + depozitime − tërheqje + xhiro"; pritja e
+konfirmimit para fiskalizimit kur ka konfigurime gati; ndalimi i kontabilizimit kur hyrjet
+pa kosto (→ te ne `review`, jo `posted`).
+
+**Breshkat që dolën (të dokumentuara, të zbatuara më vonë).** `fic` duhet të jetë numrik
+(NIVF) — ne vlen UUID me viza; s'ka validim forme për `iic`/`fic` në hyrjen manuale
+(`[data-act="doc-add"]`); mungon bllokimi i faturimit automatik kur arkë e ditës s'është
+hapur (aty bllokohet); tekstet e statusit të automatizimit mund t'i afrohen fjalorit të
+tregut („Faturat automatike nuk u përpunuan. Kontrolloni lidhjen dhe hyrjen në llogari.").
+
+**Kufiri.** Hyrja u refuzua: `POST https://api.easypos.al/auth-service/v1/auth/sign-in` me
+trpin e saktë sipas SPA-së `{username, password}` → **400 `InvalidCredentials`**
+(„Kredencialet nuk janë të sakta!"). Prandaj s'u lexua asnjë e dhënë reale dhe
+`pendingType`/`confirmType` mbetën të paspecifikuara. Provimi: `.easypos/probe.mjs`, që e
+lexon fjalëkalimin nga `/tmp/epass` — asnjë sekret në repo (u kontrollua me `grep` para
+commit-it).
+
+**Matjet pas ndryshimeve** (tekst shpjegues në `index.html` + dokumentacion; pa ndryshim
+logjike, pa SQL): `node --check` mbi `<script>` OK · `node tests/proto-test.mjs`
+**524 · 524 · 0** · `python3 .build/pages-sim.py` **10 skedarë · 0 rrjedhje** ·
+`python3 supabase/tools/check_migrations.py` **184 · 0 · 2** · faqja **439 610 kark ·
+4 799 rreshta**.
+

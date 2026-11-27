@@ -1,0 +1,57 @@
+articles: ▸ :"Detaje",payee:"Marrësi i Pagesës",taxRepresentative:"Përfaqësuesi Tatimor",name:"Emri",articleCode:"Kodi artikullit",barcode:"Barkodi",pricePerUnit:"Çmimi për njësi",valueWithoutVat:"Vlera pa TVSH",vat:"TVSH",valueWithVat:"Vlera me TVSH",totalIn:"Totali në",articles:"Artikujt",paymentType:"Tipi i Pagesës",paymentMethod:"Mënyra e Pagesës",paidAmount:"Shuma e Paguar",cash:"Me para në dorë",noncash:"Pa para në dorë",total:"Totali",payment:"Pagesa",notes:"Shënime",documents:"Dokumente",type:"Tipi",documentName:"Emri i Dokumentit",account:"Llogaria",address
+
+───
+
+articles: ▸ fault)(e);try{for(b.s();!(g=b.n()).done;){var j=g.value,S=u(j.sku),A=s.get(S);!o.has(S)&&null!==A&&void 0!==A&&A.length&&j.createNewDeletedSku!==S?v.push((0,r.default)((0,r.default)({},j),{},{deletedMatches:A})):k.push(j)}}catch(y){b.e(y)}finally{b.f()}return{articles:k,deleted:v}}},"352e":function(e,t,a){"use strict";Object.defineProperty(t,"__esModule",{value:!0}),t.default=void 0,a("d3b7"),a("159b"),a("b64b");var i=function(){return{fetchedEasypointList:!1,easypointList:[]}},r=i(),n={hasFetchedList:function(e){return e.fetchedEasypointList},getEasypoi
+
+───
+
+articles: ▸ i(a("9255")),B=i(a("52d9")),M=i(a("0c22"));r.default.use(n.default);var R=!1,K=new n.default.Store({modules:{auth:o.default,owner:u.default,business:l.default,shops:d.default,pos:c.default,epos:m.default,easybar:h.default,easypoint:p.default,easybiz:f.default,articles:v.default,Customers:g.default,employees:k.default,reports:b.default,warehouse:j.default,roles:S.default,accounts:A.default,drawer:y.default,units:D.default,general:P.default,selfCareDown:w.default,externalModules:E.default,esdpDataSA:I.default,superAdmin:z.default,subscriptions:C.default,in
+
+───
+
+unitPrice ▸ idPointsClient:I,percentageRules:C,IBANRules:z,exchangeRules:T,emailRules:x,fileRules:P,passwordRules:B,requiredField:U,noteRules:_,shopRules:H,costRules:q,unitsRules:K,unitsRulesPieces:L,unitsRulesPiecesPos:V,unitsRulesPos:O,priceRulesPos:y,totalPriceRules:S,unitPriceRulesPos:D,paymentRules:b,invoiceNumberRules:W,percentageCommissionRules:Z,twoDecimalFormatRequired:J,threeDecimalFormatRequired:X,threeDecimalFormatRequiredNotAllowedZero:Y,operatorPinRules:G,totalPriceRulesAllowNegative:A,businessPhoneNumberRules:Q,valueRules:j,extendedPasswordRules:R,pas
+
+───
+
+quantity ▸ ocalize)(u),d="bold",c=[[{stack:["".concat(l("name")," /"),"".concat(l("articleCode")," /"),"".concat(l("barcode"))],style:"cellMargin"},{stack:[l("pricePerUnit"),"(".concat(l("with")," ").concat(l("vat"),")")],style:["cellMargin","right"]},{text:"".concat(l("quantity")," / ").concat(l("unit")),style:"cellMargin"},{text:l("valueWithoutVat"),style:["cellMargin","right"]},{text:l("vat"),style:["cellMargin","right"]},{text:l("valueWithVat"),style:["cellMargin","right"]}]].concat((0,o.default)(E(a,t.currencyExRate)));(t.currencyCode&&"ALL"!==t.currencyCode||
+
+───
+
+quantity ▸  <line x1="0" y1="0" x2="100%" y2="0" stroke="lightgray" />\n </svg>\n ',style:"lineTop"})}function L(e,t,a){var i,r=(0,h.localize)(a),o=[[{stack:["".concat(r("name")," /"),"".concat(r("articleCode")," /"),r("barcode")],style:"cellMargin"},{text:r("quantity"),style:"cellMargin"},{text:r("unit"),style:"cellMargin"},{text:r("cost"),style:["cellMargin","right"]}]],s=(0,n.default)(t.items);try{for(s.s();!(i=s.n()).done;){var u=i.value;o.push([{text:"".concat(u.N," / ").concat(u.sku||"-"," / ").concat(u.barcode||"-"),style:"cellMargin"},{text:v(u.Q
+
+───
+
+quantity ▸  0,s=(0,h.localize)(o),u=i.printableCost,l=i.printableValue,d=["entry","exit"].includes(a),c=[[{text:s("nr"),style:"cellMargin"},{text:s("code"),style:"cellMargin"},{text:s("description"),style:"cellMargin"},{text:s("measureUnit"),style:"cellMargin"},{text:s("quantity"),style:["cellMargin","right"]}]];d&&(u&&c[0].push({text:s("cost"),style:["cellMargin","right"]}),l&&c[0].push({text:s("value"),style:["cellMargin","right"]}));var m,p=0,g=(0,n.default)(t.entries());try{for(g.s();!(m=g.n()).done;){var k,b=(0,r.default)(m.value,2),j=b[0],S=b[1];d&&l&&(p+=S.c
+
+───
+
+vatAmount ▸ ar t,a=[],i=(0,r.default)(e);try{for(i.s();!(t=i.n()).done;){var n=t.value;a.includes(n.vatCode)||a.push(n.vatCode)}}catch(p){i.e(p)}finally{i.f()}a=a.sort();var o,s=[],u=(0,r.default)(a);try{for(u.s();!(o=u.n()).done;){var l,d=o.value,c={vatCode:d,vatValue:0,vatAmount:0,priceWithoutVAT:0,EX:null,EX_Code:null},m=(0,r.default)(e);try{for(m.s();!(l=m.n()).done;){var h=l.value;h.vatCode===d&&(c.vatValue=h.VR,c.vatAmount+=parseFloat(h.VA),c.EX=h.EX,c.EX_Code=h.EX_Code,c.priceWithoutVAT+=parseFloat(h.PB))}}catch(p){m.e(p)}finally{m.f()}s.push(c)}}catch(p){u.e
+
+───
+
+vatAmount ▸ sort();var o,s=[],u=(0,r.default)(a);try{for(u.s();!(o=u.n()).done;){var l,d=o.value,c={vatCode:d,vatValue:0,vatAmount:0,priceWithoutVAT:0,EX:null,EX_Code:null},m=(0,r.default)(e);try{for(m.s();!(l=m.n()).done;){var h=l.value;h.vatCode===d&&(c.vatValue=h.VR,c.vatAmount+=parseFloat(h.VA),c.EX=h.EX,c.EX_Code=h.EX_Code,c.priceWithoutVAT+=parseFloat(h.PB))}}catch(p){m.e(p)}finally{m.f()}s.push(c)}}catch(p){u.e(p)}finally{u.f()}return s}var o=[{value:"P1",text:"Faturimi i dërgesave të mallrave dhe shërbimeve kundrejt porosive të blerjes, bazuar në një kontrat
+
+───
+
+articleCode ▸ svg">\n <line x1="0" y1="0" x2="100%" y2="0" stroke="lightgray" />\n </svg>\n ',style:"lineBottom"}],style:"verticalGap"})}function P(e,t,a,i,r,n,u){var l=(0,h.localize)(u),d="bold",c=[[{stack:["".concat(l("name")," /"),"".concat(l("articleCode")," /"),"".concat(l("barcode"))],style:"cellMargin"},{stack:[l("pricePerUnit"),"(".concat(l("with")," ").concat(l("vat"),")")],style:["cellMargin","right"]},{text:"".concat(l("quantity")," / ").concat(l("unit")),style:"cellMargin"},{text:l("valueWithoutVat"),style:["cellMargin","right"]}
+
+───
+
+articleCode ▸  viewBox="0 0 540 10" xmlns="http://www.w3.org/2000/svg">\n <line x1="0" y1="0" x2="100%" y2="0" stroke="lightgray" />\n </svg>\n ',style:"lineTop"})}function L(e,t,a){var i,r=(0,h.localize)(a),o=[[{stack:["".concat(r("name")," /"),"".concat(r("articleCode")," /"),r("barcode")],style:"cellMargin"},{text:r("quantity"),style:"cellMargin"},{text:r("unit"),style:"cellMargin"},{text:r("cost"),style:["cellMargin","right"]}]],s=(0,n.default)(t.items);try{for(s.s();!(i=s.n()).done;){var u=i.value;o.push([{text:"".concat(u.N," / ").concat(u.sku||"-
+
+───
+
+articleCode ▸ e Porosisë",verificationCode:"Kodi i Verifikimit",transactionType:"Lloji i Transaksionit",card:"Karta",seller:"Shitësi",buyer:"Blerësi",transporter:"Transportuesi",details:"Detaje",payee:"Marrësi i Pagesës",taxRepresentative:"Përfaqësuesi Tatimor",name:"Emri",articleCode:"Kodi artikullit",barcode:"Barkodi",pricePerUnit:"Çmimi për njësi",valueWithoutVat:"Vlera pa TVSH",vat:"TVSH",valueWithVat:"Vlera me TVSH",totalIn:"Totali në",articles:"Artikujt",paymentType:"Tipi i Pagesës",paymentMethod:"Mënyra e Pagesës",paidAmount:"Shuma e Paguar",cash:"Me para në do
+
+───
+
+barcode ▸ 1="0" x2="100%" y2="0" stroke="lightgray" />\n </svg>\n ',style:"lineBottom"}],style:"verticalGap"})}function P(e,t,a,i,r,n,u){var l=(0,h.localize)(u),d="bold",c=[[{stack:["".concat(l("name")," /"),"".concat(l("articleCode")," /"),"".concat(l("barcode"))],style:"cellMargin"},{stack:[l("pricePerUnit"),"(".concat(l("with")," ").concat(l("vat"),")")],style:["cellMargin","right"]},{text:"".concat(l("quantity")," / ").concat(l("unit")),style:"cellMargin"},{text:l("valueWithoutVat"),style:["cellMargin","right"]},{text:l("vat"),style:["cellMargi
+
+───
+
+barcode ▸ ubHeader","bold"]},{layout:"lightHorizontalLines",table:{headerRows:1,widths:[60,140,"*","*"],body:m}}],style:"verticalGap"})}}function E(e,t){var a=parseFloat(t||1);return e.map((function(e){return[{text:"".concat(e.N," / ").concat(e.sku||"-"," / ").concat(e.barcode||"-"),style:"cellMargin"},{stack:[s.default.prototype.$formatPrice(e.UPA/a-parseFloat(e.R/100)*parseFloat(e.UPA/a)),e.RR?"(-".concat(e.R,"%)"):void 0,e.RR?s.default.prototype.$formatPrice(e.UPA/a):void 0],style:["cellMargin","right"]},{text:"".concat(v(e.Q)," / ").concat(e.U),style:"cellMarg
+
+───
+
+barcode ▸ mlns="http://www.w3.org/2000/svg">\n <line x1="0" y1="0" x2="100%" y2="0" stroke="lightgray" />\n </svg>\n ',style:"lineTop"})}function L(e,t,a){var i,r=(0,h.localize)(a),o=[[{stack:["".concat(r("name")," /"),"".concat(r("articleCode")," /"),r("barcode")],style:"cellMargin"},{text:r("quantity"),style:"cellMargin"},{text:r("unit"),style:"cellMargin"},{text:r("cost"),style:["cellMargin","right"]}]],s=(0,n.default)(t.items);try{for(s.s();!(i=s.n()).done;){var u=i.value;o.push([{text:"".concat(u.N," / ").concat(u.sku||"-"," / ").concat(u.barco

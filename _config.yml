@@ -15,6 +15,7 @@ exclude:
   - package-lock.json
   - README.md
   - DEPLOY-LOG.md
+  - EASYPOS-MODELET.md
   - .build
   - .gitignore
   - brand
