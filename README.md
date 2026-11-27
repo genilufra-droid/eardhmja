@@ -13,7 +13,7 @@ pranimeve, Bordi, eksportet xlsx/PDF, regjistrimi fiskal, zëri dhe thellimi i U
 | Struktura live | 21 tabela · 8 pamje · 1 matview · 47 politika · RLS aktive 21/21 · Postgres 17.12 |
 | Prova e identitetit | `select * from public.rls_selftest()` → **45 kontrolle · 45 kaluan · 0 dështuan** |
 | Demo live | 6 role (`manager`, `accountant`, `cashier`, `warehouse`, `marketing`, **`owner`**) · tabela e matur te §3 |
-| Suite e faqes | `node tests/proto-test.mjs` → **524 pika · 524 kaluan · 0 dështuan** (18 për hostimin, 24 për shtresën Supabase; 26 s, pa timeout-e të humbur) |
+| Suite e faqes | `node tests/proto-test.mjs` → **542 pika · 542 kaluan · 0 dështuan** (18 për hostimin, 24 për shtresën Supabase, 18 për paritetin me tregun §10: 15 në app + 3 në cloud; ~26 s, pa timeout-e të humbur) |
 | Multi-kompani | ndërruesi i sipërm merr emrat nga `companies` **nën RLS** · `node .build/scope-live.mjs` → **32/32** pohime me 5 përdorues realë (§3c, §3d) |
 | Automatizime | pamja 17: 10 rregulla Ekonomist/Jurist/Magazinier me prag L1–L2 + shkrim në cloud (`sbPatch`) · §3d |
 | Kohë-real | kanale private `autopilot:<companyId>` · **14/14** pohime mbi REST+WebSocket (`node .build/realtime-tenant.mjs`) · 2 kompani demo |
@@ -251,10 +251,10 @@ te pranimi — dhe të dhënat demo kthehen si ishin.
 ## 4. Kontrolli (para çdo shtytjeje)
 
 ```bash
-node tests/proto-test.mjs                     # 524 pika
+node tests/proto-test.mjs                     # 542 pika
 DEMO_PW='…' node .build/realtime-tenant.mjs  # 14 pohime kohë-real (kanale + izolim tenantësh)
 DEMO_PW=$(cat /tmp/demopw) node .build/scope-live.mjs  # 32 pohime: ndërrues + ndarja e rreshtave + shkrim real në cloud
-python3 supabase/tools/check_migrations.py    # 184 pohime · 0 gabime · 2 paralajmërime placeholder
+python3 supabase/tools/check_migrations.py    # 219 pohime · 0 gabime · 2 paralajmërime placeholder
 node .build/pgparse.mjs                       # gramatika reale e Postgres për 177 deklarata
 node .build/parse-selftest.mjs && node .build/check-plans.mjs   # degjenerojnë në PARALAJMËRIM pa libpg-query
 ./supabase/tools/typecheck.sh                 # Edge Functions (Deno)

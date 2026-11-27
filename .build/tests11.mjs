@@ -234,7 +234,7 @@ await t('SB: sbCall refuzon emra funksionesh jashtë modelit (path traversal)', 
   } finally { globalThis.window.__sbClient = null; M.sbSet(null) }
 });
 await t('SB: kolonat e select-eve të shtresës ekzistojnë në skemë (kontrata SQL↔JS)', () => {
-  const mig = sbRead('supabase/migrations/0001_tables.sql') + sbRead('supabase/migrations/0002_semantic.sql') + sbRead('supabase/migrations/0006_rls_writes.sql');
+  const mig = ['0001_tables.sql', '0002_semantic.sql', '0006_rls_writes.sql', '0012_market_fiscal.sql'].map(f => sbRead('supabase/migrations/' + f)).join('\n');
   const colsBy = {};
   for (const m of mig.matchAll(/create table (?:if not exists )?([a-z_]+) \(/g)) {
     const tb = m[1];
@@ -250,6 +250,13 @@ await t('SB: kolonat e select-eve të shtresës ekzistojnë në skemë (kontrata
     parts.push(cur);
     colsBy[tb] = new Set(parts.map(p => ((String(p).replace(/\s+/g, ' ').trim().match(/^([a-z_][a-z0-9_]*)/) || [])[1])).filter(Boolean));
   }
+  // kolonat e shtuara me migrime (0012…) bëjnë pjesë në skemën e deploy-uar
+  for (const m of mig.matchAll(/alter table (?:if exists )?(public\.)?([a-z_]+) add column (?:if not exists )?([a-z_][a-z0-9_]*)/g)) {
+    const tb = m[2];
+    if (!colsBy[tb]) colsBy[tb] = new Set();
+    colsBy[tb].add(m[3]);
+  }
+  if (!colsBy.cash_days) throw new Error('tabela cash_days (0012) s’u foldua nga parseri');
   if (Object.keys(colsBy).length < 15) throw new Error('parseri gjeti ' + Object.keys(colsBy).length + ' tabela (priteshin ≥21)');
   const src = sbHtml();
   let n = 0; const miss = [];
@@ -406,7 +413,7 @@ await t('Seed: gjeneruesi e raporton të njëjtin numër (--check)', () => {
   catch (e) { throw new Error('mkseed --check: ' + String(e.stdout || e.message).slice(0, 200)) }
   const fresh = M.defaultState();
   if (out.indexOf('documents=' + fresh.docs.length) < 0) throw new Error(out.split('\n')[0].slice(0, 160));
-  if (!/FIC→uuid: të gjitha/.test(out)) throw new Error(out.split('\n').slice(1).join(' | ').slice(0, 160));
+  if (!/FIC→(uuid|NIVF): të gjitha/.test(out)) throw new Error(out.split('\n').slice(1).join(' | ').slice(0, 160));
   return 'ok: ' + out.split('\n')[0].slice(0, 92);
 });
 await t('Edge Function: tre derë me Deno.serve + CORS + klient admin', () => {

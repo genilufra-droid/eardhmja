@@ -638,3 +638,79 @@ logjike, pa SQL): `node --check` mbi `<script>` OK · `node tests/proto-test.mjs
 `python3 supabase/tools/check_migrations.py` **184 · 0 · 2** · faqja **439 610 kark ·
 4 799 rreshta**.
 
+## 48. „Zbato breshkat«: §10 e studiosh u bërë kod + strukturë (2026-11-27)
+
+Kërkesa: 8 breshkat e `EASYPOS-MODELET.md` §10 të zbatohen me të vërtetë — ashtu
+sic i ndjek tregu (easyPos), jo si tekst shpjegues. U bë në dy shtresa: logjika e
+app-it (`python3 .build/patch-market.py`, 19 nën-ndryshime) dhe struktura e cloud-it
+(`supabase/migrations/0012_market_fiscal.sql` + shtresa e seam-it).
+
+**Ç'u ndrtë në app** (të gjitha të matura me test):
+· formatet DPT si kontratë: `IIC_RE=/^[0-9a-fA-F]{32}$/` (NSLF), `FIC_RE` pranon NIVF
+  numerik **ose** UUID, `normIic`/`normFic`, `fiscalIssues()` → `d.fiscal_bad`.
+  `docNorm()` i pastroon vlerat që vijnë nga parseri (OCR/skedë/hyrje manuale) dhe i
+  **shënon** të prishurit — asnjë vlerë nuk fshihet (parimi i përkthimit pa humbje);
+· formulari manual (`openManual`/`manualSave`) ka fushat NSLF/IIC + NIVF/FIC dhe **refuzon**
+  formatin e gabuar para regjistrimit (e njëjta sjellje te tregu: „Lejohen vetëm NSLF me
+  32 shifra hex ose NIVF numerik");
+· `corrDoc(id,'nk'|'nd')` — korrigjuesja me rreshta negativë + `corr_of`/`corrected_with`
+  dy-anësore, me guard „Fatura duhet të fiskalizohet përpara se të bëhet fatura korrigjuese!";
+· `payUnknown`/`payKnown` → `pay_state`, dhe filtrat `late-pay`/`legal-case` përjashtojnë
+  `pay_state==='unknown'` (riprovimi pa verifikuar terminalin është veprim i dëmshëm);
+· `retransmitFisk` + rregulli `fisk-queue` (48 h, e njëjta NSLF, numërues provash
+  `fiscal_attempts`); `summarizeCash(muaj)` + `merged_into` (faturë përmbledhëse §3.6, pa
+  dyfishim në `vatBook`, dhe `scopeDocs` përjashton `merged_into`);
+· arka e ditës: `cashDayDeclare/Move/Close/Reopen/Expect/Xeh/OpenOk` me formulën e tregut
+  `pret = hapja + depozitime − tërheqje + xhiro`, kartelida `cashCard()` te `vCash`,
+  dhe gate-i `S.auto.blockNoCash` në `autoExec('post-hc')` — faturimi automatik ndalon
+  derisa e tërë fatura e ditës të deklarohet (parashikohet 0 Lekë, si te tregu);
+· `AUTO_RULES` 10 → **12** (`fisk-queue`, `cash-declare`, të dy `auto:false` + `run`, pra
+  propozime me një klikim, jo veprime të heshtura); `defaultState` + `cashDays`/`auto`;
+  `MODEL_VERSION` 2 → **3** (struktura e re e gjendjes e bën të domosdoshme).
+
+**Kurthi i zbuluar gjatë rrugës** (vlen si rregull për patch-e të ardhshme): provimi për
+t'i dhënë seed-it NIVF numerik (`nivo(r)` me 14 vizata) e rrëzoi stream-in e PRNG-së —
+`uuid(r)` thith 32 vizata, çdo heqje shtyn dokumentet/linjat përpara (`documents`
+256 vs 253, `stock_movements` 376 vs 370). Rregulli: **çdo zëvendësues i `uuid()` gjatë
+gjenerimit të seed-it duhet të thithë të njëjtin numër vizatash**. Provimet u
+braktisën dhe `supabase/seed.sql` u rigjenerua pa asnjë ndryshim byte-je (`git diff`
+_bosh_) — provë që app-i dhe seed-i s'kanë devijuar. Mjeti për ndarjen e fajit:
+`LIMIT=n` (vetëm n nën-ndryshimet e para) + `cp /tmp/pre-market-index.html index.html`.
+
+**Struktura (0012)**: `documents.fic` `uuid` → `text` (me `uuid` çdo NIVF real hidhej me
+`22P02`), 8 kolona të reja (`corr_of`, `corr_type`, `merged_into`, `pay_state`,
+`fiscal_state`, `fiscal_attempts`, `fiscal_error`, `fiscal_at`), 3 indekse, tabela
+`cash_days` (unate natyrale `company_id,day`, RLS 4 politika, grantë, në publikimin
+kohë-real) dhe `v_vat_month` i rrikrijuar: `merged_into is null` (përmbledhja të mos
+numërohet dy herë) + `n_iic_bad` + `n_pay_unknown`. Emrat e fushave në app janë njësoj
+me kolonat (`fisk_state` → `fiscal_state` etj.) — pa përkthim në seam.
+
+**Shtresa e re (`.build/sbseam.js`)**: select-i i `documents` me 8 kolonat, `sbMapDoc` i
+lexon, `sbLoad` merr `cash_days` → `S.cashDays` me kyçin e app-it (`compani|datë`),
+`sbWrite(table,row,onConflict)` për unat natyrale, `sbCashDay()` shkruan ditën me
+`onConflict: 'company_id,day'`, `SB_AUTO_MAP['fisk-queue']` e `sbAutoAfter('cash-declare')`
+i çojnë veprimet në bazë. `autopilot.supabase.json` (faqja e publikuar) **ndryshimisht**
+s'e ka `cash_days` te `ready`: instanca live ka 0011 si të fundit, dhe leximi i një tabele
+që s'ekziston do të jepte `42P01`. Rendi i saktë: `db push` 0012 → pastaj `ready`.
+
+**Testet**: 524 → **542** (`.build/tests14.mjs`, 18 njësi: 15 për app-in + 3 kontrata
+cloud↔SQL; `tests11.mjs` tani i foldon `alter table … add column` kur kontrollon
+kolonat e seam-it). `tests/proto-test.mjs` u rigjenerua me
+`python3 .build/splice-tests.py`.
+
+**Matjet pas zbatimit** (`index.html` 439 610 → **465 629 kark · 5 003 rreshta**):
+`node tests/proto-test.mjs` **542 · 542 · 0** ·
+`node --check` mbi të dy `<script>`-et OK ·
+`python3 supabase/tools/check_migrations.py` **219 pohime · 0 gabime · 2 paralajmërime** ·
+`node .build/pgparse.mjs` **219 të parsa · 0 gabime** (0012: 35 pohime) ·
+`.build/parse-selftest.mjs` të gjithë trupat `$$` OK · `.build/check-plans.mjs`
+7 plane + katalog · 0 gabime · `bash supabase/tools/typecheck.sh` OK ·
+`node .build/mkseed.mjs --check` OK (documents=253 · seed pa devijim) ·
+`python3 .build/pages-sim.py` **10 skedarë · 836 060 kark · 0 rrjedhje**.
+
+**E hapur pas këtij hapi**: (1) aplikimi i 0012 te `uqwcccvhihwzegntoikj` + matje e re e
+`ready` (kërkon token nga Dashboard/i, që s'mund të prodhohet nga API-ja Management);
+(2) thirrja reale te `/retransmit-e-invoice` dhe `/fiscalisation-service/v1/invoice/pdf`
+kur të vendoset token-i i prodhimit (tani shënohen në radhë); (3) arka për
+magazinë (0012 e mban ditën në nivel kompanie, si app-i); (4) `pay_state` të ushqehet
+nga bankomati/terminali kur të lidhet API-ja e bankës.

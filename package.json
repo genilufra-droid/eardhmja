@@ -1,5 +1,7 @@
 {
   "dependencies": {
+    "@pgsql/parser": "^1.6.6",
+    "libpg-query": "^18.3.0",
     "pg": "^8.23.1",
     "typescript": "^5.9.3",
     "ws": "^8.18.0"

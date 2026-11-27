@@ -243,28 +243,40 @@ vetëm 3 shkruajnë në cloud (`const SB_AUTO_MAP`: `post-hc`, `ask-inv`, `diff-
 | `access ∈ {none, read, readWrite}` për module | RLS: `writable_roles()`, `stock_writable()`, `marketing_writable()`, `production_writable()`, `is_member_of()` | ✅ modeli ynë e ndan edhe shkrimin |
 | SPI `SPB_*` / `INV_*` (kolonat e librave) | — (kolonat tona kanë emra shqip) | ⚠️ për import/eksport në formatin e tyre duhen kodet SPI |
 
-## 10. Breshkat që dalin nga ky studio (sipas vlerës; asnjë e zbatuar këtu)
+## 10. Breshkat që dalin nga ky studio → statusi pas zbatimit (2026-11-27)
 
-1. **`fic` numrik** — DPT: NIVF është numrik, ne vlen UUID me viza (seed `fic:uuid(r)`,
-   rreshtat 348/359 të `index.html`). Rrezik i ulët: `fic` përdoret si identifikues teksti
-   (`[data-act]`/`openDocRef`, `fiskTokenFor`).
-2. **Validim forme për `iic`** (32 hex) në hyrjen manuale (`openManual()`/`manualSave()`)
-   dhe në `[data-act]` e verifikimit CIS — parandalon futurje të gabuara nga OCR.
-3. **Ndalimi i faturimit automatik kur arkë e ditës s'është hapur** — rrjedhë reale e
-   tregut; te ne mungon entirely: s'ka objekt „ditë arkë" (`xeh` = 0 përputhje). Para
-   zbatimit duhet vendosur nëse shtohet modul arkë (register day) ose rregulli mbetet
-   vetëm këshillë.
-4. **Faturë përmbledhëse / periodike** (NSLF e përbashkët, ≤ 1 muaj, numri i kartës) —
-   s'ka si të modelohet te `documents`.
-5. **Korrigjuesit** (Notë Debiti / Notë Krediti, `correctingDocumentId`,
-   `correctiveInvoicesIICs`) dhe rregulli „fiskalizohet para korrigjimit".
-6. **Radha e ritransmetimit** (`retransmit-e-invoice`, „Faturat në pritje për fiskalizim")
-   — te ne `syncCIS` thjesq shton; mungon gjendja „në pritje për fiskalizim".
-7. **Gjendje „pagesë e panjohur"** para riprovimit (terminal/bankë) — do t'i dukej
-   `late-pay`/`markPaid`.
-8. **`sbAutoAfter`** shkruan vetëm `status/reviewed_at/note/match` (3 rregulla); 7 të tjerët
-   mbeten lokalë. Për t'i çuar në cloud duhen kolona përkatëse në `ready` (shih
-   `supabase/DEPLOY-LOG.md` §46).
+Të 8 u zbatuan me kod, jo si shënim. Ndërtimi: `.build/patch-market.py` (19 nën-ndryshime
+në `index.html`) për logjikën e app-it; `supabase/migrations/0012_market_fiscal.sql` +
+`.build/sbseam.js` për strukturën e cloud-it. Matja: `node tests/proto-test.mjs` →
+**542 pika · 542 kaluan · 0 dështuan**, ku 18 njësi (`§21` dhe `§21b` të suitës) i
+verifikojnë pikërisht këto rregulla; gjurmimi hap pas hapi te
+`supabase/DEPLOY-LOG.md` §48.
+
+| # | Breshka (nga studi) | Si u mbyll | Ku matet |
+|---|---|---|---|
+| 1 | `fic` duhet të jetë numerik (NIVF), tek ne ishte UUID | Kolona `documents.fic` kalon `uuid` → `text` (0012 pika 1) — me `uuid` çdo NIVF real hidhej me `22P02`. Validimi `FIC_RE` pranon **NIVF numerik ose UUID**, që 4 891 rreshtat ekzistues (seed + cloud) të mos shënohen të prishur | `tests14 · „formatet DPT"` |
+| 2 | Validim forme për `iic` (32 hex) në hyrje manuale | `IIC_RE` + `normIic` (separatoret hiqen, uppercase); `openManual`/`manualSave` refuzojnë formatin e gabuar para regjistrimit, me mesazh nën fushë; `docNorm` i pastron edhe vlerat që vijnë nga OCR/skeda | `tests14 · „formularin manual"` |
+| 3 | Faturimi automatik ndalon kur arka e ditës s'është deklaruar | `S.cashDays[k]` + `cashDayDeclare/Move/Close/Reopen` (formula e tregut: `pret = hapja + depozitime − tërheqje + xhiro`), karta `cashCard()` te Detyrimet & pagesat, gate `S.auto.blockNoCash` në `autoExec`, rregulli `cash-declare` (hap ditën me 0 Lekë) | `tests14 · „arka e ditës"`, `„gate"`, `„cash-declare"` |
+| 4 | Faturë përmbledhëse / periodike (NSLF i përbashkët, ≤ 1 muaj) | `summarizeCash(muaj)`: dokument `is_summary` me `summary{count,from,to,iics}`, origjinalet marrin `merged_into` dhe përjashtohen nga `scopeDocs`/`vatBook`/`cashXeh` → pa dyfishim; `v_vat_month` e ka të njëjtin filtr në bazë | `tests14 · „përmbledhëse"` |
+| 5 | Korrigjueset NK/ND + rregulli „fiskalizohet para korrigjimit" | `corrDoc(id,'nk'|'nd')` me rreshta negativë, `corr_of`/`corr_type` + lidhja anësore `corrected_with`/`corrected_at`, guard i bllokuar kur fatura burim s'ka NIVF; butonat te paneli i dokumentit | `tests14 · „korrigjueset + libër TVSH"` |
+| 6 | Radha e ritransmetimit fiskal (48 h, e njëjta NSLF) | Rregulli `fisk-queue` (`posted`, pa NIVF, me NSLF, jo shpenzim) + `retransmitFisk()` që numëron provat (`fiscal_attempts`) dhe shënon `fiscal_state`; në cloud shkruan `SB_AUTO_MAP['fisk-queue']` | `tests14 · „ritransmetim"`, `„fisk-queue"` |
+| 7 | Gjendje „pagesë e panjohur" para riprovimit | `pay_state ∈ {ok,unknown}` me `payUnknown`/`payKnown`; `markPaid` ka guard për `unknown`; filtrat `late-pay`/`legal-case` përjashtojnë të panjohurat (ashtu si mesazhi i tregut: „Kontrolloni terminalin ose bankën përpara çdo riprovimi") | `tests14 · „pagesë e panjohur"` |
+| 8 | `sbAutoAfter` shkruante vetëm 3 fusha; të tjerët mbeteshin lokalë | 0012 u dha kolona; select-i i seam-it dhe `sbMapDoc` i mbajnë 8 kolonat e reja; `sbWrite` pranon `onConflict` të personalizuar; arka shkruhet me unatin natyral `company_id,day` (rruga e veprimit, jo e skenës) | `tests14 · „§10-CLOUD"` (3 njësi) |
+
+**Devijime të dokumentuara (që dihen, jo që harruan)**
+1. Arka mbahet **një herë për kompani-për-ditë** (`unique (company_id, day)`), sepse kështu e
+   modelon app-i; hapja për magazinë (te tregu bëhet me magazinë+kasier) kërkon ndryshim
+   kyçi në `cashDayKey` — e hapur.
+2. Rikthimi te `/retransmit-e-invoice` dhe PDF-ja `/fiscalisation-service/v1/invoice/pdf`
+   shënohen në radhë dhe shkruhen në bazë, por thirrja reale s'bëhet pa token prodhimi
+   (`fiskReady()`); me token, e njëjta rrjedhë përdor `fiskBody()`/`fiskFetch()`.
+3. `autopilot.supabase.json` i faqes së publikuar nuk e ka ende `cash_days` te `ready`:
+   instanca live `uqwcccvhihwzegntoikj` ka aplikuar 0011, prandaj leximi i tabelës do të
+   jepte `42P01`. Hapi që e mbyll këtë: `supabase db push` (0012) → `ready:
+   [..., "cash_days"]` → matje e re live.
+4. `seed.sql` s'prekët: strukturë e re, por asnjë vlerë e detyrueshme (kolonat kanë
+   `default`), dhe `node .build/mkseed.mjs --check` e ripërsërit gjenerimin me
+   `git diff` bosh — provë që app-i dhe seed-i s'rrënuan.
 
 ---
 

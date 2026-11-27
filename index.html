@@ -313,13 +313,28 @@ const PROD_OUT={a2:[['Pjata e ditës (porcione)',300],['Porcione pije',90]],a5:[
 const MONTHS=['2026-09','2026-10','2026-11'];
 const MONTH_NAME={'2026-09':'Shtator 2026','2026-10':'Tetor 2026','2026-11':'Nëntor 2026'};
 const TODAY='2026-11-26';
-const LS_KEY='autopilot_proto_v1', MODEL_VERSION=2;  // ndrysho numrin kur ndryshon modeli i të dhënave → gjendja e vjetër në localStorage rindjehet (paraprishëm eksporto JSON)
+const LS_KEY='autopilot_proto_v1', MODEL_VERSION=3;  // ndrysho numrin kur ndryshon modeli i të dhënave → gjendja e vjetër në localStorage rindjehet (paraprishëm eksporto JSON)
 
 /* =========================================================
    2. GJENERATORI (deterministik, me seed)
    ========================================================= */
 function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function uuid(r){const h='0123456789abcdef';let s='';for(let i=0;i<32;i++){s+=h[Math.floor(r()*16)];if(i===7||i===11||i===15||i===19)s+='-'}return s}
+
+/* Formatet fiskale sipas DPT (studio i SPA-së live, 2026-11-27): NSLF/IIC = 32 shifra hex,
+   NIVF/FIC = numerik (4–20 shifra). E njëjta kërkesë bëhet edhe në formularët e tregut:
+   „Lejohen vetëm NSLF me 32 shifra hex ose NIVF numerik". Përdoret në docNorm, në hyrjen
+   manuale dhe në panelin e dokumentit — si shënim, kurrë si fshirje: asnjë vlerë nuk humbet. */
+const IIC_RE=/^[0-9a-fA-F]{32}$/;   // NSLF: 32 shifra hex (formë e detyrueshme në CIS)
+const FIC_RE=/^([0-9]{4,20}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/;   // NIVF numerik (DPT) ose UUID (forma e kolonës sonë)
+function normIic(v){return String(v==null?'':v).replace(/[\s-]/g,'').toUpperCase()}
+function normFic(v){return String(v==null?'':v).replace(/\s/g,'')}
+function fiscalIssues(d){
+  const out=[];
+  if(d&&d.iic&&!IIC_RE.test(String(d.iic)))out.push('NSLF/IIC: lejohen vetëm 32 shifra hex');
+  if(d&&d.fic&&!FIC_RE.test(String(d.fic)))out.push('NIVF/FIC: lejohet NIVF numerik ose UUID');
+  return out;
+}
 function r2(x){return Math.round(x*100)/100}
 function addDays(iso,n){const t=new Date(iso+'T00:00:00');t.setDate(t.getDate()+n);return t.toISOString().slice(0,10)}
 
@@ -535,6 +550,9 @@ let S=null;
 /* --- çdo dokument, nga çdo burim, ka operator/orë/qytet (për filtrat & raportet) --- */
 const OPS0 = ['Arben D.', 'Elona K.', 'Gazmend P.', 'Suela M.', 'Fatjon R.'];
 function docNorm(d) {
+  if(d.iic)d.iic=normIic(d.iic);else d.iic=null;
+  if(d.fic)d.fic=normFic(d.fic);else d.fic=null;
+  d.fiscal_bad=fiscalIssues(d);
   const h = [...String(d.id || d.fic || '')].reduce((t, c) => t + c.charCodeAt(0), 0);
   if (!d.operator) d.operator = d.source === 'manual' ? 'ti (admin)' : OPS0[h % OPS0.length];
   if (!d.time) { d.time = String(8 + h % 9).padStart(2, '0') + ':' + String((h * 3) % 4 * 15).padStart(2, '0'); d.hour = +d.time.slice(0, 2) }
@@ -2167,7 +2185,7 @@ function msgSpeak(m, mi) {
     + (m.r === 'a' ? `<button class="btn sm ghost" title="Ndalo" onclick="stopSpeak()">⏹</button><span class="mini muted">numrat e faturave janë nyje — kliko për dokumentin</span>` : '')
     + `</div>`;
 }
-function defaultState(){const g=generate();return {modelVersion:MODEL_VERSION,companyId:'all',activityId:'all',month:'2026-11',view:'dash',autonomy:2,lastSync:null,docs:g.docs,receipts:g.receipts,articles:g.articles,moves:g.moves,prod:g.prod,camp:g.camp,users:g.users,batches:g.batches,audit:g.audit,chat:{},rep:{cat:'blerje',id:'',q:'',sql:false,cons:true},adv:{docs:ADV0(),rep:ADV0()},advOpen:{docs:false,rep:false},contacts:{},waSent:{},iban:{}}}
+function defaultState(){const g=generate();return {modelVersion:MODEL_VERSION,companyId:'all',activityId:'all',month:'2026-11',view:'dash',autonomy:2,lastSync:null,docs:g.docs,receipts:g.receipts,articles:g.articles,moves:g.moves,prod:g.prod,camp:g.camp,users:g.users,batches:g.batches,audit:g.audit,chat:{},rep:{cat:'blerje',id:'',q:'',sql:false,cons:true},adv:{docs:ADV0(),rep:ADV0()},advOpen:{docs:false,rep:false},contacts:{},waSent:{},iban:{},cashDays:{},auto:{blockNoCash:false}}}
 function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(S))}catch(e){}}
 function load(){try{
   const s=JSON.parse(localStorage.getItem(LS_KEY));
@@ -2208,7 +2226,7 @@ const defCo=()=>S.companyId!=='all'?S.companyId:(COMPANIES.length?COMPANIES[0].i
 const monthOf=d=>d.slice(0,7);
 function scopeDocs(opts={}){
   const cid=opts.companyId!==undefined?opts.companyId:S.companyId;const aid=opts.activityId!==undefined?opts.activityId:S.activityId;
-  return S.docs.filter(d=>(cid==='all'||d.company_id===cid)&&(aid==='all'||d.activity_id===aid)&&d.status!=='rejected'&&(!opts.month||monthOf(d.date)===opts.month)&&(!opts.postedOnly||d.status==='posted'));
+  return S.docs.filter(d=>(cid==='all'||d.company_id===cid)&&(aid==='all'||d.activity_id===aid)&&d.status!=='rejected'&&!d.merged_into&&(!opts.month||monthOf(d.date)===opts.month)&&(!opts.postedOnly||d.status==='posted'));
 }
 function scopeReceipts(){return S.receipts.filter(r=>(S.companyId==='all'||r.company_id===S.companyId)&&(S.activityId==='all'||r.activity_id===S.activityId))}
 // Konsolidim: në pamjen e grupit eliminojmë shitjet/blerjet mes kompanive të grupit
@@ -2366,13 +2384,16 @@ function showDoc(id){
     <div class="kv"><b>Pala</b><span>${esc(d.counterparty.name)}<br><span class="mono muted">${d.counterparty.nipt||'pa NIPT'}${d.counterparty.country?' · '+d.counterparty.country:''}</span></span>
       <b>Data</b><span>${d.date}</span><b>Kompania</b><span>${esc(co(d.company_id).name)}</span><b>Aktiviteti</b><span>${esc(act(d.activity_id).name)}</span><b>Magazina</b><span>${esc(wh(d.warehouse_id).name)}</span>${d.description?`<b>Përshkrim</b><span>${esc(d.description)}</span>`:''}</div>
     <div class="kv"><b>Burimi</b><span>${srcTag(d.source)} ${d.type_of_inv||''}</span><b>Pa TVSH</b><span>${fmt(d.total_wo_vat)}</span><b>TVSH</b><span>${fmt(d.vat)}</span><b>Total</b><span><b>${fmt(d.total)}</b>${d.currency?` <span class="muted small">(${d.currency.code} @ ${d.currency.rate})</span>`:''}</span>
-      <b>FIC</b><span class="mono small">${d.fic||'<span class="muted">— nuk ka (jo e fiskalizuar / nuk u gjet)</span>'}</span>${d.iic?`<b>IIC</b><span class="mono small">${d.iic}</span>`:''}<b>Besueshmëria</b><span>${confHtml(d.confidence)}</span></div>
+      <b>FIC</b><span class="mono small">${d.fic||'<span class="muted">— nuk ka (jo e fiskalizuar / nuk u gjet)</span>'}</span>${d.iic?`<b>IIC</b><span class="mono small">${d.iic}</span>`:''}${(d.fiscal_bad||[]).length?` <span class="tag t-warn" title="formati sipas DPT">${esc(d.fiscal_bad.join(' · '))}</span>`:''}${!d.fic&&d.iic?` <button class="btn sm ghost" onclick="retransmitFisk('${d.id}')">↻ Ritransmito (${d.fiscal_attempts||0} provime)</button>`:''}${d.corrected_with?`<b>Korrigjimi</b><span class="small">${esc(d.corrected_with)} · ${d.corrected_at}</span>`:''}${d.summary?`<b>Përmbledh</b><span class="small">${d.summary.count} fatura · ${d.summary.from}…${d.summary.to} · NSLF: ${(d.summary.iics||[]).length}</span>`:''}${d.merged_into?`<b>E përmbledhur në</b><span class="mono small">${esc(d.merged_into)}</span>`:''}<b>Besueshmëria</b><span>${confHtml(d.confidence)}</span></div>
   </div>
   ${d.items.length?`<h4>Artikujt</h4><table><tr><th>Artikulli</th><th class="num">Sasia</th><th class="num">Çmimi</th><th class="num">Vlera</th></tr>${d.items.map(i=>`<tr><td>${esc(i.name)}</td><td class="num">${i.qty}</td><td class="num">${fmt(i.unit_price)}</td><td class="num">${fmt(i.line_total)}</td></tr>`).join('')}</table>`:''}
   ${rc?`<p class="small">🔗 Pranim malli <b>${rc.id}</b> · ${rc.date} · pranoi ${rc.received_by} · <span class="tag ${rc.match==='ok'?'t-ok':'t-warn'}">${rc.match==='ok'?'përputhet':'sasi e ndryshme'}</span></p>`:(d.kind==='purchase'&&d.items.length?'<p class="notice">Nuk ka pranim malli për këtë faturë — malli nuk është regjistruar si i hyrë në magazinë.</p>':'')}
   ${d.extraction?`<details><summary class="small muted">Gjurma e ekstraktimit (extraction_run)</summary><pre>${esc(JSON.stringify(d.extraction,null,2))}</pre></details>`:''}
   <div class="flex" style="margin-top:14px;justify-content:flex-end">
     <button class="btn sm" onclick="openManual('${d.id}')">✎ Redakto</button>
+    ${d.status==='posted'&&!d.corr_of?`<button class="btn sm" title="DPT: fatura duhet të jetë fiskalizuar para korrigjimit" onclick="corrDoc('${d.id}','nk')">↩ Notë Krediti</button><button class="btn sm" onclick="corrDoc('${d.id}','nd')">↪ Notë Debiti</button>`:''}
+    ${d.kind==='sale'&&!d.paid?`<button class="btn sm ghost" title="terminali s ktheu përgjigje" onclick="payUnknown('${d.id}')">? Pagesë e panjohur</button>`:''}
+    ${d.pay_state==='unknown'?`<button class="btn sm ghost" onclick="payKnown('${d.id}')">✓ Konfirmo nga terminali</button>`:''}
     ${d.status==='review'?`<button class="btn danger" onclick="decide('${d.id}','rejected')">Refuzo</button><button class="btn primary" onclick="decide('${d.id}','posted')">✓ Konfirmo & regjistro</button>`:''}
     <a class="btn sm primary" target="_blank" rel="noopener" href="${waHref(d)}" onclick="waMark('${d.id}','${waEsc(d.counterparty.name)}')">📲 Dërgo në WhatsApp</a>${(S.waSent||{})[d.id]?`<span class="mini muted">hapur ${S.waSent[d.id]}</span>`:''}
     <button class="btn sm" onclick="pdfInvoice('${d.id}')">📄 Fatura si PDF</button>
@@ -2380,6 +2401,127 @@ function showDoc(id){
     <button class="btn" onclick="closeModal()">Mbyll</button></div>`);
 }
 function decide(id,st){const d=S.docs.find(x=>x.id===id);d.status=st;d.reviewed_at=nowStr();audit(`${st==='posted'?'Konfirmoi':'Refuzoi'} dokumentin ${d.inv_num} (${d.counterparty.name}, ${fmt(d.total)})`);save();closeModal();render();toast(st==='posted'?'U regjistrua në librin e blerjeve.':'U refuzua. Mbetet në arkiv si i refuzuar.')}
+
+/* ── Korrigjueset sipas modelit të tregut: Notë Krediti (ul detyrimin) / Notë Debiti (ngre).
+      DPT + easyPos: „Fatura duhet të fiskalizohet përpara se të bëhet fatura korrigjuese!" ── */
+function corrDoc(id,dir){
+  const d=S.docs.find(x=>x.id===id);if(!d)return null;
+  if(d.status!=='posted'){toast('Vetëm dokument i regjistruar mund të korrigjohet.');return null}
+  if(d.corr_of){toast('Ky dokument është vetë një korrigjues.');return null}
+  if(!d.fic&&!d.iic){toast('Fatura duhet të fiskalizohet përpara se të bëhet fatura korrigjuese!');audit('Korrigjim i refuzuar për '+d.inv_num+': pa NIVF/NSLF');return null}
+  const neg=dir!=='nd',sgn=neg?-1:1;
+  const c=docNorm({id:'d'+Date.now()+Math.floor(Math.random()*900),company_id:d.company_id,activity_id:d.activity_id,warehouse_id:d.warehouse_id,
+    kind:d.kind,source:'manual',date:TODAY,counterparty:Object.assign({},d.counterparty),inv_num:(neg?'NK-':'ND-')+String(d.inv_num),
+    total_wo_vat:r2(d.total_wo_vat*sgn),vat:r2((d.vat||0)*sgn),total:r2(d.total*sgn),
+    items:(d.items||[]).map(i=>({name:i.name,qty:(i.qty||0)*sgn,unit_price:i.unit_price||0,line_total:r2((i.line_total||0)*sgn)})),
+    corr_of:d.id,corr_type:neg?'nk':'nd',type_of_inv:d.type_of_inv||'NONCASH',currency:d.currency,
+    paid:false,pay_deadline:null,confidence:1,status:'posted',created_at:nowStr(),
+    description:'Korrigjues '+(neg?'(Notë Krediti)':'(Notë Debiti)')+' për '+d.inv_num+(d.iic?' · NSLF '+String(d.iic).slice(0,8)+'…':'')});
+  S.docs.unshift(c);d.corrected_with=c.inv_num;d.corrected_at=TODAY;
+  audit('Lëshoi korrigjuesin '+c.inv_num+' ('+(neg?'Notë Krediti':'Notë Debiti')+') për '+d.inv_num);save();closeModal();render();
+  toast(c.inv_num+' u lëshua · '+d.inv_num+' u shënon i korrigjuar');
+  return c;
+}
+/* Pagesa në terminal mund të mbetet pa përgjigje — te tregu: „Rezultati i pagesës është i
+   panjohur. Kontrolloni terminalin ose bankën përpara çdo riprovimi." → gjendje e shprehur. */
+function payUnknown(id){
+  const d=S.docs.find(x=>x.id===id);if(!d)return;
+  d.pay_state='unknown';d.paid=false;d.paid_at=null;
+  audit('Pagesa e '+d.inv_num+' u shënuar si e panjohur (terminal/bankë)');save();closeModal();render();
+  toast('Rezultati i pagesës është i panjohur — kontrollo terminalin ose bankën para riprovimit.');
+}
+function payKnown(id){
+  const d=S.docs.find(x=>x.id===id);if(!d)return;
+  d.pay_state='ok';audit('Kontrolli i terminalit u krye për '+d.inv_num);save();render();toast('Gjendja e pagesës u konfirmua.');
+}
+/* Radha „në pritje për fiskalizim": ripërsërit kërkesën pa ndryshuar faturën (DPT: 48 orë,
+   e njëjta NSLF, me shënimin e ripërsëritjes). */
+function retransmitFisk(id){
+  const d=S.docs.find(x=>x.id===id);if(!d)return null;
+  if(d.fic){toast('Ky dokument ka NIVF — s ka përse të ritransmetohet.');return null}
+  if(!d.iic){toast('Pa NSLF (IIC) s ka ç të ritransmetohet — fatura me para në dorë fiskalizohet nga ARKA/POS.');return null}
+  d.fiscal_attempts=(d.fiscal_attempts||0)+1;d.fiscal_state='queued';d.fiscal_at=nowStr();
+  audit('Ritransmetim i kërkuar për '+d.inv_num+' (provimi '+d.fiscal_attempts+(fiskReady(d)?'':' · pa token: mbetet në radhë')+')');save();closeModal();render();
+  toast(fiskReady(d)?'Kërkesa shkoi te shërbimi · provimi '+d.fiscal_attempts:'U vu në radhën „në pritje për fiskalizim" · provimi '+d.fiscal_attempts);
+  return d;
+}
+/* Faturë përmbledhëse (DPT §3.6): grupon faturat me para në dorë të NJË muaji në një
+   dokument, mban listën e NSLF-ve, dhe i nxjerr origjinalet nga librat (merged_into). */
+function summarizeCash(month){
+  const m=month||S.month||'2026-11';
+  if(/^\d{4}-\d{2}$/.test(m)!==true){toast('Periudha duhet të jetë një muaj (VITE-MM).');return null}
+  const last=new Date(+m.slice(0,4),+m.slice(5),0).getDate();
+  const from=m+'-01',to=m+'-'+String(last).padStart(2,'0');
+  const list=S.docs.filter(d=>d.kind==='sale'&&d.type_of_inv==='CASH'&&d.status==='posted'&&d.date>=from&&d.date<=to&&!d.merged_into&&!d.corr_of
+    &&(S.companyId==='all'||d.company_id===S.companyId));
+  if(list.length<2){toast('Duhen të paktën 2 fatura me para në dorë për '+m+'.');return null}
+  const wo=r2(list.reduce((t,d)=>t+d.total_wo_vat,0)),vat=r2(list.reduce((t,d)=>t+(d.vat||0),0));
+  const sum=docNorm({id:'d'+Date.now()+Math.floor(Math.random()*700),company_id:S.companyId==='all'?list[0].company_id:S.companyId,
+    activity_id:list[0].activity_id,warehouse_id:list[0].warehouse_id,kind:'sale',source:'manual',date:TODAY,
+    counterparty:{name:'Klientë me para në dorë ('+list.length+' fatura)',nipt:null},inv_num:'PMB-'+m.replace('-',''),
+    total_wo_vat:wo,vat:vat,total:r2(wo+vat),
+    items:list.map(d=>({name:(d.inv_num||d.id)+(d.iic?' · NSLF '+String(d.iic).slice(0,8)+'…':''),qty:1,unit_price:d.total,line_total:d.total})),
+    summary:{month:m,from:from,to:to,count:list.length,iics:list.map(d=>d.iic).filter(Boolean),card_no:null},
+    is_summary:true,paid:true,pay_deadline:null,type_of_inv:'CASH',confidence:1,status:'posted',created_at:nowStr(),
+    description:'Faturë përmbledhëse e thjeshtuar (DPT §3.6): '+list.length+' fatura, periudhë '+from+'…'+to});
+  list.forEach(d=>{d.merged_into=sum.id});
+  S.docs.unshift(sum);
+  audit('Faturë përmbledhëse '+sum.inv_num+': '+list.length+' fatura me para në dorë për '+m);save();render();
+  toast(sum.inv_num+' u lëshua · '+list.length+' origjinale dolën nga librat (NSLF-lista te dokumenti)');
+  return sum;
+}
+function sbCashSync(cid,day){try{if(typeof window!=='undefined'&&typeof window.__sbCashDay==='function'){const p=window.__sbCashDay(cid||S.companyId,day);if(p&&p.catch)p.catch(()=>{})}}catch(e){}}
+/* Arka e ditës — modeli i tregut: „Deklaro arkën automatikisht në fillim të ditës me 0 lekë"
+   dhe „Gjendja e arkës llogaritet si: Vlera fillestare + depozitime − tërheqje + xhiro". */
+function cashDayKey(cid,day){return (cid||'—')+'|'+(day||TODAY)}
+function cashDayOf(day,cid){return ((S.cashDays)||{})[cashDayKey(cid,day||TODAY)]||null}
+function cashXeh(day,cid){return S.docs.filter(d=>d.kind==='sale'&&d.type_of_inv==='CASH'&&d.date===day&&(!cid||cid==='all'||d.company_id===cid)&&!d.merged_into).reduce((t,d)=>t+(+d.total||0),0)}
+function cashDayOpenOk(day,cid){const c=cashDayOf(day,cid);return !!(c&&c.opened_at&&!c.closed_at)}
+function cashDayExpect(day,cid){const c=cashDayOf(day,cid);if(!c)return null;return r2((c.float||0)+(c.dep||0)-(c.ter||0)+cashXeh(day,cid))}
+function cashDayDeclare(day,float,cid){
+  const d0=day||TODAY,k=cashDayKey(cid,d0);
+  S.cashDays=S.cashDays||{};S.cashDays[k]={company_id:cid,float:+float||0,dep:0,ter:0,counted:null,expected:null,diff:null,opened_at:nowStr(),closed_at:null};
+  audit('Arka e '+d0+' ('+co(cid).name+') u deklarua me '+fmt(+float||0));save();sbCashSync(cid,d0);render();toast('Arka e '+d0+' u deklarua.');
+  return S.cashDays[k];
+}
+function cashDayMove(day,kind,amount,cid){
+  const c=cashDayOf(day||TODAY,cid);if(!c){toast('Deklaro arkën e ditës.');return null}
+  if(c.closed_at){toast('Arka është mbyllur — rihape për lëvizje.');return null}
+  const v=Math.abs(+amount||0);if(!v){toast('Vendos shumën e lëvizjes.');return null}
+  if(kind==='dep')c.dep=r2((c.dep||0)+v);else c.ter=r2((c.ter||0)+v);
+  audit((kind==='dep'?'Depozitim ':'Tërheqje ')+fmt(v)+' · arka '+day+' · '+co(cid).name);save();sbCashSync(cid,day||TODAY);render();return c;
+}
+function cashDayClose(day,counted,cid){
+  const d0=day||TODAY,c=cashDayOf(d0,cid);if(!c){toast('Deklaro arkën e '+d0+'.');return null}
+  const exp=cashDayExpect(d0,cid);
+  c.counted=+counted||0;c.expected=exp;c.diff=r2(c.counted-exp);c.closed_at=nowStr();
+  audit('Mbyllja e arkës '+d0+' ('+co(cid).name+'): priteshin '+fmt(exp)+', u numëruan '+fmt(c.counted)+' → diferencë '+fmt(c.diff));save();sbCashSync(cid,d0);render();
+  toast(Math.abs(c.diff)<0.5?'Arka u mbyll pa diferencë.':'Arka u mbyll me diferencë '+fmt(c.diff)+' — e regjistruar në audit.');
+  return c;
+}
+function cashDayReopen(day,cid){const c=cashDayOf(day||TODAY,cid);if(!c)return null;c.closed_at=null;audit('Arka e '+(day||TODAY)+' u rihap për numërim');save();render();return c}
+function autoFlag(k,on){S.auto=S.auto||{};S.auto[k]=!!on;audit('AutoPilot · '+k+' = '+(on?'on':'off'));save();render();toast(on?'Faturimi automatik bllokohet pa arkë të deklaruar':'Bllokimi u çaktivizua')}
+function cashCard(){
+  const day=TODAY,gate=!!(S.auto&&S.auto.blockNoCash),cs=S.companyId==='all'?COMPANIES:[co(S.companyId)];
+  const stt=x=>!x?`<span class="tag t-warn">pa deklarim</span>`:(x.closed_at?`<span class="tag ${Math.abs(x.diff||0)<0.5?'t-ok':'t-bad'}">${Math.abs(x.diff||0)<0.5?'përputhet':'diferencë '+fmt(x.diff)}</span>`:`<span class="tag t-ok">e hapur</span>`);
+  const rows=cs.map(c=>{const x=cashDayOf(day,c.id),xz=r2(cashXeh(day,c.id)),ex=x?cashDayExpect(day,c.id):null;
+    const act=x?(x.closed_at?`<button class="btn sm ghost" onclick="cashDayReopen('${day}','${c.id}')">↺ Rihap</button>`
+        :`<button class="btn sm primary" onclick="cashDayClose('${day}',+(document.getElementById('cd_c_${c.id}').value||0),'${c.id}')">🔒 Mbyll</button>`)
+      :`<button class="btn sm primary" onclick="cashDayDeclare('${day}',+(document.getElementById('cd_f_${c.id}').value||0),'${c.id}')">Deklaro (0 L)</button>`;
+    const mv=x?`<span class="mono">${fmt((x.dep||0)-(x.ter||0))}</span> <input id="cd_m_${c.id}" type="number" step="0.01" placeholder="L" style="width:64px;margin-left:4px;padding:4px;border:1px solid var(--line);border-radius:6px;font-size:11.5px"><button class="btn sm ghost" title="depozitim në arkë" onclick="cashDayMove('${day}','dep',+(document.getElementById('cd_m_${c.id}').value||0),'${c.id}')">+</button><button class="btn sm ghost" title="tërheqje në bankë" onclick="cashDayMove('${day}','ter',+(document.getElementById('cd_m_${c.id}').value||0),'${c.id}')">−</button>`
+      :`<span class="muted">—</span>`;
+    return `<tr><td><b>${esc(c.name)}</b></td>
+      <td class="num"><input id="cd_f_${c.id}" type="number" step="0.01" value="${x?(x.float||0):0}" style="width:88px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;font-size:12px;font-family:var(--mono,monospace)"></td>
+      <td class="num">${mv}</td><td class="num">${fmt(xz)}</td>
+      <td class="num">${ex==null?`<span class="muted">—</span>`:`<b>${fmt(ex)}</b>`}</td>
+      <td class="num">${x?`<input id="cd_c_${c.id}" type="number" step="0.01" value="${x.counted==null?'':x.counted}" style="width:88px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;font-size:12px;font-family:var(--mono,monospace)">`:''}</td>
+      <td>${stt(x)}</td><td style="white-space:nowrap">${act}</td></tr>`}).join('');
+  return `<div class="card" style="margin-top:14px"><h3>💰 Arka e ditës <span class="sub">gjendja = vlera fillestare + depozitime − tërheqje + xhiro · ${day}</span></h3>
+    <table><tr><th>Kompania</th><th class="num">Fillim (L)</th><th class="num">Dep. − Tër.</th><th class="num">Xhiro</th><th class="num">Priteshin</th><th class="num">Numëruar</th><th>gjendja</th><th></th></tr>${rows}</table>
+    <label class="check" style="margin-top:8px" title="Rregull i tregut: pa arkë të deklaruar, faturimi automatik ndalon"><input type="checkbox" ${gate?'checked':''} onchange="autoFlag('blockNoCash',this.checked)"> Blloko faturimin automatik kur arka e ditës s'është deklaruar</label>
+    <div class="mini muted" style="margin-top:4px">Xhiro llogaritet nga faturat shitëse me para në dorë të ditës (të përmbledhurat përjashtohen që të mos numërohen dy herë). Pa token, mbyllja mbetet vetëm në regjistrin e brendshëm.</div>
+  </div>`
+}
 
 function vReview(){
   const docs=S.docs.filter(d=>d.status==='review'&&(S.companyId==='all'||d.company_id===S.companyId)&&(S.activityId==='all'||d.activity_id===S.activityId));
@@ -2628,6 +2770,7 @@ function vCash(){
     <div class="card kpi"><div class="lbl">Që na kanë borxh (shitje)</div><div class="val" style="color:var(--ok)">${fmtK(a.recTot)}</div><div class="d">${a.rec.length} fatura të papaguara</div></div>
     <div class="card kpi"><div class="lbl">Gjendja e muajt (përraf.)</div><div class="val" style="color:${s.profit>=0?'var(--ok)':'var(--bad)'}">${fmtK(s.profit)}</div><div class="d">rezultat operativ Nëntor</div></div>
   </div>
+  ${cashCard()}
   <div class="card" style="margin-top:14px"><h3>Varfëria e moshës (aging) <span class="sub">blerje + shpenzime, me TVSH</span></h3>
     <div class="aging">${a.rows.map((r,i)=>`<div class="b${i}"><div class="mini">${r.l}</div><div class="v">${fmtK(r.list.reduce((s,d)=>s+d.total,0))}</div><div class="mini">${r.list.length} fatura</div><div style="margin-top:6px"><span class="bar2"><i class="${i===3?'bad':i?'warn':'ok'}" style="width:${Math.round(r.list.reduce((s,d)=>s+d.total,0)/mx*100)}%"></i></span></div></div>`).join('')}</div>
   </div>
@@ -2638,7 +2781,7 @@ function vCash(){
     </table>
     <div class="mini muted" style="margin-top:8px">Pagesat vijnë nga bankë/import CSV ose shënohen nga kontabilistja. Shitjet me para në dorë konsiderohen gjithmonë të inkasuar.</div></div>`;
 }
-function markPaid(id){const d=S.docs.find(x=>x.id===id);d.paid=true;d.paid_at=TODAY;audit(`Shënoi pagesën për ${d.inv_num} (${d.counterparty.name}, ${fmt(d.total)})`);save();render();toast('U shënua si e paguar.')}
+function markPaid(id){const d=S.docs.find(x=>x.id===id);if(d&&d.pay_state==='unknown'&&!confirm('Rezultati i pagesës është i panjohur. Kontrolloni terminalin ose bankën para riprovimit — të shënohet gjithsesi si e paguar?'))return;if(d)d.pay_state='ok';d.paid=true;d.paid_at=TODAY;audit(`Shënoi pagesën për ${d.inv_num} (${d.counterparty.name}, ${fmt(d.total)})`);save();render();toast('U shënua si e paguar.')}
 
 /* ---------- Librat & TVSH ---------- */
 function vatBook(){
@@ -2841,7 +2984,7 @@ function openManual(id){
   const d=id?S.docs.find(x=>x.id===id):null;
   const cid=d?d.company_id:(defCo());
   const acts=ACTIVITIES.filter(a=>a.company_id===cid),whs=WAREHOUSES.filter(w=>w.company_id===cid);
-  const o={kind:'purchase',name:'',nipt:'',inv_num:'',date:TODAY,wo:'',vat:'',total:'',act:acts[0]?.id,wh:whs[0]?.id,paid:false,items:''};
+  const o={kind:'purchase',name:'',nipt:'',inv_num:'',date:TODAY,wo:'',vat:'',total:'',act:acts[0]?.id,wh:whs[0]?.id,paid:false,items:'',iic:d?.iic||'',fic:d?.fic||''};
   if(d){Object.assign(o,{kind:d.kind,name:d.counterparty.name,nipt:d.counterparty.nipt||'',inv_num:d.inv_num,date:d.date,wo:d.total_wo_vat,vat:d.vat,total:d.total,act:d.activity_id,wh:d.warehouse_id,paid:!!d.paid,items:(d.items||[]).map(i=>`${i.name};${i.qty};${i.unit_price}`).join('\n')})}
   openModal(`<div class="flex sp"><h2 style="margin:0">${d?'Redakto dokumentin':'Faturë manuale'}</h2><span class="mini muted">${d?'ndryshimi shënohet në audit':'burimi: manual'}</span></div>
   <p class="mini muted">Kjo faqe për dokumente që as CIS, as OCR nuk i kap (p.sh. qira nga individ, detyrime doganore). Çdo fushë e ndryshuar shkruhet në <span class="mono">audit_log</span>.</p>
@@ -2851,6 +2994,8 @@ function openManual(id){
       <div class="field"><b>Pala</b><input id="m_name" value="${esc(o.name)}" placeholder="Emri i furnitorit"><span></span></div>
       <div class="field"><b>NIPT</b><input id="m_nipt" value="${esc(o.nipt)}" placeholder="K94431401T"><span class="mini muted" id="m_qkb"></span></div>
       <div class="field"><b>Numri</b><input id="m_num" value="${esc(o.inv_num)}"><span></span></div>
+      <div class="field"><b>NSLF / IIC</b><input id="m_iic" value="${esc(o.iic||'')}" placeholder="32 shifra hex"><span class="mini muted" id="m_iic_h">vetëm kur dokumenti është fiskalizuar</span></div>
+      <div class="field"><b>NIVF / FIC</b><input id="m_fic" value="${esc(o.fic||'')}" placeholder="numra"><span class="mini muted" id="m_fic_h">NIVF e kthen CIS, jo klienti</span></div>
       <div class="field"><b>Data</b><input id="m_date" type="date" value="${o.date}"><span></span></div>
     </div><div>
       <div class="field"><b>Pa TVSH</b><input id="m_wo" type="number" step="0.01" value="${o.wo}" oninput="mCalc()"><span></span></div>
@@ -2872,10 +3017,13 @@ function manualSave(id){
   const wo=+v('m_wo')||0,vat=+v('m_vat')||0,tot=+v('m_tot')||(wo+vat);
   if(!v('m_name')){toast('Vendos emrin e palës.');return}
   if(Math.abs(wo+vat-tot)>=1){if(!confirm(`Shuma nuk përputhet (${fmt(wo)} + ${fmt(vat)} ≠ ${fmt(tot)}). Të regjistroj megjithatë?`))return}
+  const iic=normIic(v('m_iic')),fic=normFic(v('m_fic'));
+  if(iic&&!IIC_RE.test(iic)){const h=document.getElementById('m_iic_h');if(h)h.innerHTML='<span class=neg>32 shifra hex, pa viza</span>';toast('NSLF/IIC: lejohen vetëm 32 shifra hex.');return}
+  if(fic&&!FIC_RE.test(fic)){const h=document.getElementById('m_fic_h');if(h)h.innerHTML='<span class=neg>numra ose UUID</span>';toast('NIVF/FIC: lejohet NIVF numerik (nga CIS) ose UUID.');return}
   const items=v('m_items').split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const [name,qty,price]=l.split(';').map(s=>s.trim());const q=+qty||0,p=+price||0;return{name:name||'artikull',qty:q,unit_price:p,line_total:Math.round(q*p*100)/100}});
   const base={company_id:id?S.docs.find(x=>x.id===id).company_id:(defCo()),activity_id:v('m_act'),warehouse_id:v('m_wh'),kind:v('m_kind'),source:'manual',
     date:v('m_date')||TODAY,counterparty:{name:v('m_name'),nipt:v('m_nipt')||null},inv_num:v('m_num')||('MAN-'+Date.now().toString().slice(-6)),
-    total_wo_vat:wo,vat,total:tot,items,paid:!!g('m_paid').checked,pay_deadline:null,fic:null,confidence:1,status:'posted',created_at:nowStr(),note:'hyrje manuale'};
+    total_wo_vat:wo,vat,total:tot,items,paid:!!g('m_paid').checked,pay_deadline:null,fic:fic||null,iic:iic||null,confidence:1,status:'posted',created_at:nowStr(),note:'hyrje manuale'};
   if(id){const d=S.docs.find(x=>x.id===id);const before={name:d.counterparty.name,total:d.total,date:d.date};Object.assign(d,base);
     audit(`Redaktoi ${d.inv_num}: ${before.name}/${fmt(before.total)}/${before.date} → ${base.counterparty.name}/${fmt(base.total)}/${base.date}`);toast('Dokument u përditësua (me gjurmë në audit).')}
   else{S.docs.unshift(docNorm(Object.assign({id:'d'+Date.now()},base)));audit(`Regjistroi manualisht ${base.inv_num} (${base.counterparty.name}, ${fmt(tot)})`);toast('U regjistrua.')}
@@ -3865,7 +4013,7 @@ function autoCtx(){
     noReceipt:d=>!S.receipts.some(r=>r.document_id===d.id)};
 }
 const AUTO_RULES=[
-  {id:'post-hc',role:'Ekonomist',auto:true,go:'review',
+  {id:'post-hc',role:'Ekonomist',auto:true,go:'review',needCash:true,
    t:'Regjistrom faturat që OCR i ka lexuar pa gabim',
    why:'Status "për shqyrtim" + besueshmëri ≥'+Math.round(AUTO_HC*100)+'% + FIC i pranuar nga CIS + rreshtat që përputhen me totalin. Nuk ka asnjë vend ku hyn dora e njeriut.',
    f:c=>c.docs.filter(d=>d.status==='review'&&(d.confidence==null||d.confidence>=AUTO_HC)&&d.fic&&Math.abs((d.items||[]).reduce((t,i)=>t+(i.line_total||0),0)-(d.total_wo_vat||0))<0.5),
@@ -3896,14 +4044,14 @@ const AUTO_RULES=[
   {id:'late-pay',role:'Ekonomist',auto:false,go:'cash',
    t:'Përgatit paketën e modalesh për detyrimet e vonuara',
    why:'Fatura shitjeje e papaguar pas afatit. Sistemi i grupon sipas palës dhe përgatit letrën + mesazhin WhatsApp.',
-   f:c=>c.docs.filter(d=>d.kind==='sale'&&d.pay_deadline&&d.pay_deadline<TODAY&&!d.paid&&!d.reminded_at),
+   f:c=>c.docs.filter(d=>d.kind==='sale'&&d.pay_deadline&&d.pay_deadline<TODAY&&!d.paid&&!d.reminded_at&&d.pay_state!=='unknown'),
    label:d=>d.counterparty.name+' · '+fmt(d.total), meta:d=>'afati '+d.pay_deadline+' · '+daysAgo(d.pay_deadline)+' ditë vonë',
    open:d=>`showDoc('${d.id}')`,
    run:d=>{d.reminded_at=TODAY;return 'modale e përgatitur (WhatsApp + email)'}},
   {id:'legal-case',role:'Jurist',auto:false,go:'cash',
    t:'Hap dosjen e ndjekjes për detyrimet mbi 30 ditë',
    why:'Vonesë mbi 30 ditë = bazë për procedura. Veprimi vendos shënimin ligjor te dokumenti dhe e lë dosjen në audit.',
-   f:c=>c.docs.filter(d=>d.kind==='sale'&&d.pay_deadline&&daysAgo(d.pay_deadline)>=30&&!d.paid&&!d.legal_at),
+   f:c=>c.docs.filter(d=>d.kind==='sale'&&d.pay_deadline&&daysAgo(d.pay_deadline)>=30&&!d.paid&&!d.legal_at&&d.pay_state!=='unknown'),
    label:d=>d.counterparty.name+' · '+fmt(d.total), meta:d=>'për '+(d.legal_at?'—':daysAgo(d.pay_deadline)+' ditë'),
    open:d=>`showDoc('${d.id}')`,
    run:d=>{d.legal_at=TODAY;return 'u regjistrua në dosjen e ndjekjes ligjore'}},
@@ -3929,6 +4077,20 @@ const AUTO_RULES=[
    f:c=>{const open=c.docs.filter(d=>d.status==='review').length;const vb=vatBook();return open===0&&vb&&vb.length&&c.docs.some(d=>monthOf(d.date)==='2026-11')?[{month:'2026-11',rows:vb.length}]:[]},
    label:x=>'Muaji '+x.month+' · '+x.rows+' rreshta libri', meta:()=>'pa dokumente të hapura',
    open:x=>`go('vat')`,run:null},
+  {id:'fisk-queue',role:'Ekonomist',auto:false,go:'vat',
+   t:'Faturat në pritje për fiskalizim (pa NIVF)',
+   why:'DPT: fatura e lëshuar pa NIVF ritransmetohet brenda 48 orësh me të njëjtën NSLF, me shënimin e ripërsëritjes. Dokumenti nuk ndryshohet — vetëm kërkesa përsëritet.',
+   f:c=>c.docs.filter(d=>d.status==='posted'&&!d.fic&&d.iic&&d.kind!=='expense'&&d.fiscal_state!=='done'),
+   label:d=>d.inv_num+' · '+d.counterparty.name, meta:d=>d.date+' · provime '+(d.fiscal_attempts||0),
+   open:d=>`showDoc('${d.id}')`,
+   run:d=>{d.fiscal_attempts=(d.fiscal_attempts||0)+1;d.fiscal_state='queued';d.fiscal_at=nowStr();return 'u ritransmetua kërkesa (provimi '+d.fiscal_attempts+')'}},
+  {id:'cash-declare',role:'Ekonomist',auto:false,go:'cash',
+   t:'Deklaro arkën e ditës para faturimit automatik',
+   why:'Te tregu, pa deklarim të arkës në fillim të ditës faturimi automatik ndalon. Klikimi e hap ditën me 0 Lekë për kompaninë që ka xhiro atë ditë.',
+   f:c=>{const seen=new Set(),out=[];for(const d of c.docs){if(d.kind!=='sale'||d.type_of_inv!=='CASH'||d.merged_into)continue;const k=d.company_id+'@'+d.date;if(seen.has(k))continue;seen.add(k);if(cashDayOpenOk(d.date,d.company_id))continue;out.push({day:d.date,company_id:d.company_id,xeh:r2(cashXeh(d.date,d.company_id))})}return out.sort((a,b)=>a.day<b.day?1:-1)},
+   label:x=>'Arka e '+x.day+' · '+co(x.company_id).name, meta:x=>'xhiro '+fmt(x.xeh)+' · pa deklarim',
+   open:x=>`go('cash')`,
+   run:x=>{cashDayDeclare(x.day,0,x.company_id);return 'arka e '+x.day+' u deklarua me 0 Lekë'}},
 ];
 const skado=x=>{const d=Math.round((Date.parse(x.expiry)-Date.parse(TODAY))/86400000);return d<=0?'skadoi '+(-d)+' ditë':'në '+d+' ditë'};
 function autoItems(){return AUTO_RULES.map(r=>{const items=r.f(autoCtx());return items.length?{rule:r,items}:null}).filter(Boolean)}
@@ -3942,6 +4104,7 @@ function autoExec(id,idx){
   const need=r.auto?2:1;   // propozimet kërkojnë L1 (një klikim), auto-regjistrimet L2
   if(S.autonomy<need) return {ok:false,why:'autonomia L'+S.autonomy+' e ndalon (duhet L'+need+'); ngrite te Cilësimet'};
   const it=r.f(autoCtx())[idx]; if(!it) return {ok:false,why:'artikulli u trajtua tashmë (radha u shkurtua)'};
+  if (r.needCash && S.auto && S.auto.blockNoCash && !cashDayOpenOk(TODAY, it.company_id === undefined ? S.companyId : it.company_id)) return {ok:false,why:'arka e ' + TODAY + ' nuk është deklaruar për këtë kompani — faturimi automatik është i bllokuar (çaktivizohet te Detyrimet & pagesat)'};
   const msg=r.run(it); audit('⚡ '+id+' · '+r.role+' · '+(r.label?r.label(it):'')+' → '+msg); save();
   // nëse ka shtresë cloud, përditësimi shkruhet aty edhe (fire-and-forget, gabimi njoftohet nga shtresa)
   try { if (typeof window!=='undefined' && typeof window.__sbAutoAfter==='function') { const p=window.__sbAutoAfter(id,it); if(p&&typeof p.catch==='function') p.catch(()=>{}) } } catch(e){}
@@ -4001,7 +4164,8 @@ const SB_FILE = './autopilot.supabase.json';
 const SB_INLINE_ID = 'autopilot-sb-config';
 const SB_TABLES = ['documents', 'document_items', 'counterparties', 'articles', 'stock_movements', 'stock_batches',
   'goods_receipts', 'goods_receipt_lines', 'production_orders', 'production_inputs', 'campaigns', 'audit_log',
-  'sync_runs', 'extraction_runs', 'export_log', 'wa_messages'];
+  'sync_runs', 'extraction_runs', 'export_log', 'wa_messages',
+  'cash_days'];
 
 function sbCfg() {
   let c = null;
@@ -4080,6 +4244,10 @@ function sbMapDoc(r) {
     fic: r.fic || null, iic: r.iic || null, type_of_inv: r.type_of_inv || null,
     confidence: r.confidence == null ? 1 : sbNum(r.confidence), note: r.description || null,
     created_at: sbDay(r.created_at) || TODAY, intercompany: sbBool(r.intercompany),
+    pay_state: r.pay_state || 'ok', fiscal_state: r.fiscal_state || 'none',
+    fiscal_attempts: sbNum(r.fiscal_attempts) | 0, fiscal_error: r.fiscal_error || null,
+    fiscal_at: r.fiscal_at || null, corr_of: sbId(r.corr_of), corr_type: r.corr_type || null,
+    merged_into: sbId(r.merged_into),
     items: (Array.isArray(r.document_items) ? r.document_items : []).map(i => ({
       name: i.name || 'pa emër', qty: sbNum(i.qty), unit_price: sbNum(i.unit_price), line_total: sbNum(i.line_total),
     })),
@@ -4267,7 +4435,7 @@ async function sbLoad(only) {
   const auth = cl.auth && cl.auth.getUser ? await cl.auth.getUser() : null;
   out.user = auth && auth.data && auth.data.user ? { id: auth.data.user.id, email: auth.data.user.email || null } : null;
   if (list.indexOf('documents') >= 0) {
-    const rs = await sbQ(cl, 'documents', 'id,company_id,activity_id,warehouse_id,kind,source,status,counterparty_id,inv_num,issue_date,total_wo_vat,vat,total,currency_code,ex_rate,fic,iic,type_of_inv,intercompany,confidence,description,storage_path,sha256,is_paid,paid_at,pay_deadline,created_at,document_items(*),counterparties(name,nipt)', { order: 'issue_date' });
+    const rs = await sbQ(cl, 'documents', 'id,company_id,activity_id,warehouse_id,kind,source,status,counterparty_id,inv_num,issue_date,total_wo_vat,vat,total,currency_code,ex_rate,fic,iic,type_of_inv,intercompany,confidence,description,storage_path,sha256,is_paid,paid_at,pay_deadline,created_at,corr_of,corr_type,merged_into,pay_state,fiscal_state,fiscal_attempts,fiscal_error,fiscal_at,document_items(*),counterparties(name,nipt)', { order: 'issue_date' });
     S.docs = rs.map(sbMapDoc);
     out.rows.documents = rs.length;
   }
@@ -4317,6 +4485,17 @@ async function sbLoad(only) {
     }));
     out.rows.audit_log = rs.length;
   }
+  if (list.indexOf('cash_days') >= 0) {
+    const rs = await sbQ(cl, 'cash_days', 'company_id,day,opening,deposited,withdrawn,expected,declared,diff,state,opened_at,closed_at,note', { order: 'day' });
+    S.cashDays = {};
+    for (const r of rs) {
+      const k = sbId(r.company_id) + '|' + sbDay(r.day);   // formati i cashDayKey()
+      S.cashDays[k] = { float: sbNum(r.opening), dep: sbNum(r.deposited), ter: sbNum(r.withdrawn),
+        counted: r.declared == null ? null : sbNum(r.declared), expected: sbNum(r.expected), diff: sbNum(r.diff),
+        opened_at: r.opened_at || null, closed_at: r.closed_at || null, note: r.note || null };
+    }
+    out.rows.cash_days = rs.length;
+  }
   if (out.user) { const sc = await sbLoadScope(cl); out.scope = sc && sc.ok ? { companies: sc.companies, activities: sc.activities, warehouses: sc.warehouses, hidden: sc.hidden || 0, memberships: sc.members } : { error: (sc && sc.reason) || 'pa strukturë' } }
   S.remote = { at: new Date().toISOString(), rows: out.rows, user: out.user };
   save();
@@ -4324,10 +4503,10 @@ async function sbLoad(only) {
 }
 
 /** Shkrim: vetëm tabelat e hapura; `onConflict: id` → rifreskimi i sekuencës s'hap nevojë */
-async function sbWrite(table, row) {
+async function sbWrite(table, row, onConflict) {
   if (!sbOn(table)) return { ok: false, reason: 'tabela ' + table + ' s’është në listën ready (mbetet lokale)' };
   const cl = await sbCli();
-  const r = await cl.from(table).upsert(row, { onConflict: 'id' });
+  const r = await cl.from(table).upsert(row, { onConflict: String(onConflict || 'id') });
   if (r && r.error) throw new Error(table + ': ' + r.error.message);
   return { ok: true, id: r && r.data ? r.data.id : null };
 }
@@ -4363,8 +4542,31 @@ const SB_AUTO_MAP = {
   'post-hc': { table: 'documents', patch: d => ({ status: d.status || 'posted', reviewed_at: new Date().toISOString() }) },
   'ask-inv': { table: 'goods_receipts', patch: r => ({ note: String(r.note || '').slice(0, 300) }) },
   'diff-ok': { table: 'goods_receipts', patch: r => ({ match: 'ok', note: String(r.note || '').slice(0, 300) }) },
+  // §10: dy rregujt e rinj kanë kolona reale (0012) → ndryshimi shkruhet aty
+  'fisk-queue': { table: 'documents', patch: d => ({ fiscal_state: 'queued', fiscal_attempts: (d.fiscal_attempts | 0) + 1, fiscal_at: new Date().toISOString() }) },
 };
+/** Deklarimi i arkës shkruhet si rresht i plotë (unate natyrale company_id+day),
+    jo si patch: rreshti mund të mos ekzistojë ende në bazë (hapja bëhet këtu). */
+async function sbCashDay(companyId, day) {
+  if (!sbOn('cash_days')) return { ok: false, reason: 'cash_days është lokal (s’është në listën ready)' };
+  const rec = S.cashDays && S.cashDays[cashDayKey(companyId, day)];   // i njëjti kyç si te app-i (`compani|datë`)
+  if (!rec) return { ok: false, reason: 'pa të dhëna për ' + day };
+  const xeh = cashXeh(day, companyId);
+  const row = {
+    company_id: companyId, day,
+    opening: r2(rec.float || 0), deposited: r2(rec.dep || 0), withdrawn: r2(rec.ter || 0),
+    expected: r2((rec.float || 0) + (rec.dep || 0) - (rec.ter || 0) + xeh),
+    declared: rec.counted == null ? null : r2(rec.counted),
+    diff: rec.counted == null ? null : r2(rec.counted - ((rec.float || 0) + (rec.dep || 0) - (rec.ter || 0) + xeh)),
+    state: rec.closed_at ? 'closed' : 'open', note: 'nga prototipi · ' + TODAY,
+  };
+  if (rec.opened_at) row.opened_at = new Date(rec.opened_at).toISOString();
+  if (rec.closed_at) { row.closed_at = new Date(rec.closed_at).toISOString(); }
+  try { const r = await sbWrite('cash_days', row, 'company_id,day'); return Object.assign({ rows: 1 }, r); }
+  catch (e) { return { ok: false, reason: String((e && e.message) || e).slice(0, 160) } }
+}
 async function sbAutoAfter(ruleId, obj) {
+  if (ruleId === 'cash-declare') { const d = obj && obj.day, c = (obj && obj.company_id) || S.companyId; return d ? sbCashDay(c, d) : { ok: false, reason: 'pa ditën' } }
   const m = SB_AUTO_MAP[ruleId];
   if (!m) return { ok: false, reason: 'rregulli ' + ruleId + ' s’ka kolonë përkatëse → shënim lokal' };
   if (!sbOn(m.table)) return { ok: false, reason: m.table + ' është lokal (s’është në listën ready)' };
@@ -4378,6 +4580,8 @@ async function sbAutoAfter(ruleId, obj) {
   }
 }
 window.__sbAutoAfter = (id, obj) => sbAutoAfter(id, obj);
+window.__sbCashDay = (companyId, day) => sbCashDay(companyId, day);
+window.__sbMapDoc = sbMapDoc;
 
 /* ── konfigurim i host-it pa dorë dhe pa localStorage, me radhë:
       (a) window.__AUTOPILOT_SB            — injeksion (test, hostime me mbajtës)
@@ -4456,7 +4660,7 @@ async function sbAutoload() {
    rrugë dalëse përtej RLS. Dërgesa e rreshtit filtrohet nga RLS e tabelës — kjo do të
    thotë se një përdorues me anëtaresit në dy kompani dëgjon të dyja, andaj sbRtEvent
    bën filtrin sipas `record.company_id` kur pamja është në një kompani të vetme. */
-const SB_RT_TABLES = ['documents', 'goods_receipts', 'goods_receipt_lines', 'stock_movements', 'campaigns', 'wa_messages', 'memberships'];
+const SB_RT_TABLES = ['documents', 'goods_receipts', 'goods_receipt_lines', 'stock_movements', 'campaigns', 'wa_messages', 'memberships', 'cash_days'];
 const SB_RT_DEBOUNCE = 350;
 const SB_RT_INIT = () => ({ channels: [], companies: [], peers: [], dirty: 0, last: null, errs: [], timer: 0, watch: 0 });
 function sbRtState() { return window.__sbRt || (window.__sbRt = SB_RT_INIT()); }

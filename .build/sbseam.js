@@ -19,7 +19,8 @@ const SB_FILE = './autopilot.supabase.json';
 const SB_INLINE_ID = 'autopilot-sb-config';
 const SB_TABLES = ['documents', 'document_items', 'counterparties', 'articles', 'stock_movements', 'stock_batches',
   'goods_receipts', 'goods_receipt_lines', 'production_orders', 'production_inputs', 'campaigns', 'audit_log',
-  'sync_runs', 'extraction_runs', 'export_log', 'wa_messages'];
+  'sync_runs', 'extraction_runs', 'export_log', 'wa_messages',
+  'cash_days'];
 
 function sbCfg() {
   let c = null;
@@ -98,6 +99,10 @@ function sbMapDoc(r) {
     fic: r.fic || null, iic: r.iic || null, type_of_inv: r.type_of_inv || null,
     confidence: r.confidence == null ? 1 : sbNum(r.confidence), note: r.description || null,
     created_at: sbDay(r.created_at) || TODAY, intercompany: sbBool(r.intercompany),
+    pay_state: r.pay_state || 'ok', fiscal_state: r.fiscal_state || 'none',
+    fiscal_attempts: sbNum(r.fiscal_attempts) | 0, fiscal_error: r.fiscal_error || null,
+    fiscal_at: r.fiscal_at || null, corr_of: sbId(r.corr_of), corr_type: r.corr_type || null,
+    merged_into: sbId(r.merged_into),
     items: (Array.isArray(r.document_items) ? r.document_items : []).map(i => ({
       name: i.name || 'pa emër', qty: sbNum(i.qty), unit_price: sbNum(i.unit_price), line_total: sbNum(i.line_total),
     })),
@@ -285,7 +290,7 @@ async function sbLoad(only) {
   const auth = cl.auth && cl.auth.getUser ? await cl.auth.getUser() : null;
   out.user = auth && auth.data && auth.data.user ? { id: auth.data.user.id, email: auth.data.user.email || null } : null;
   if (list.indexOf('documents') >= 0) {
-    const rs = await sbQ(cl, 'documents', 'id,company_id,activity_id,warehouse_id,kind,source,status,counterparty_id,inv_num,issue_date,total_wo_vat,vat,total,currency_code,ex_rate,fic,iic,type_of_inv,intercompany,confidence,description,storage_path,sha256,is_paid,paid_at,pay_deadline,created_at,document_items(*),counterparties(name,nipt)', { order: 'issue_date' });
+    const rs = await sbQ(cl, 'documents', 'id,company_id,activity_id,warehouse_id,kind,source,status,counterparty_id,inv_num,issue_date,total_wo_vat,vat,total,currency_code,ex_rate,fic,iic,type_of_inv,intercompany,confidence,description,storage_path,sha256,is_paid,paid_at,pay_deadline,created_at,corr_of,corr_type,merged_into,pay_state,fiscal_state,fiscal_attempts,fiscal_error,fiscal_at,document_items(*),counterparties(name,nipt)', { order: 'issue_date' });
     S.docs = rs.map(sbMapDoc);
     out.rows.documents = rs.length;
   }
@@ -335,6 +340,17 @@ async function sbLoad(only) {
     }));
     out.rows.audit_log = rs.length;
   }
+  if (list.indexOf('cash_days') >= 0) {
+    const rs = await sbQ(cl, 'cash_days', 'company_id,day,opening,deposited,withdrawn,expected,declared,diff,state,opened_at,closed_at,note', { order: 'day' });
+    S.cashDays = {};
+    for (const r of rs) {
+      const k = sbId(r.company_id) + '|' + sbDay(r.day);   // formati i cashDayKey()
+      S.cashDays[k] = { float: sbNum(r.opening), dep: sbNum(r.deposited), ter: sbNum(r.withdrawn),
+        counted: r.declared == null ? null : sbNum(r.declared), expected: sbNum(r.expected), diff: sbNum(r.diff),
+        opened_at: r.opened_at || null, closed_at: r.closed_at || null, note: r.note || null };
+    }
+    out.rows.cash_days = rs.length;
+  }
   if (out.user) { const sc = await sbLoadScope(cl); out.scope = sc && sc.ok ? { companies: sc.companies, activities: sc.activities, warehouses: sc.warehouses, hidden: sc.hidden || 0, memberships: sc.members } : { error: (sc && sc.reason) || 'pa strukturë' } }
   S.remote = { at: new Date().toISOString(), rows: out.rows, user: out.user };
   save();
@@ -342,10 +358,10 @@ async function sbLoad(only) {
 }
 
 /** Shkrim: vetëm tabelat e hapura; `onConflict: id` → rifreskimi i sekuencës s'hap nevojë */
-async function sbWrite(table, row) {
+async function sbWrite(table, row, onConflict) {
   if (!sbOn(table)) return { ok: false, reason: 'tabela ' + table + ' s’është në listën ready (mbetet lokale)' };
   const cl = await sbCli();
-  const r = await cl.from(table).upsert(row, { onConflict: 'id' });
+  const r = await cl.from(table).upsert(row, { onConflict: String(onConflict || 'id') });
   if (r && r.error) throw new Error(table + ': ' + r.error.message);
   return { ok: true, id: r && r.data ? r.data.id : null };
 }
@@ -381,8 +397,31 @@ const SB_AUTO_MAP = {
   'post-hc': { table: 'documents', patch: d => ({ status: d.status || 'posted', reviewed_at: new Date().toISOString() }) },
   'ask-inv': { table: 'goods_receipts', patch: r => ({ note: String(r.note || '').slice(0, 300) }) },
   'diff-ok': { table: 'goods_receipts', patch: r => ({ match: 'ok', note: String(r.note || '').slice(0, 300) }) },
+  // §10: dy rregujt e rinj kanë kolona reale (0012) → ndryshimi shkruhet aty
+  'fisk-queue': { table: 'documents', patch: d => ({ fiscal_state: 'queued', fiscal_attempts: (d.fiscal_attempts | 0) + 1, fiscal_at: new Date().toISOString() }) },
 };
+/** Deklarimi i arkës shkruhet si rresht i plotë (unate natyrale company_id+day),
+    jo si patch: rreshti mund të mos ekzistojë ende në bazë (hapja bëhet këtu). */
+async function sbCashDay(companyId, day) {
+  if (!sbOn('cash_days')) return { ok: false, reason: 'cash_days është lokal (s’është në listën ready)' };
+  const rec = S.cashDays && S.cashDays[cashDayKey(companyId, day)];   // i njëjti kyç si te app-i (`compani|datë`)
+  if (!rec) return { ok: false, reason: 'pa të dhëna për ' + day };
+  const xeh = cashXeh(day, companyId);
+  const row = {
+    company_id: companyId, day,
+    opening: r2(rec.float || 0), deposited: r2(rec.dep || 0), withdrawn: r2(rec.ter || 0),
+    expected: r2((rec.float || 0) + (rec.dep || 0) - (rec.ter || 0) + xeh),
+    declared: rec.counted == null ? null : r2(rec.counted),
+    diff: rec.counted == null ? null : r2(rec.counted - ((rec.float || 0) + (rec.dep || 0) - (rec.ter || 0) + xeh)),
+    state: rec.closed_at ? 'closed' : 'open', note: 'nga prototipi · ' + TODAY,
+  };
+  if (rec.opened_at) row.opened_at = new Date(rec.opened_at).toISOString();
+  if (rec.closed_at) { row.closed_at = new Date(rec.closed_at).toISOString(); }
+  try { const r = await sbWrite('cash_days', row, 'company_id,day'); return Object.assign({ rows: 1 }, r); }
+  catch (e) { return { ok: false, reason: String((e && e.message) || e).slice(0, 160) } }
+}
 async function sbAutoAfter(ruleId, obj) {
+  if (ruleId === 'cash-declare') { const d = obj && obj.day, c = (obj && obj.company_id) || S.companyId; return d ? sbCashDay(c, d) : { ok: false, reason: 'pa ditën' } }
   const m = SB_AUTO_MAP[ruleId];
   if (!m) return { ok: false, reason: 'rregulli ' + ruleId + ' s’ka kolonë përkatëse → shënim lokal' };
   if (!sbOn(m.table)) return { ok: false, reason: m.table + ' është lokal (s’është në listën ready)' };
@@ -396,6 +435,8 @@ async function sbAutoAfter(ruleId, obj) {
   }
 }
 window.__sbAutoAfter = (id, obj) => sbAutoAfter(id, obj);
+window.__sbCashDay = (companyId, day) => sbCashDay(companyId, day);
+window.__sbMapDoc = sbMapDoc;
 
 /* ── konfigurim i host-it pa dorë dhe pa localStorage, me radhë:
       (a) window.__AUTOPILOT_SB            — injeksion (test, hostime me mbajtës)
@@ -474,7 +515,7 @@ async function sbAutoload() {
    rrugë dalëse përtej RLS. Dërgesa e rreshtit filtrohet nga RLS e tabelës — kjo do të
    thotë se një përdorues me anëtaresit në dy kompani dëgjon të dyja, andaj sbRtEvent
    bën filtrin sipas `record.company_id` kur pamja është në një kompani të vetme. */
-const SB_RT_TABLES = ['documents', 'goods_receipts', 'goods_receipt_lines', 'stock_movements', 'campaigns', 'wa_messages', 'memberships'];
+const SB_RT_TABLES = ['documents', 'goods_receipts', 'goods_receipt_lines', 'stock_movements', 'campaigns', 'wa_messages', 'memberships', 'cash_days'];
 const SB_RT_DEBOUNCE = 350;
 const SB_RT_INIT = () => ({ channels: [], companies: [], peers: [], dirty: 0, last: null, errs: [], timer: 0, watch: 0 });
 function sbRtState() { return window.__sbRt || (window.__sbRt = SB_RT_INIT()); }

@@ -30,6 +30,8 @@ shumash që mund të mos bien dakord — kjo është arsyeja pse nuk u bë.
 | `migrations/0008_storage.sql` | bucket `docs` (8 MiB, jpg/png/webp/pdf) + 4 politika | fotot për OCR |
 | `migrations/0009_grants_ops.sql` | granta, roli `assistant_readonly`, cron (rifreskim 15' + sync 30') | akses & automatizim |
 | `migrations/0010_assistant_sql.sql` | `public.ai_query()` — SELECT i pastër, invoker, kufi rreshtash | dera e asistentit |
+| `migrations/0011_realtime.sql` | publikimi `supabase_realtime` (13 tabela) + 2 politika për `realtime.messages` (kanalet private) | kohë-real me ndarje kompanie |
+| `migrations/0012_market_fiscal.sql` | `documents.fic` → `text`; 8 kolona të reja (korrigjuese, `pay_state`, radha fiskale); tabela `cash_days` me RLS + kohë-real; `v_vat_month` pa dyfishim të përmbledhjes | pariteti me tregun (§10) |
 | `functions/sync-cis/` | CIS → `documents`/`document_items` + `sync_runs` + `audit_log` | mbledhja |
 | `functions/ocr-extract/` | Storage → sha256 → vision-LLM → validim → CIS lookup → autonomies | regjistrimi i skanuar |
 | `functions/assistant-sql/` | pyetje shqip → SELECT (plan lokale pa LLM) → rreshta | raportet e pyetura |
@@ -125,6 +127,11 @@ Forma (e njëjta për të katrat):
 
 * `ready` = tabelat ku migrimet janë zbatuar PLOTËSISHT. Hiq një tabelë nga lista →
   ajo tabelë mbetet lokale. Kjo lejon migrim gradual (hapi 1: vetëm `documents`).
+* `cash_days` (0012) **qëllimisht s'është** te `autopilot.supabase.json`: faqja e publikuar
+  thërret `sbLoad()` për çdo tabelë të listës, dhe instanca live `uqwcccvhihwzegntoikj`
+  e ka 0011 si migrimin më të ri → shtimi para `supabase db push` do të jepte
+  `42P01 relation "cash_days" does not exist`. Rendi: aplikohet 0012, pastaj
+  `ready: ["documents","goods_receipts","cash_days"]`.
 * `autoload: true` bën `sbLoad()` nëse ekziston sesion; `false` ( parazgjedhja jonë) e lë
   faqen prototip derisa dikush të shtypë butonin — pa sesion, RLS-ja jep 0 rreshta.
 * UI: pamja **Migrimi** ka kartelën "Shtresa e të dhënave" me `⟳ Faro nga Supabase`,
@@ -208,7 +215,7 @@ dhe tri kufizimet `NULLS NOT DISTINCT` (§2).
 ### Deploy i bërë (26-11-2026)
 
 Projekti `autopilot` (`uqwcccvhihwzegntoikj`, eu-central-1, **Postgres 17.12**):
-**11/11 migrimet u aplikuan** pa asnjë redaktim manual (i fundi: 0011 · kohë-real) dhe u regjistruan në
+**11/11 migrimet (0001–0011) u aplikuan** pa asnjë redaktim manual (i fundi: 0011 · kohë-real) dhe u regjistruan në
 `supabase_migrations.schema_migrations` (`select count(*) …` = 10). Struktura live
 përputhet me skedarët: 21 tabela · 8 pamje · 1 matview · 47 politika publike ·
 4 politika Storage · 10 funksione · **21/21 tabela me RLS** · indeksi unik
@@ -281,7 +288,7 @@ Faqja: <https://genilufra-droid.github.io/eardhmja/> (repo `genilufra-droid/eard
 rrënja e repo-s · u verifikua `404` për `supabase/*`). Rezultatet e plota të matur janë te
 `DEPLOY-LOG.md` §41 dhe te `../README.md` §1.
 
-Faqja e plotë (`index.html`, 418 978 kark + 6 asetete markë) shërbehet direkt nga rrënja e repo-s; skema,
+Faqja e plotë (`index.html`, 465 629 kark + 6 asetete markë; 10 skedarë · 836 060 kark gjithsej) shërbehet direkt nga rrënja e repo-s; skema,
 migrimet, `seed.sql`, testet dhe gjeneruesit jetojnë në të njëjtën repo por **përjashtohen
 nga faqja** me `_config.yml` (`exclude:`), që `…/supabase/migrations/0001_tables.sql` të mos
 shkarkohet nga kushdo. Urdhërat e shtytjes dhe tabela e rezultateve E2E janë te

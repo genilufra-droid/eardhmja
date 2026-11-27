@@ -65,7 +65,9 @@ function uu(key) {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 /** FIC i app-it: nëse është formë UUID ruhet siç është, përndryjq hidhet poshtë (kolona është uuid) */
-const ficOf = (v) => (v && UUID.test(String(v)) ? String(v).toLowerCase() : null);
+const FICNUM = /^[0-9]{4,20}$/;
+// DPT: NIVF (fic) është numerik; forma UUID pritet ende për të dhënat e vjetra.
+const ficOf = (v) => (v && FICNUM.test(String(v)) ? String(v) : (v && UUID.test(String(v)) ? String(v).toLowerCase() : null));
 
 /* ---------- ndihmëz SQL ---------- */
 const q = (v) => (v == null || v === '' ? 'null' : `'${String(v).replace(/\0/g, '').replace(/'/g, "''")}'`);
@@ -286,11 +288,11 @@ if (CHECK) {
   });
   console.log('seed: ' + Object.entries(counts).map(([k, v]) => k + '=' + v).join(' · '));
   const ficsOk = S.docs.filter((x) => x.fic).every((x) => ficOf(x.fic));
-  console.log('FIC→uuid: ' + (ficsOk ? 'të gjitha në formë UUID' : 'KA JASHTË FORMË (do bëhen null)'));
+  console.log('FIC→NIVF: ' + (ficsOk ? 'të gjitha në formën e lejuar (numerike ose UUID i vjetër)' : 'KA JASHTË FORMË (do bëhen null)'));
   process.exit(bad.length ? 1 : 0);
 }
 fs.writeFileSync(OUT, sql);
 const nonUuid = S.docs.filter((x) => x.fic && !ficOf(x.fic)).length;
 console.log(`supabase/seed.sql: ${(sql.length / 1024).toFixed(1)} kB · ${Object.values(counts).reduce((a, x) => a + x, 0)} rreshta`);
-if (nonUuid) console.log(`Shënim: ${nonUuid} dokumente me FIC jashtë formës UUID → fic null (kolona është uuid)`);
+if (nonUuid) console.log(`Shënim: ${nonUuid} dokumente me FIC jashtë formave → fic null`);
 console.log('Numrat: ' + Object.entries(counts).map(([k, v]) => k + '=' + v).join(' · '));
