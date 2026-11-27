@@ -346,3 +346,70 @@ të repo-s; kopja u mbajt në `/tmp/ghtok` (jashtë workspace-it, fshihet pas pu
 **Veprim i mbetur te përdoruesi:** ta rifshirë (revoke) atë token — është *classic* me
 shkallë të gjerë (`delete_repo`, `admin:org`, `workflow`), jo ai që duhej.
 
+## 42. Pastrimi i sekretit, roli `owner`, dhe kurthi `204` (27-11-2026, pas shtytjes)
+
+**Pse.** Para shtytjes unë pohova se fjalëkalimi i demo-s nuk ishte në asnjë skedar të
+repo-s; matja ishte bërë para `286055b`, ndërsa ai commit solli `.build/role-matrix.mjs`
+me `const PW = '…'` inline (`.build/` ka 60 skedarë të ndjekur). Pra **vlera shkoi në
+historikun e një repo-je publike**. Rishkrimi i historikut s'bëhet (kërkon tokenin sërish
+dhe `--force`, dhe GitHub mban commit-in e varur për një kohë); ndreqja efektive është
+rrotullimi:
+
+```sql
+with nw as (select crypt('<e RIA>', gen_salt('bf')) as h)
+update auth.users u set encrypted_password = (select h from nw), updated_at = now()
+where email like '%@autopilot.al' returning email, left(encrypted_password, 7);
+-- → 5 rreshta · hash $2a$06$
+```
+
+Prova e vërtetë (jo besimi te `UPDATE`):
+
+```
+menaxhere + e RIA     → 200 · login OK · user.role = authenticated
+magaziniere + e RIA   → 200        kase + e RIA → 200
+menaxhere + e VJETRA  → 400 · invalid_credentials
+magaziniere + e VJETRA→ 400
+```
+
+Rrjedhimisht vlera që lexohet te `286055b` s'hap asnjë derë (është fjalëkalim i vdekur,
+dhe këtu s'e përsëris as si parafiks). Skripti tani e merr nga mjedisi (`DEMO_PW`, pa të →
+dalja 2 me mesazh), dhe skanimi `git ls-files` për atë vlerë → **0 ndodhje**.
+
+**Roli `owner` si 6-ti demo.** Matrika e mëparshme tregonte `docDelete 0` për 5 rolet, por
+`documents_delete` kërkon `is_member_of(company_id, array['owner'])` — pa një `owner` s'kush
+nuk e provonte rrugën pozitive. `update_auth_config` u lehtësua (vetëm për këtë hap),
+`POST /auth/v1/signup` dha **422 `signup_disabled`** (GoTrue e aplikon konfigun me vonesë ~15 s →
+u ripërsërit me unazë, pastaj 200), u insert-ua `memberships (role='owner')` dhe konfigu u
+rivendosi: `disable_signup=true`, `mailer_autoconfirm=false`, `site_url` + `uri_allow_list`
+me originin e Pages. (Shënim mbi vetë mjetin: `update_auth_config` pret **veti të shtruara**,
+jo `{ input: {…} }`, dhe është PUT i plotë; `password_min_length` nuk pritet nga skema.)
+
+**Matrica e rimatuar (tani 6 role, dy kalvari):**
+
+```
+role       | docsRead | movRead | viewRead | docWrite | recWh1 | recWh2 | receiptPatch | docDelete
+manager    | 1        | 4       | 4        | 201      | 403    | 403    | 2 rreshta    | 0
+accountant | 1        | 4       | 4        | 201      | 403    | 403    | 2 rreshta    | 0
+cashier    | 1        | 4       | 4        | 403      | 403    | 403    | 0 rreshta    | 0
+warehouse  | 1        | 2       | 2        | 403      | 201    | 403    | 2 rreshta    | 0
+marketing  | 1        | 4       | 4        | 403      | 403    | 403    | 0 rreshta    | 0
+owner      | 1        | 4       | 4        | 201      | 403    | 403    | 2 rreshta    | 3 rreshta
+```
+
+Dy ndreqje në mjet që dolën nga matjet, jo nga hamendja:
+1. **Leximet u ndanë nga shkrimet** (dy kalvari). Me një kalvari të vetëm, `docsRead` ecte
+   1→2→3 sepse rreshtat `MTRIX*` të rolleve që kalonin më parë numëroheshin; tani të gjashtë
+   dalin 1 = gjendja reale.
+2. **Pastrimi numëron rreshtat** (`Prefer: return=representation`). Para kësaj printohej
+   `pastrimi me REST: 204 204` si provë se provat u fshinë — por PostgREST kthen `204` edhe
+   kur `DELETE` nuk prek asnjë rresht për shkak të RLS. Matja e ndershme: `documents` 3 rreshta
+   (vetëm `owner`), `goods_receipts` **0** — dhe realisht s'ka politikë `delete` për
+   `goods_receipts` (`receipts_read` / `receipts_insert` / `receipts_update` janë të vetmat),
+   prandaj pranimet e provës pastrohen me SQL. Pas kësaj xhiroje: `documents 3 → 1`,
+   `goods_receipts 3 → 2`, `match` u kthye `Qendrore=ok · Degë Fier=missing_invoice`
+   (prova PATCH i kishte vënë `diff`), `mtrix_docs 0 · mtrix_receipts 0`.
+
+Gjendja e instancës pas §42: 1 dokument (`187/2026`) · 1 resht · 2 pranime · 2 rreshta
+pranimi · 4 lëvizje · 2 magazinë · **6 `memberships`** (manager, accountant, cashier, warehouse,
+marketing, **owner**) · **6 user** (`pronare@autopilot.al` u shtua).
+

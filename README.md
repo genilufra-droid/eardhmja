@@ -12,6 +12,7 @@ pranimeve, Bordi, eksportet xlsx/PDF, regjistrimi fiskal, zëri dhe thellimi i U
 | `supabase/migrations/` | 10 skedarë, **të 10 zbatuar** në instancën `uqwcccvhihwzegntoikj` |
 | Struktura live | 21 tabela · 8 pamje · 1 matview · 47 politika · RLS aktive 21/21 · Postgres 17.12 |
 | Prova e identitetit | `select * from public.rls_selftest()` → **45 kontrolle · 45 kaluan · 0 dështuan** |
+| Demo live | 6 role (`manager`, `accountant`, `cashier`, `warehouse`, `marketing`, **`owner`**) · tabela e matur te §3 |
 | Suite e faqes | `node tests/proto-test.mjs` → **502 pika · 502 kaluan · 0 dështuan** (13 për hostimin) |
 | Faqja live | <https://genilufra-droid.github.io/eardhmja/> · sha256 identike me `index.html` (403 421 kark) |
 
@@ -80,7 +81,10 @@ Karta e Migrimit ka `email + fjalëkalim → Hyr` (`auth.signInWithPassword`), p
 `⟳ Faro nga Supabase`. `./autopilot.supabase.json` ka `ready: ["documents","goods_receipts"]`
 (dokumente + pranime nga baza, pjesa tjetër mbetet lokale).
 
-5 përdorues demo (të njëjtin fjalëkalim, i dërguar në bisedë — **jo në repo**):
+6 përdorues demo (të njëjtin fjalëkalim). Fjalëkalimi ** nuk është në repo**: u rrotullua
+pas shtytjes së parë, andaj kopja që ndeshet në historikun `286055b` (`.build/role-matrix.mjs`
+i vjetër) është i vdekur — `POST /auth/v1/token` me të kthen `400 · invalid_credentials`, me të
+ riun `200`. Vlera aktuale merret nga bloku i konfigurimit të projektit; për scripte vendoset si `DEMO_PW`.
 
 | Email | Roli në `memberships` | `GET documents` | `POST documents` | `POST goods_receipts` (Qendrore) | (tjetër) | `PATCH pranimet` | `DELETE documents` |
 |---|---|---|---|---|---|---|---|
@@ -89,12 +93,26 @@ Karta e Migrimit ka `email + fjalëkalim → Hyr` (`auth.signInWithPassword`), p
 | `kase@…` | `cashier` | 1 | **`403 · 42501`** | `403` | 4 | **0 rreshta** | 0 |
 | `magaziniere@…` | `warehouse` + `warehouse_id`=Qendrore | 1 | `403` | **201** | **2 rreshta** (vetëm magazina e vet) | 2 | 0 |
 | `marketing@…` | `marketing` | 1 | `403` | `403` | 4 | **0 rreshta** | 0 |
+| `pronare@…` | `owner` | 1 | **201** | `403` | 4 | 2 | **3 rreshta** (polika e vetme që lejon fshirje) |
 
 Që rreshtat të mos jenë thjesht të parë, por të matur: kolonat vijnë nga të njëjtat
-kërkesa REST që bën shfletuesi (`.build/role-matrix.mjs`), dhe duket edhe kufizimi i
-revokuar — `documents_read` / `stock_read` / `v_rpt_stock` filtojnë nga
-`memberships.warehouse_id`, prandaj magazinierit i dalin 2 nga 4 lëvizje.
-Ky është saktësisht ai që do të trashëgojë `vision.ts`.
+kërkesa REST që bën shfletuesi, dhe duket edhe kufizimi i revokuar — `documents_read` /
+`stock_read` / `v_rpt_stock` filtojnë nga `memberships.warehouse_id`, prandaj magazinierit i
+dalin 2 nga 4 lëvizje. Ky është saktësisht ai që do të trashëgojë `vision.ts`.
+
+Ripërsërit matjen me:
+
+```bash
+DEMO_PW='<fjalëkalimi i demo-s>' node .build/role-matrix.mjs
+```
+
+Skripti lexon në një kalvari dhe shkruan në tjetrin (përndryshe numrat e leximit rriten nga
+rreshtat `MTRIX*` që vetë prova hodhi), fjalëkalimin e merr vetëm nga mjedisi, dhe pas
+shkrimeve pastron: `DELETE documents` ia lejon vetëm `owner`-it (polika `documents_delete`),
+për `goods_receipts` s'ka politikë `delete` fare — andaj pranimet e provës pastrohen me SQL.
+**Kurth që u ndreq gjatë kësaj:** `204` nga PostgREST nuk do të thotë "u fshi" — kthehet edhe
+kur RLS nuk prek asnjë rresht; prandaj pastrimi kërkon `Prefer: return=representation` dhe
+numëron kthimin.
 
 Rreshtat e demonstrimit: 1 kompani (`Demo AutoPilot sh.p.k.` · NIPT `L42618903P`), 2 magazinë,
 1 faturë prurjeje `187/2026` (40 000 + 8 000 TVSH = 48 000 L) me 1 resht, 1 kundërshtar,
@@ -102,8 +120,9 @@ Rreshtat e demonstrimit: 1 kompani (`Demo AutoPilot sh.p.k.` · NIPT `L42618903P
 Për t’i hequr: `delete from public.documents; delete from public.goods_receipts;
 delete from public.stock_movements; delete from public.companies;` +
 `delete from auth.users where email like '%@autopilot.al';`.
-Krijuar me `POST /auth/v1/signup` (jo me insert manual — shih `supabase/DEPLOY-LOG.md` §31);
-`disable_signup` u kthye në `true` dhe `mailer_autoconfirm` në `false` pas provës.
+Krijuar me `POST /auth/v1/signup` (jo me insert manual — shih `supabase/DEPLOY-LOG.md` §31 dhe
+§42 për pronarin); `disable_signup` u kthye në `true` dhe `mailer_autoconfirm` në `false` pas
+provës (konfigurimi tregon edhe `site_url = https://genilufra-droid.github.io/eardhmja/`).
 
 ## 4. Kontrolli (para çdo shtytjeje)
 
