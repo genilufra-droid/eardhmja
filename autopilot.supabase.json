@@ -1,6 +1,9 @@
 {
   "url": "https://uqwcccvhihwzegntoikj.supabase.co",
   "anonKey": "sb_publishable_zaOsXwN-ZLC6xkOmwxMsUA_xk_C6Rbs",
-  "ready": ["documents"],
+  "ready": [
+    "documents",
+    "goods_receipts"
+  ],
   "autoload": false
 }

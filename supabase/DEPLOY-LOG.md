@@ -109,7 +109,7 @@ node .build/pgparse.mjs                           # 177 pohime + 9 trupa plpgsql
 node .build/parse-selftest.mjs                    # gati testi i identitetit
 node .build/check-plans.mjs                       # 7 plane + katalogu · 0 gabime
 ./supabase/tools/typecheck.sh                     # OK
-node tests/proto-test.mjs                         # 501 pika · 501 · 0 (që nga 27-11: +12 për hostimin)
+node tests/proto-test.mjs                         # 502 pika · 502 · 0 (që nga 27-11: +13 për hostimin)
 
 # mbi instancën (pas deploy-it të migrimeve)
 psql "$SUPABASE_DB_URL" -f supabase/tools/rls_selftest.sql
@@ -220,7 +220,7 @@ shkarkueshme — diçka e qëllimshme, jo aksident.
 ## 36. Kontrolli pas ndryshimeve të hostimit
 
 ```
-node tests/proto-test.mjs                → 501 pika · 501 kaluan · 0 dështuan
+node tests/proto-test.mjs                → 502 pika · 502 kaluan · 0 dështuan
 python3 supabase/tools/check_migrations.py → 177 pohime · 0 gabime · 2 paralajmërime (<PROJECT_REF>)
 node .build/pgparse.mjs                  → 177 pohime · 9 trupa plpgsql · 0 gabime
 node .build/parse-selftest.mjs           → ✓ të gjitha trupat u parsa
@@ -268,4 +268,45 @@ Të shërbyerat nga `python3 -m http.server 8123 --directory .pages-preview` (po
    mbeten vetëm në `public.memberships`; çdo logjikë që do `app_metadata.role` duhet shkruar.
 4. Numërimi i `id`-ve te `auth.users` (pa default) dhe `PUT` i konfigurimit si zëvendësim i
    plotë u matën, por sjellja e GoTrue pas ndryshimeve të ardhshme të politikave s’është riprovuar.
+
+## 39. Matrixi i roleve mbi REST (5 përdorues · 27-11-2026, pas kërkesës «shto më shumë rol»)
+
+Krijuar me `POST /auth/v1/signup` (menaxhere, marketing, magaziniere) → `200` me `user_id`
+`421f33c6…`, `aa76c7c5…`, `207bfeae…`; pastaj `memberships` + 1 magazinë tjetër + 2 pranime
++ 4 lëvizje stok me `execute_query`. Gjendja: `docs 1 · items 1 · receipts 2 · rlines 2 ·
+moves 4 · wh 2 · mem 5 · users 5`. `matches` = `Qendrore=ok`, `Degë=missing_invoice`.
+
+`node .build/role-matrix.mjs` (të njëjtat metoda që thërret faqja; `Prefer: return=representation`
+që numërimi i rreshtave të jetë i dukshëm):
+
+| rola | `GET documents` | `GET stock_movements` | `GET v_rpt_stock` | `POST documents` | `POST goods_receipts` @Qendrore | @Degë | `PATCH receipts` | `DELETE documents` |
+|---|---|---|---|---|---|---|---|---|
+| manager | 1 | 4 | 4 | **201** | 403 | 403 | 2 rreshta | 0 |
+| accountant | 1 | 4 | 4 | **201** | 403 | 403 | 2 rreshta | 0 |
+| cashier | 1 | 4 | 4 | **403 · 42501** | 403 | 403 | **0 rreshta** | 0 |
+| warehouse | 1 | **2** | **2** | 403 | **201** | **403** | 2 rreshta | 0 |
+| marketing | 1 | 4 | 4 | 403 | 403 | 403 | **0 rreshta** | 0 |
+
+Qëndron për shifrat: `documents_read` (0004) kufizon me `warehouse_id` të anëtarësimit
+(prandaj magazinierit s’i del asnjë dokument i magazinës tjetër), `stock_read` i njëjti filtr,
+`receipts_insert` kërkon `role='warehouse'` — as manager, as accountant nuk i shtojnë pranimet;
+`receipts_update` ndjek `stock_writable()` (kasieri/marketing: 0 rreshta të prekur);
+`documents_delete` është `owner`-vetë (prandaj 0 për të 5-të). Pas provës:
+`delete from documents where inv_num like 'MTRIX%'` + `delete from goods_receipts where note
+like 'MTRIX%'` (REST Delete s’i fshinte — politika është owner-only, e matur si `0 rreshta`).
+
+Defekti i parë i këtij testi, i ndershëm t’u shënojë: mjeti `rows(tok, path, init)` i
+skriptit hodhte poshtë parametrat → **të gjitha shkrimet ishin bërë GET** dhe tabela e parë
+donte `200` kudo. Ndreqja (`init` kalohet te `fetch`) i dha vlerat e mësipërme; para tij
+asnjë shkrim s’ ishte provuar. Sinjali që e kapoi: `recWriteWh1 = 200` për çdo rol, kur
+politika lejon vetëm `warehouse`.
+
+## 40. Ndreqje në testin e suitës (jo kozmetike)
+
+- `tests10.mjs`: `jumpDocRef()` lë `inboxFilter.q = <nr fature>` dhe testi s’e rivendoste →
+  çdo test më vonë në skedar e merrte inbox-in të filtruar (u kap me një dokument që
+  nuk hyste në `inboxRows()`). Tani ruhet/rivendoset `q` + `S.view` në `finally`.
+- testi i ri `HOSTIM: hidratare me 2 tabela…`: pas `sbLoad()` me `documents`+`goods_receipts`
+  ushqen të 16 pamjet × 3 scope pa `undefined`/`NaN` → **502 pika · 502 · 0**.
+- `autopilot.supabase.json` → `ready: ["documents","goods_receipts"]`.
 

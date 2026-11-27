@@ -751,3 +751,44 @@ await t('HOSTIM: _config.yml (.gitignore) — faqja publikohet, SQL/vejrat jo; r
   if (/^\s*-\s+vendor\s*$/m.test(ex)) throw new Error('vendor/ përjashtohet → ./vendor/supabase-2.45.0.js do të jepte 404');
   return 'ok: ' + files.length + ' skedarë të ndjekur · ' + need.length + ' thelbësorë pranë · ' + nEx + ' exclude (vendor/ jashtë listës)';
 });
+await t('HOSTIM: hidratare me 2 tabela (documents + goods_receipts) → të 16 pamjet renderohen', async () => {
+  const snap = sbSnap();
+  const REC = {
+    id: 'b1f0a1c2-3d4e-4f50-9a6b-7c8d9e0f1a2b', company_id: 'c1', warehouse_id: 'w1', activity_id: 'a1',
+    document_id: SB_ROW.id, received_at: '2026-11-21T00:00:00+00:00', match: 'ok', note: 'Marrë nga: magazini demo',
+    counterparties: { name: 'Agro Export Fier sh.p.k.', nipt: 'Z29911501K' },
+    goods_receipt_lines: [{ id: 1, name: 'Vaj luledielli 1L', qty_received: '160.000', qty_invoiced: '160.000' }],
+  };
+  try {
+    M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'sb_publishable_ABC', ready: ['documents', 'goods_receipts'] });
+    // SB_ROW është i pageshur (is_paid 't') → inbox e përjashton me të drejtë; për provë
+    // të rrjedhës përdoret një kopje e papaguar, siç bën testi i hidratares më lart.
+    const DOC = Object.assign({}, SB_ROW, { is_paid: 'f', paid_at: null });
+    const { cli, log } = sbStub({ documents: [DOC], goods_receipts: [REC] });
+    globalThis.window.__sbClient = cli;
+    const out = await M.sbLoad();
+    if (out.rows.documents !== 1 || out.rows.goods_receipts !== 1) throw new Error('numërat: ' + JSON.stringify(out.rows));
+    if (M.S.receipts.length !== 1 || M.S.receipts[0].lines[0].qty_received !== 160) throw new Error('hartimi i pranimit: ' + JSON.stringify(M.S.receipts[0] && M.S.receipts[0].lines));
+    if (M.S.receipts[0].supplier.name.indexOf('Agro') !== 0) throw new Error('furnitori: ' + JSON.stringify(M.S.receipts[0].supplier));
+    const views = Object.keys(M.RENDERERS);
+    if (views.length !== 16) throw new Error('pamje: ' + views.length);
+    const scopes = [['c1', 'all'], ['c1', 'a1'], ['all', 'all']];
+    for (const v of views) for (const [c, a] of scopes) {
+      M.S.companyId = c; M.S.activityId = a;
+      let h = ''; try { h = M.RENDERERS[v](); } catch (e) { throw new Error(v + ' [' + c + '/' + a + ':] ' + (e && e.message)) }
+      if (!h || h.length < 200) throw new Error(v + ' → HTML ' + (h ? h.length : 'null'));
+      if (/undefined|NaN|\[object Object\]/.test(h)) throw new Error(v + ' ka ' + (h.match(/.{0,50}(undefined|NaN).{0,20}/) || [''])[0]);
+    }
+    // filtrat e inbox-it ishin mbushur nga teste të tjera (nyja e thellë e dokumentit) → pastrohen
+    M.inboxFilter.q = ''; M.inboxFilter.kind = 'all'; M.inboxFilter.source = 'all'; M.advClear('docs');
+    const k = M.inboxRows().length;
+    if (k !== 1) throw new Error('inbox: ' + k + ' rreshta (pritej 1 dokument i papaguar)');
+    const unpaid = M.S.docs[0];
+    if (unpaid.paid !== false) throw new Error('paid: ' + unpaid.paid);
+    if (unpaid.pay_deadline !== '2026-11-04') throw new Error('afati: ' + unpaid.pay_deadline);
+    return 'ok: ' + views.length + ' pamje × ' + scopes.length + ' scope · ' + k + ' rreshta në inbox · log ' + log.length + ' kërkesa';
+  } finally {
+    globalThis.window.__sbClient = null; M.sbSet(null);
+    M.S.companyId = snap.companyId; M.S.activityId = snap.activityId; sbRestore(snap);
+  }
+});

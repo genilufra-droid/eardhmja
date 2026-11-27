@@ -120,6 +120,8 @@ await t('OPEN + LEXO: nyja hap modalin e faturës dhe e lexon përmbledhjen me z
 });
 await t('FILTRI: nyja e dytë çon te dokumentet me numrin e faturës në kërkim', async () => {
   const d = vsOpen()[0];
+  const q0 = M.inboxFilter.q, v0 = M.S.view;   // jumpDocRef lë filtrin të ndryshuar → rivendoset në fund
+  try {
   M.jumpDocRef(d.id);
   if (M.S.view !== 'inbox') throw new Error('pamja: ' + M.S.view);
   const h = M.vInbox();
@@ -128,6 +130,7 @@ await t('FILTRI: nyja e dytë çon te dokumentet me numrin e faturës në kërki
   const hay = (vsHtml().match(/const inboxHay=d=>[^\n]*/) || [''])[0];
   if (!hay.length) throw new Error('inboxHay nuk gjendet');
   return 'ok: pamja inbox + ' + d.inv_num + ' në filtr (inboxFilter.q)';
+  } finally { M.inboxFilter.q = q0; M.S.view = v0; }
 });
 await t('LISTA E SAKTË: numrat e përgjigjes përputhen me agingRows/scopeDocs (asistenti s’shpin)', async () => {
   const a = M.agingRows();

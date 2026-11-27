@@ -12,7 +12,7 @@ regjistrimi fiskal, zëri dhe thellimi i URL-së `#doc=`.
 | `supabase/migrations/` | 10 skedarë, **të 10 zbatuar** në instancën `uqwcccvhihwzegntoikj` |
 | Struktura live | 21 tabela · 8 pamje · 1 matview · 47 politika · RLS aktive 21/21 · Postgres 17.12 |
 | Prova e identitetit | `select * from public.rls_selftest()` → **45 kontrolle · 45 kaluan · 0 dështuan** |
-| Suite e faqes | `node tests/proto-test.mjs` → **501 pika · 501 kaluan · 0 dështuan** (12 për hostimin) |
+| Suite e faqes | `node tests/proto-test.mjs` → **502 pika · 502 kaluan · 0 dështuan** (13 për hostimin) |
 
 ---
 
@@ -65,30 +65,41 @@ nuk pranohen kurrë në browser (faqja publike e ka kodin e hapur); `url` duhet 
 me `^https://<ref>.supabase.co$`. Kyçi publik (publishable/anon) është i pari për
 të qenën publik — sigurinë e mban RLS-ja, jo fshehtja e kyçit.
 
-## 3. Hyrja dhe rolet (e testuar mbi instancën reale, 27-11-2026)
+## 3. Hyrja dhe rolet (të matura mbi instancën, 27-11-2026)
 
-Karta e Migrimi ka `email + fjalëkalim → Hyr` (`auth.signInWithPassword`), pastaj
-`⟳ Faro nga Supabase`. Rezultatet e matura me të njëjtat kërkesa HTTP që bën faqja:
+Karta e Migrimit ka `email + fjalëkalim → Hyr` (`auth.signInWithPassword`), pastaj
+`⟳ Faro nga Supabase`. `./autopilot.supabase.json` ka `ready: ["documents","goods_receipts"]`
+(dokumente + pranime nga baza, pjesa tjetër mbetet lokale).
 
-| Kërkesa (me `apikey` publishable) | Përgjigja e matur |
-|---|---|
-| `anon` → `GET /rest/v1/documents` | `401` · `42501 permission denied for table documents` |
-| `kontabilitet@autopilot.al` (role `accountant`) → `GET documents` | `200` · 1 rresht (me `counterparties(name,nipt)`) |
-| e njëjta → `GET /rest/v1/v_rpt_items` (pamja e raporteve) | `200` · 473 kark |
-| `kase@autopilot.al` (role `cashier`) → `GET documents` | `200` · lexon |
-| `kase` → `POST /rest/v1/documents` | `403` · `42501 new row violates row-level security policy` |
-| `kontabilitet` → `POST /rest/v1/documents` | `201 Created` |
+5 përdorues demo (të njëjtin fjalëkalim, i dërguar në bisedë — **jo në repo**):
 
-Rreshtat e demonstrimit që lëmë në instancë: 1 kompani (`Demo AutoPilot sh.p.k.` · NIPT
-`L42618903P`), 1 dokument fature prurjeje `187/2026` (40 000 + 8 000 TVSH = 48 000 L) me 1
-resht, 1 kundërshtar, 2 përdorues Auth (`kontabilitet@…` accountant, `kase@…` cashier) dhe
-2 anëtarësime. Për t'i hequr: `delete from public.documents; delete from public.companies;`
-(anëtarësimet çlirohen me `on delete cascade`) dhe `delete from auth.users where …`.
+| Email | Roli në `memberships` | `GET documents` | `POST documents` | `POST goods_receipts` (Qendrore) | (tjetër) | `PATCH pranimet` | `DELETE documents` |
+|---|---|---|---|---|---|---|---|
+| `menaxhere@…` | `manager` | 1 rresht | **201** | `403` (s’ është magazinier) | 4 rreshta stok | 2 rreshta | 0 (`owner` vetëm) |
+| `kontabilitet@…` | `accountant` | 1 | **201** | `403` | 4 | 2 | 0 |
+| `kase@…` | `cashier` | 1 | **`403 · 42501`** | `403` | 4 | **0 rreshta** | 0 |
+| `magaziniere@…` | `warehouse` + `warehouse_id`=Qendrore | 1 | `403` | **201** | **2 rreshta** (vetëm magazina e vet) | 2 | 0 |
+| `marketing@…` | `marketing` | 1 | `403` | `403` | 4 | **0 rreshta** | 0 |
+
+Që rreshtat të mos jenë thjesht të parë, por të matur: kolonat vijnë nga të njëjtat
+kërkesa REST që bën shfletuesi (`.build/role-matrix.mjs`), dhe duket edhe kufizimi i
+revokuar — `documents_read` / `stock_read` / `v_rpt_stock` filtojnë nga
+`memberships.warehouse_id`, prandaj magazinierit i dalin 2 nga 4 lëvizje.
+Ky është saktësisht ai që do të trashëgojë `vision.ts`.
+
+Rreshtat e demonstrimit: 1 kompani (`Demo AutoPilot sh.p.k.` · NIPT `L42618903P`), 2 magazinë,
+1 faturë prurjeje `187/2026` (40 000 + 8 000 TVSH = 48 000 L) me 1 resht, 1 kundërshtar,
+2 pranime (njëra `ok`, tjetra `missing_invoice` → exception-at e Bordit), 4 lëvizje stok.
+Për t’i hequr: `delete from public.documents; delete from public.goods_receipts;
+delete from public.stock_movements; delete from public.companies;` +
+`delete from auth.users where email like '%@autopilot.al';`.
+Krijuar me `POST /auth/v1/signup` (jo me insert manual — shih `supabase/DEPLOY-LOG.md` §31);
+`disable_signup` u kthye në `true` dhe `mailer_autoconfirm` në `false` pas provës.
 
 ## 4. Kontrolli (para çdo shtytjeje)
 
 ```bash
-node tests/proto-test.mjs                     # 501 pika (12 për hostimin)
+node tests/proto-test.mjs                     # 502 pika (13 për hostimin)
 python3 supabase/tools/check_migrations.py    # 177 pohime · 0 gabime · 2 paralajmërime placeholder
 node .build/pgparse.mjs                       # gramatika reale e Postgres për 177 deklarata
 node .build/parse-selftest.mjs && node .build/check-plans.mjs
