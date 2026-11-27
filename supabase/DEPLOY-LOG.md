@@ -310,3 +310,39 @@ politika lejon vetëm `warehouse`.
   ushqen të 16 pamjet × 3 scope pa `undefined`/`NaN` → **502 pika · 502 · 0**.
 - `autopilot.supabase.json` → `ready: ["documents","goods_receipts"]`.
 
+## 41. Shtytja dhe Pages — u bë me të dhënat e sakta (27-11-2026, mbrapsht i matura)
+
+```
+GET  https://api.github.com/user                     → 200 · login genilufra-droid (id 295879543)
+     x-oauth-scopes: … repo … (klasik, jo i kufizuar) → shënim: pat duhet rifshirë
+GET  /repos/genilufra-droid/eardhmja                 → 200 · private false · default main · size 0 KB · has_pages false
+git push <token>@github.com:…  main:main             → `*  refs/heads/main:refs/heads/main [new branch]` · exit 0
+git ls-remote https://github.com/genilufra-droid/eardhmja.git
+     → 286055b697940fb437040a62a8302e72d6a7afa1 refs/heads/main (përputhet me HEAD lokal)
+POST /repos/…/pages {"source":{"branch":"main","path":"/"},"build_type":"legacy"} → 201
+GET  /repos/…/pages/builds/latest  ×4 (12 s)         → building, building, building, built · commit 286055b6
+GET  /repos/…/pages                                  → status built · html_url https://genilufra-droid.github.io/eardhmja/
+PATCH /repos/…                                       → 200 · homepage + description vendosur
+```
+
+Verifikimi i faqes (nga jashtë, me `curl`): 4 skedarët e publikuar kthehen **byte-identikë**
+me lokalët (sha256 16 karakterat e parë: `0ac65da2…` index · `53eec600…` SDK · `3e00699d…` chunk
+· `a3f34cfa…` konfigurimi) dhe 8 shtigje të brendshme kthejnë `404` (`supabase/seed.sql`,
+`supabase/migrations/0001_tables.sql`, `supabase/README.md`, `tests/proto-test.mjs`,
+`_config.yml`, `README.md`, `package.json`, `.build/sbseam.js`) → përjashtimi që shmang
+rrjedhjen e skemës funksionon siç u planifikua.
+
+CORS nga origin-i i ri (i matur te instanca, pa prekur konfigurimin e Supabase për rrjete):
+`access-control-allow-origin: https://genilufra-droid.github.io`; `OPTIONS /auth/v1/token` → `200`;
+`POST /auth/v1/token` → `200` me `user.role = authenticated`; `GET /rest/v1/counterparties` pa
+sesion → `401`. Pas kësaj u vendos te Auth config: `site_url =
+https://genilufra-droid.github.io/eardhmja/` dhe `uri_allow_list =
+https://genilufra-droid.github.io/eardhmja/,http://localhost:3000` (për `redirect_to` të
+email-eve; `disable_signup` mbeti `true`, `mailer_autoconfirm` `false`).
+
+Higjiena e çelësit: PAT-p u përdor vetëm si pjesë e URL-së së shtytjes njëherëshe
+(dhe si header te `curl`); `grep -c 'ghp_' .git/config` → **0**; s'u shkruan në asnjë skedar
+të repo-s; kopja u mbajt në `/tmp/ghtok` (jashtë workspace-it, fshihet pas punës).
+**Veprim i mbetur te përdoruesi:** ta rifshirë (revoke) atë token — është *classic* me
+shkallë të gjerë (`delete_repo`, `admin:org`, `workflow`), jo ai që duhej.
+

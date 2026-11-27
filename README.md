@@ -1,9 +1,9 @@
 # AutoPilot · back-office me TVSH, stok, pagesa dhe marketing
 
 Një aplikacion i vetëm HTML (pa build, pa server) + një shtresë opsionale Supabase.
-**Kjo deget (rrënja e repo-s) është ajo që shërbehet nga GitHub Pages:** `index.html` i
-plotë — 11 pamjet, 114 raportet, TVSH-ja, përputhja e pranimeve, Bordi, eksportet xlsx/PDF,
-regjistrimi fiskal, zëri dhe thellimi i URL-së `#doc=`.
+**Kjo degë (rrënja e repo-s) është ajo që shërbehet nga GitHub Pages:** `index.html` i
+plotë — 16 pamjet (`VIEWS`), 114 raportet (`REPORTS`, 7 grupe), TVSH-ja, përputhja e
+pranimeve, Bordi, eksportet xlsx/PDF, regjistrimi fiskal, zëri dhe thellimi i URL-së `#doc=`.
 
 | Sa | Vlera (e matur, jo e supozuar) |
 |---|---|
@@ -13,36 +13,45 @@ regjistrimi fiskal, zëri dhe thellimi i URL-së `#doc=`.
 | Struktura live | 21 tabela · 8 pamje · 1 matview · 47 politika · RLS aktive 21/21 · Postgres 17.12 |
 | Prova e identitetit | `select * from public.rls_selftest()` → **45 kontrolle · 45 kaluan · 0 dështuan** |
 | Suite e faqes | `node tests/proto-test.mjs` → **502 pika · 502 kaluan · 0 dështuan** (13 për hostimin) |
+| Faqja live | <https://genilufra-droid.github.io/eardhmja/> · sha256 identike me `index.html` (403 421 kark) |
 
 ---
 
-## 1. Publikimi nga GitHub Pages
+## 1. Publikimi — bërë, faqja është online
+
+**URL:** <https://genilufra-droid.github.io/eardhmja/> · **repo:** <https://github.com/genilufra-droid/eardhmja>
+(dega `main`, Pages nga rrënja, Jekyll me `exclude:`)
+
+Ripublikimi është vetëm shtytje:
 
 ```bash
-# 1) krijo repo-n (publike ose private — për Pages nuk ka rëndësi)
-gh repo create autopilot --public --source=. --push        # ose butonat në web
-
-# 2) pa `gh`, me dorë:
-git init -b main && git add -A && git commit -m "AutoPilot · faqja e plotë + shtresa Supabase"
-git remote add origin https://github.com/<PËRDORUESI>/autopilot.git
-git push -u origin main
-
-# 3) Settings → Pages → Source: “Deploy from a branch” · Branch: main · / (root) → Save
+git add -A && git commit -m "…" && git push origin main     # Pages rindërtohet vetë (30–90 s)
 ```
 
-Pas 30–90 s: `https://<PËRDORUESI>.github.io/autopilot/` hap prototipin e plotë me të
-dhënat demonstrative (localStorage). Çdo shtytje në `main` ripublikon.
+Verifikimi që u bë mbi faqen live (sha256 i njëjtë me skedarët lokalë, `curl` nga jashtë):
 
-**Pse ka `_config.yml`:** faqja shërbehet nga rrënja, por repo-ja mban edhe `supabase/`
-(migrimet, skema, 351 430 kark të `seed.sql`) dhe `tests/`. Blloku `exclude:` i thotë
-Jekyll t'i kopjojë ato jashtë faqes, që `https://…/supabase/migrations/0001_tables.sql`
-të mos shkarkohet nga kushdo. `vendor/` **nuk** përjashtohet — faqja e ka nevojë.
-Nëse ndonjëherë dëshiron të publikosh gjithçka (p.sh. për një repo private që shërben edhe
-si dokumentacion), fshi `_config.yml` dhe vi `>.nojekyll`:
+| Kërkesa | E matur |
+|---|---|
+| `GET /eardhmja/` | `200` · 403 421 kark · sha256 `0ac65da2…` **identike** me `index.html` · `<html lang="sq">` |
+| `GET /eardhmja/vendor/supabase-2.45.0.js` | `200` · 108 678 kark · identik |
+| `GET /eardhmja/vendor/26.supabase.js` | `200` · 221 kark · identik (chunk-u `ws` i të njëjtit UMD) |
+| `GET /eardhmja/autopilot.supabase.json` | `200` · 196 kark · identik |
+| `/eardhmja/supabase/seed.sql`, `/supabase/migrations/0001_tables.sql`, `/supabase/README.md`, `/tests/proto-test.mjs`, `/.build/sbseam.js`, `/_config.yml`, `/README.md`, `/package.json` | **`404`** — përjashtimet e `_config.yml` funksionojnë |
+| `OPTIONS /auth/v1/token?grant_type=password` me `Origin: https://genilufra-droid.github.io` | `200` |
+| `POST /auth/v1/token` me të njëjtin `Origin` | `200` · `access-control-allow-origin: https://genilufra-droid.github.io` · `user.role=authenticated` → **hyrja punon nga faqja e hostuar** |
+| `GET /rest/v1/…` pa sesion | `401 · 42501 permission denied` (siç duhet) |
+
+Hapat e API-së që u bënë një herë (për referencë, nëse rifillohet repo-ja):
 
 ```bash
-rm _config.yml && touch .nojekyll && git commit -am "Pages: pa Jekyll" && git push
+curl -X POST https://api.github.com/repos/genilufra-droid/eardhmja/pages \
+  -H "Authorization: Bearer <PAT>" -d '{"source":{"branch":"main","path":"/"},"build_type":"legacy"}'   # → 201
+curl https://api.github.com/repos/genilufra-droid/eardhmja/pages/builds/latest    # → status: built
 ```
+
+Nëse ndonjëherë do që të publikohet gjithçka (repo private që shërben edhe si dokumentacion),
+fshi `_config.yml` dhe vi `.nojekyll`. Kujdes: atëherë `supabase/migrations/*.sql` dhe
+`seed.sql` (351 430 kark) shërbehen nga faqja — jo nga repo-ja.
 
 ## 2. Lidhja me Supabase (opsionale, por e gatshme)
 

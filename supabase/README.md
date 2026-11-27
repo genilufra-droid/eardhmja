@@ -266,7 +266,11 @@ Kufizimet e njohura (të ndershme): `stock_movements.article_id` është `text`
 alter column article_id type uuid using (…)`. `assistant_readonly` (0009)
 krijohet pa fjalëkalim dhe pa `login`.
 
-## 8. Hostimi: GitHub Pages (dega rrënjë)
+## 8. Hostimi: GitHub Pages — **online**
+
+Faqja: <https://genilufra-droid.github.io/eardhmja/> (repo `genilufra-droid/eardhmja` · `main` ·
+rrënja e repo-s · u verifikua `404` për `supabase/*`). Rezultatet e plota të matur janë te
+`DEPLOY-LOG.md` §41 dhe te `../README.md` §1.
 
 Faqja e plotë (`index.html`, 403 421 kark) shërbehet direkt nga rrënja e repo-s; skema,
 migrimet, `seed.sql`, testet dhe gjeneruesit jetojnë në të njëjtën repo por **përjashtohen
