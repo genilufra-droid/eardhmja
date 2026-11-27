@@ -1,0 +1,31 @@
+# Varësitë e mjeteve të kontrollit (s’janë pjesë e faqes)
+node_modules/
+package-lock.json
+.cache/
+.npm/
+.arena/
+.output/
+__pycache__/
+*.pyc
+
+# Skedarë vendosjeje lokalë: kopjet që prodhon testi i eksporteve dhe mjetet .build/
+.export-test-*/
+.bak-*
+*.bak
+tmp/
+
+# (opsionale) nëse vendos që konfigurimi të mos jetë publik, hiqe nga repo-ja
+# dhe vendose me dorë në ./autopilot.supabase.json pranë index.html
+# autopilot.supabase.json
+
+# Mbetjet e CLI-së Supabase (përmbajnë referencën të projektit + profile vendosjeje)
+supabase/.temp/
+supabase/.branches/
+
+# Konfigurime që mund të përmbajnë çelësa REALË (sekrete) — asnjëherë në git
+*.local.json
+.env
+.env.*
+
+# Skedari i përkohshëm që prodhon test-runner-i
+.proto-eval.mjs

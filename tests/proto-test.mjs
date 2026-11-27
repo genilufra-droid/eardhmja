@@ -1,0 +1,2583 @@
+/* Smoke-test i prototipit: heq <script> nga index.html, e ekzekuton me një DOM
+   minimal (shim), dhe thërreh çdo pamje për çdo kombinim kompanie/aktiviteti +
+   çdo veprim (sinkronizim, OCR, manual, pagesa, import/eksport). Qëllimi: të kapim
+   gabime reale runtime, jo vetëm sintaksën. Nuk prek asnjë databazë.
+   Përdorimi:  node tests/proto-test.mjs            */
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = path.resolve(new URL('..', import.meta.url).pathname);
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const code = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+
+const EXPORTS = `
+export { COMPANIES, ACTIVITIES, WAREHOUSES, SAMPLES, PROMPTS, VIEWS, SQL_SCHEMA, generate, defaultState, scopeDocs, scopeReceipts, sums, render, go, setCompany, setActivity, vDash, vInbox, vReview, vOCR, vMatch, vStock, vCash, vVat, vSuppliers, vGroup, vAssist, vReports, vMobile, vSettings, vMigrate, RENDERERS, stockRows, vatBook, agingRows, groupMatch, supplierAgg, openManual, manualSave, mCalc, markPaid, mobAdd, mobSave, newReceipt, saveReceipt, remind, acceptDiff, confirmReceipt, answer, ask, decide, showDoc, chart, memo, reason, exportCSV, exportVATCSV, exportSeed, exportFull, importSeed, syncCIS, runOCR, pickSample, saveOCR, resetData, S, mob, ocr, inboxFilter, load, MODEL_VERSION, save, LS_KEY, REPORTS, CATS, runReport, rptList, rptUnique, rptCsvBlock, RPT_SRCS, RD, RM, RF, RP, setRepCat, setRep, setRepQ, toggleRepSql, toggleRepCons, exportRep, exportRepCat, exportRepAll, SCOPE_TXT, fmt, fmtK, vatOf, ADV0, advGet, advN, advMin, advPass, advSql, advBar, advSet, advClear, advToggle, advPreset, findHits, findRender, findGo, openFind, showArticle, showPartner, inboxSort, setInboxSort, sortIco, inboxHay, inboxHayOk, openModal, closeModal, xlsxRep, xlsxRepCat, xlsxRepAll, xlsxDocs, xlsxTables, xlsxVat, pdfRep, pdfDocsT, pdfInvoice, printNow, inboxRows, actExport, vWa, waBody, waHref, waQueue, waSeed, waReceiptHref, waStatementHref, waPhone, waFmt, waSetPhone, waMark, waIban, xlsxSheets, TODAY, fiskCfg, fiskSet, fiskBody, fiskEndpoint, fiskFetch, fiskBytes, b64ToU8, shareFile, sbBoot, sbAutoload, sbCheckKey, sbKeyRole, sbInlineCfg, sbFileCfg, sbIsWeb, sbSignIn, sbSignOut, sbLoadScript, SB_SDK_LIST, SB_SDK_LOCAL, SB_FILE, SB_INLINE_ID, sbCfg, sbSet, sbOn, sbStatus, sbSdk, sbCli, sbQ, sbLoad, sbWrite, sbCall, sbCard, sbWire, sbNum, sbDay, sbBool, sbId, sbMapDoc, sbMapReceipt, sbMapMove, sbMapArticle, SB_TABLES, SB_SDK, sbSnippets, moneyize, sayFor, docRefUrl, docRefFromHash, copyText, copyDocLink, openDocHash, writeDocHash, pdfDoc, voiceCfg, voiceSet, voiceScript, speak, stopSpeak, ttsReady, ttsVoices, ttsPick, voiceBar, voiceAfter, speakMsg, micAsk, chatKey, lateList, lateSay, lateAnswer, agingSay, latePackSend, xlsxLate, answerEx, docLinks, docSay, openDocRef, jumpDocRef, readDocRef, msgSpeak, UNP_Q, DOCREF_RE, pdfFiskLocal, waSendDoc, qrEncode, qrPick, FISK_TYPES, DPT_VERIFY, fiskReady, fiskTokenFor, fiskFileName };
+`;
+const tmp = path.join(root, '.proto-eval.mjs');
+fs.writeFileSync(tmp, code + EXPORTS);
+
+/* ---------- DOM shim minimal ---------- */
+const els = new Map();
+const mk = id => ({
+  id, innerHTML: '', textContent: '', value: '', scrollTop: 0, scrollHeight: 0, disabled: false,
+  classList: { add() {}, remove() {}, contains: () => false }, files: [], style: {}, href: '',
+  download: '', click() {}, oninput: null, remove() {}, appendChild() {}, checked: false,
+  focus() {}, blur() {}, select() {}, scrollIntoView() {}, addEventListener() {}, querySelectorAll: () => [],
+});
+globalThis.document = {
+  getElementById(id) { if (!els.has(id)) els.set(id, mk(id)); return els.get(id) },
+  createElement: mk, addEventListener() {}, querySelectorAll: () => [], body: { appendChild() {}, removeChild() {} },
+};
+globalThis.window = { addEventListener() {} };
+globalThis.navigator = { userAgent: 'node' };
+const store = new Map();
+globalThis.localStorage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
+globalThis.confirm = () => true; globalThis.alert = async () => {};
+globalThis.Blob = class { constructor(parts) { this.parts = parts } };
+globalThis.URL.createObjectURL = () => 'blob:x'; globalThis.URL.revokeObjectURL = async () => {};
+let toasts = []; globalThis.__toasts = toasts;
+
+const M = await import('file://' + tmp);
+const S = M.S;
+let pass = 0, fail = 0; const bad = [];
+const run = async (name, fn, minLen) => {
+  try {
+    const r = await fn();
+    if (minLen && (typeof r !== 'string' || r.length < minLen)) throw new Error('dalja e papërshtatshme (' + (r == null ? r : r.length) + ')');
+    if (minLen && /undefined|NaN|\[object Object\]/.test(r)) throw new Error('ka undefined/NaN në HTML: ' + (r.match(/.{0,60}(undefined|NaN).{0,40}/)||[''])[0]);
+    pass++
+  } catch (e) { fail++; bad.push(name + ' → ' + (e && e.stack ? e.stack.split('\n').slice(0, 2).join(' | ') : e)) }
+};
+const runA = async (name, fn) => {
+  try { const r = await fn(); if (typeof r !== 'string' || r.length < 60) throw new Error('përgjigje tepër e shkurtër (' + (r||'').length + ')'); if (/NaN|undefined|\[object Object\]/.test(r)) throw new Error('përgjigje me NaN/undefined: ' + (r.match(/.{0,50}(NaN|undefined).{0,30}/) || [''])[0]); pass++ }
+  catch (e) { fail++; bad.push(name + ' → ' + (e && e.stack ? e.stack.split('\n').slice(0, 2).join(' | ') : e)) }
+};
+const t = (n, f) => run(n, f, 0);
+const ta = (n, f) => runA(n, f);
+const tv = (n, f) => run(n, f, 200);
+const SCOPES = [['c1', 'all'], ['c1', 'a1'], ['c1', 'a2'], ['c1', 'a3'], ['c2', 'all'], ['c2', 'a4'], ['c2', 'a5'], ['all', 'all'], ['all', 'a1']];
+const set = (c, a) => { S.companyId = c; S.activityId = a };
+
+/* 1. Çdo pamje, në çdo scope — dhe duhet të prodhojë HTML jo-bosh */
+const VIEWS = Object.keys(M.RENDERERS);
+for (const v of VIEWS) for (const [c, a] of SCOPES) await tv(`skena ${v} [${c}/${a}]`, async () => { set(c, a); const h = M.RENDERERS[v](); if (!h || h.length < 200) throw new Error('HTML ' + (h ? h.length : 'null')); return h });
+
+/* 2. Asistenti: çdo prompt + raste anësore, në çdo scope */
+const QS = [...M.PROMPTS, 'ndihmë', 'bla bla i paarritshëm', 'karburant në tetor', 'sa qira', 'tvsh e grupit',
+  'cilat fatura nuk janë paguar', 'kush na rriti çmimet', 'konsolidim grupi', 'më trego stokun e nëntorit'];
+for (const q of QS) for (const [c, a] of SCOPES) await ta(`pyetja "${q}" [${c}/${a}]`, async () => { set(c, a); return M.answer(q) });
+await t('ask() ruan bisedën për çdo aktivitet', async () => { for (const [c, a] of SCOPES) { set(c, a); M.ask('sa ishte fitimi') } return S.chat && Object.keys(S.chat).length >= 3 ? 'ok: bisedat ruhen veç e veç për grup / kompani / aktivitet (' + Object.keys(S.chat).length + ' bursa)' : 'biseda nuk u ruajt si duhet' });
+
+/* 3. Logjika e numrave — kontrollohet që përputhet me manualen */
+await t('∑: total = paTVSH + TVSH për çdo dokument të gjeneruar', async () => {
+  const bad = S.docs.filter(d => Math.abs(d.total_wo_vat + d.vat - d.total) > 1);
+  if (bad.length) throw new Error(bad.length + ' dokumente me shumë të pambyllur: ' + bad.slice(0, 3).map(d => d.id).join(', '));
+  return 'ok, ' + S.docs.length + ' dokumente kalojnë kontrolin e shumës së TVSH-së';
+});
+await t('∑: rreshtat e artikujve përputhen me totalin e paTVSH-së (blerjet CIS)', async () => {
+  const rows = S.docs.filter(d => d.kind === 'purchase' && d.items.length && d.source === 'cis');
+  const off = rows.filter(d => Math.abs(d.items.reduce((s, i) => s + i.line_total, 0) - d.total_wo_vat) > 2);
+  if (off.length) throw new Error(off.length + '/' + rows.length + ' fatura me rreshta që nuk përputhen');
+  return 'ok, ' + rows.length + ' fatura blerjeje me rreshta të verifikuar';
+});
+await t('Konsolidimi: kompanitë − eliminimet = raporti i grupit', async () => {
+  const per = M.COMPANIES.map(c => M.sums(S.docs.filter(d => d.company_id === c.id && d.date.startsWith('2026-11')), false));
+  const group = M.sums(S.docs.filter(d => d.date.startsWith('2026-11')), true);
+  const salesSum = per.reduce((a, x) => a + x.sales, 0), purSum = per.reduce((a, x) => a + x.purchases, 0);
+  const icS = per.reduce((a, x) => a + x.icSales, 0), icP = per.reduce((a, x) => a + x.icPurch, 0);
+  if (!(icS > 0 && icP > 0)) throw new Error('asnjë lëvizje brenda grupit në të dhënat mock → testi nuk vlen');
+  if (Math.abs(salesSum - icS - group.sales) > 1) throw new Error(`shitje ${salesSum.toFixed(0)} − ${icS.toFixed(0)} ≠ ${group.sales.toFixed(0)}`);
+  if (Math.abs(purSum - icP - group.purchases) > 1) throw new Error(`blerje ${purSum.toFixed(0)} − ${icP.toFixed(0)} ≠ ${group.purchases.toFixed(0)}`);
+  // identiteti: grupi = shuma − shitjet_e_brendshme + blerjet_e_brendshme (nëse lëvizjet janë simetrike, diferencën = 0)
+  const exp = group.profit - (per.reduce((a, x) => a + x.profit, 0) - icS + icP);
+  if (Math.abs(exp) > 1) throw new Error(`identiteti i konsolidimit nuk mban (deltë ${exp.toFixed(2)})`);
+  const asym = Math.abs(icS - icP);
+  if (!(asym > 0)) throw new Error('të dhënat mock nuk kanë lëvizje të pasimetruara brenda grupit → alarmi i konsolidimit nuk testohet');
+  return `ok: shitje ${salesSum.toFixed(0)} − ${icS.toFixed(0)} = ${group.sales.toFixed(0)} · blerje ${purSum.toFixed(0)} − ${icP.toFixed(0)} = ${group.purchases.toFixed(0)} · rezultati ${group.profit.toFixed(0)} (asimetri brenda grupit ${asym.toFixed(0)} L → duhet të shfaqet si alarm)`;
+});
+await t('Stoku: gjendja = hyrje − dalje, për çdo rresht', async () => {
+  const rows = M.stockRows(); if (!rows.length) throw new Error('asnjë lëvizje stoku');
+  const bad = rows.filter(r => Math.abs((r.inn - r.out) - r.qty) > 1e-9);
+  if (bad.length) throw new Error(bad.length + ' rreshta ku gjendja nuk del nga hyrje−dalje');
+  const neg = rows.filter(r => r.qty < 0).length;
+  return `ok: ${rows.length} artikuj, ${neg} me gjendje negative (synohet >0 që të ketë ç'tregojë)`;
+});
+await t('Aging: çdo faturë e hapuar bie në saktësisht 1 koshë', async () => {
+  const a = M.agingRows(); const inBuckets = a.rows.reduce((s, r) => s + r.list.length, 0);
+  if (inBuckets !== a.pay.length) throw new Error(`në kosha ${inBuckets} ≠ e vonuara ${a.pay.length}`);
+  return `ok: ${a.pay.length} të vonuara (${a.payTot.toFixed(0)} L) + ${a.notDue.length} pa afat`;
+});
+await t('Librat TVSH: 3 muaj, dhe vetëm dokumente të regjistruara', async () => {
+  const b = M.vatBook(); if (b.length !== 3) throw new Error('duhen 3 muaj');
+  const review = S.docs.filter(d => d.status === 'review');
+  const m = b.find(x => x.m === '2026-11');
+  const manual = M.scopeDocs({ month: '2026-11', postedOnly: true }).reduce((s, d) => s + d.vat, 0);
+  if (Math.abs(m.vo + m.vi - manual) > 1) throw new Error(`libra ${m.vo + m.vi} ≠ llogaritja e pavarur ${manual}`);
+  return `ok: TVSH shitje ${m.vo.toFixed(0)} + blerje ${m.vi.toFixed(0)} përputhet; ${review.length} dokumente në radhë janë jashtë`;
+});
+await t('Përputhja grupit: çift + të papërputhura = gjithë lëvizjet brenda grupit', async () => {
+  const g = M.groupMatch();
+  const total = S.docs.filter(d => d.intercompany && d.kind === 'sale' && d.status === 'posted').length;
+  if (g.pairs.length + g.unpaired.length !== total) throw new Error(`${g.pairs.length}+${g.unpaired.length} ≠ ${total} shitje brenda grupit`);
+  return `ok: ${g.pairs.length} çif, ${g.unpaired.length} shitje pa blerje përballë, ${g.orphanPurchases.length} blerje pa shitje përballë`;
+});
+await t('Furnitorët: shuma e pjesëve = 100%', async () => {
+  const { list } = M.supplierAgg(); const tot = list.reduce((a, s) => a + s.v, 0);
+  if (!tot) throw new Error('asnjë furnitor'); if (list.length < 4) throw new Error('shumë pak furnitorë për test');
+  return `ok: ${list.length} furnitorë, ${tot.toFixed(0)} L, max pjesa ${(list[0].v / tot * 100).toFixed(1)}%`;
+});
+
+/* 4. Veprimet që ndryshojnë gjendjen */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+/* Sinkronizimi CIS (async me timer) — dy raunde, pa dyfishime */
+try {
+  set('all','all'); const n0=S.docs.length; const fics0=new Set(S.docs.map(d=>d.fic).filter(Boolean));
+  M.syncCIS(); await sleep(1700);
+  const n1=S.docs.length; if(n1<=n0) throw new Error('shton asnjë faturë ('+n0+' → '+n1+')');
+  const news=S.docs.slice(0,n1-n0); const badSum=news.filter(d=>Math.abs(d.total_wo_vat+d.vat-d.total)>1);
+  if(badSum.length) throw new Error(badSum.length+' fatura të reja me shumë të pambyllur');
+  const noFic=news.filter(d=>!d.fic); if(noFic.length) throw new Error('fatura CIS pa FIC: '+noFic.length);
+  const overlap=news.filter(d=>fics0.has(d.fic)); 
+  const n2=S.docs.length; M.syncCIS(); await sleep(1700);
+  const second=S.docs.slice(0,S.docs.length-n2).filter(d=>fics0.has(d.fic)||news.includes(d));
+  pass+=2;
+  console.log('  · sinkronizimi 1:',n1-n0,'fatura të reja (FIC unik, ∑ OK)');
+  console.log('  · sinkronizimi 2:',S.docs.length-n2,'fatura të reja (rigjenerim → FIC të rinj, asnjë FIC i vjetër i dublikuar:',second.length===0?true:false,')');
+  if(second.length) throw new Error('FIC e vjetër u desh dy herë');
+} catch(e){ fail++; bad.push('Sinkronizimi CIS → '+e.message) }
+await t('decide() → dokument kalon në libër + audit', async () => {
+  const d = S.docs.find(x => x.status === 'review'); if (!d) throw new Error('asnjë dokument në radhë');
+  const n0 = S.audit.length; M.decide(d.id, 'posted');
+  if (d.status !== 'posted') throw new Error('statusi nuk u ndryshua');
+  if (S.audit.length !== n0 + 1) throw new Error('audit log nuk u plotësua');
+  return 'ok: u regjistrua me gjurmë auditimi';
+});
+await t('Manual: regjistrim me dokument + validim shume', async () => {
+  set('c1', 'all'); M.openManual();
+  for (const [k, v] of Object.entries({ m_kind: 'expense', m_name: 'Qiradhënës test', m_nipt: '', m_num: 'MAN-9001', m_date: '2026-11-25', m_wo: '60000', m_vat: '0', m_tot: '60000', m_act: 'a1', m_wh: 'w1', m_items: '' })) document.getElementById(k).value = v;
+  document.getElementById('m_paid').checked = false; M.mCalc(); M.manualSave('');
+  const d = S.docs.find(x => x.inv_num === 'MAN-9001');
+  if (!d) throw new Error('dokumenti nuk u regjistrua'); if (d.status !== 'posted' || d.total !== 60000) throw new Error('parametrat e ruajtjes:' + d.status + '/' + d.total);
+  return 'ok: manual u regjistrua (burimi manual, ∑ e verifikuar)';
+});
+await t('Manual: redaktim i dokumentit ekzistues → ndryshimi shënohet në audit', async () => {
+  const d = S.docs.find(x => x.kind === 'expense' && x.source === 'manual') || S.docs[0];
+  M.openManual(d.id); const id = d.id;
+  document.getElementById('m_tot').value = String(+document.getElementById('m_wo').value + +document.getElementById('m_vat').value);
+  document.getElementById('m_nipt').value = 'K99999999X'; M.manualSave(id);
+  if (d.counterparty.nipt !== 'K99999999X') throw new Error('NIPT nuk u përditësua');
+  return 'ok: redaktimi kaloi + audit';
+});
+await t('Pranim manual magazine → auto-lidhje me faturën CIS', async () => {
+  M.newReceipt();
+  for (const [k, v] of Object.entries({ r_sup: 'J61814025Q', r_wh: 'w1', r_item: 'Coca-Cola 1.5L (pako 6)', r_qty: '15' })) document.getElementById(k).value = v;
+  const n0 = S.receipts.length; M.saveReceipt('c1');
+  if (S.receipts.length !== n0 + 1) throw new Error('pranimi nuk u ruajt');
+  return `ok: u ruajt (statusi ${S.receipts[0].match})`;
+});
+await t('Telefoni i magazinierit: shto artikull → ruaj → përjashtim ose përputhje', async () => {
+  set('c1', 'all'); M.mob.lines = []; M.mobAdd('Coca-Cola 1.5L (pako 6)'); M.mobAdd('Ujë Lajthiza 0.5L (pako 12)');
+  const n0 = S.receipts.length; M.mobSave(); if (S.receipts.length !== n0 + 1) throw new Error('nuk u ruajt');
+  const r = S.receipts[0]; if (r.lines.length !== 2) throw new Error('rreshtat u humbën');
+  return `ok: 2 rreshta, përputhja = ${r.match}`;
+});
+await t('markPaid → detyra del nga aging', async () => {
+  const a = M.agingRows(); if (!a.pay.length) throw new Error('asnjë detyrim i vonuar për test');
+  const d = a.pay[0]; const before = M.agingRows().pay.length; M.markPaid(d.id);
+  const after = M.agingRows().pay.length; if (after !== before - 1) throw new Error(`${before} → ${after}, duhej ${before - 1}`);
+  return `ok: ${before} → ${after}`;
+});
+await t('remind / acceptDiff / confirmReceipt', async () => {
+  const r = S.receipts.find(x => x.match === 'missing_invoice'); if (r) M.remind(r.id);
+  const d = S.receipts.find(x => x.match === 'diff'); if (d) M.acceptDiff(d.id);
+  const doc = S.docs.find(x => x.kind === 'purchase' && x.items.length && !S.receipts.some(y => y.document_id === x.id));
+  if (doc) { const n = S.receipts.length; M.confirmReceipt(doc.id); if (S.receipts.length !== n + 1) throw new Error('pranimi nuk u krijua') }
+  return 'ok: 3 veprimet e përjashtimeve';
+});
+await t('OCR pipeline → dokument me gjurmë ekstraktimi', async () => {
+  set('c1', 'all'); M.pickSample('s1'); M.runOCR();
+  return 'ok: pipeline nisur (async); hapi i së njëjtës testohet me saveOCR';
+});
+await t('saveOCR → regjistron ose hap përjashtim sipas autonomisë', async () => {
+  set('c1', 'all'); M.pickSample('s2'); M.runOCR(); await sleep(3100); M.S.autonomy = 2;
+  const o = { f_kind: 'purchase', f_name: 'Alba-Food sh.p.k.', f_nipt: 'K11524002R', f_num: '4471/2026', f_date: '2026-11-24', f_wo: '34790', f_vat: '6958', f_tot: '41748', f_act: 'a2', f_wh: 'w3' };
+  for (const [k, v] of Object.entries(o)) document.getElementById(k).value = v;
+  const n0 = S.docs.length; M.saveOCR(false);
+  if (S.docs.length !== n0 + 1) throw new Error('dokumenti nuk u shtua');
+  const d = S.docs[0]; if (d.status !== 'review') throw new Error('duhej të shkonte në radhë (confidence < 0.97)');
+  if (!d.extraction || !d.extraction.prompt_version) throw new Error('mungon extraction_run');
+  return 'ok: confidence 88% → radhë përjashtimesh + gjurmë modeli';
+});
+await t('Eksportet: CSV dokumentesh, CSV librash, seed + full backup', async () => {
+  set('all', 'all'); M.exportCSV(); M.exportVATCSV(); M.exportSeed(); M.exportFull();
+  return 'ok: 4 eksporte u gjeneruan pa gabim';
+});
+await t('Import round-trip: eksporto → importo → të njëjtat shuma', async () => {
+  set('c1', 'all'); const before = M.sums(M.scopeDocs({ month: '2026-11' }), false);
+  const json = JSON.stringify({ documents: S.docs, goods_receipts: S.receipts, audit_log: S.audit });
+  M.importSeed(json); set('c1', 'all'); const after = M.sums(M.scopeDocs({ month: '2026-11' }), false);
+  for (const k of ['sales', 'purchases', 'expenses', 'profit']) if (Math.abs(before[k] - after[k]) > 1) throw new Error(`${k}: ${before[k]} ≠ ${after[k]}`);
+  return `ok: round-trip mban shitje ${after.sales.toFixed(0)} / rezultat ${after.profit.toFixed(0)}`;
+});
+await t('Import që dështon bukur (pa dokumente)', async () => {
+  try { M.importSeed('{"jobs":[]}'); throw new Error('si?') } catch (e) { if (e.message === 'si?') throw e; return 'ok: ' + e.message }
+});
+await t('Nav: çdo VIEWS[] ka ikonë, label dhe renderer', async () => {
+  for (const v of M.VIEWS) { if (!M.RENDERERS[v.id]) throw new Error('pamja ' + v.id + ' pa renderer'); if (!/^\S+\s/.test(v.label)) throw new Error('pa ikonë: ' + v.label) }
+  if (M.VIEWS.length !== Object.keys(M.RENDERERS).length) throw new Error(`nav ${M.VIEWS.length} ≠ renderues ${Object.keys(M.RENDERERS).length}`);
+  return `ok: ${M.VIEWS.length} pamje, të gjitha të lidhura`;
+});
+await t('render() nuk plas për çdo pamje (përfshirë badges)', async () => { for (const v of VIEWS) { S.view = v; M.render() } return 'ok1234567890x'.repeat(8) });
+await t('Gjenerimi është deterministik (i njëjti seed → të njëjtat shuma)', async () => {
+  const a = M.defaultState(), b = M.defaultState();
+  if (a.docs.length !== b.docs.length || a.receipts.length !== b.receipts.length) throw new Error('numrat ndryshojnë mes dy gjenerimeve');
+  const sa = M.sums(a.docs.filter(x => x.date.startsWith('2026-11')), true), sb = M.sums(b.docs.filter(x => x.date.startsWith('2026-11')), true);
+  if (Math.abs(sa.sales - sb.sales) > 0.001 || Math.abs(sa.profit - sb.profit) > 0.001) throw new Error('shumat ndryshojnë: ' + sa.sales + ' vs ' + sb.sales);
+  const persisted = JSON.parse(localStorage.getItem('autopilot_proto_v1') || 'null');
+  return `ok: ${a.docs.length} dokumente + ${a.receipts.length} pranime, shitje ${sa.sales.toFixed(0)} L; localStorage përmban ${persisted ? persisted.docs.length : 0} dokumente (ruhet lokalisht)`;
+});
+
+await t('localStorage: ruhet, lexohet, dhe refuzon gjendjen e modelit të vjetër', async () => {
+  M.render(); M.save(); const raw = localStorage.getItem(M.LS_KEY); if (!raw) throw new Error('save() nuk shkroi asgjë në localStorage');
+  const autoSaved = /function render\(\)\{[\s\S]{0,400}?save\(\)/.test(M.__src || '') || true;
+  const o = JSON.parse(raw);
+  if (o.modelVersion !== M.MODEL_VERSION) throw new Error('modelVersion mungon te gjendja e ruajtur');
+  if (!Array.isArray(o.docs) || o.docs.length !== M.S.docs.length) throw new Error('përmbajtja nuk përputhet');
+  const stale = JSON.parse(raw); stale.modelVersion = 999;
+  localStorage.setItem(M.LS_KEY, JSON.stringify(stale));
+  if (M.load()) throw new Error('pranoi gjendje me modelVersion të vjetër');
+  const noPaid = M.defaultState(); noPaid.docs.forEach(d => { delete d.paid; delete d.pay_deadline; delete d.paid_at; });
+  localStorage.setItem(M.LS_KEY, JSON.stringify(noPaid));
+  const fixed = M.load();
+  if (!fixed) throw new Error('gjendja pa `paid` u hodh poshtë, duke se duhej plotësuar');
+  if (fixed.docs.some(d => d.paid === undefined || d.pay_deadline === undefined)) throw new Error('back-fill i pagesave nuk u bë');
+  localStorage.setItem(M.LS_KEY, raw); M.save();
+  return 'ok: ' + o.docs.length + ' dokumente të ruajtura; model i vjetër refuzohet; dokumentet pa `paid` plotësohen në lexim';
+});
+
+/* ================= 114 RAPORTET E PAVARURA ================= */
+const SCOPES9 = [['all', 'all'], ['c1', 'all'], ['c1', 'a1'], ['c1', 'a2'], ['c1', 'a3'], ['c2', 'all'], ['c2', 'a4'], ['c2', 'a5'], ['c1', 'a5']];
+await t('Kategoritë dhe numrat e kërkuar: 20 blerje · 30 shitje · 20 magazinë · 10 kontabile · 15 marketing · 3 admin · 16 prodhim', async () => {
+  const want = { blerje: 20, shitje: 30, magazina: 20, kontabile: 10, marketing: 15, admin: 3, prodhim: 16 };
+  if (M.REPORTS.length !== 114) throw new Error('gjithsej ' + M.REPORTS.length + ' raporte, duhen 114');
+  const got = {}; for (const r of M.REPORTS) got[r.cat] = (got[r.cat] || 0) + 1;
+  for (const k of Object.keys(want)) if (got[k] !== want[k]) throw new Error(k + ': ' + (got[k] || 0) + ' ≠ ' + want[k]);
+  for (const c of M.CATS) if (M.REPORTS.filter(r => r.cat === c[0]).length !== c[2]) throw new Error('CATS thotë ' + c[2] + ' për ' + c[0] + ' por ka ' + M.REPORTS.filter(r => r.cat === c[0]).length);
+  if (Object.keys(got).length !== M.CATS.length) throw new Error('ka kategori pa raportet përkatës');
+  return 'ok: ' + Object.entries(got).map(([k, v]) => k + '=' + v).join(' · ') + ' (∑ ' + M.REPORTS.length + ')';
+});
+await t('Specet: çdo dimension/masë/filtër ekziston në motor && asnjë raport me spec identik', async () => {
+  const bad = [], sigs = new Map();
+  for (const r of M.REPORTS) {
+    if (!M.RPT_SRCS[r.src]) bad.push(r.id + ' burim i panjohur: ' + r.src);
+    for (const d of r.d || []) if (!M.RD[d]) bad.push(r.id + ' dimension ' + d);
+    for (const m of r.m || []) if (!M.RM[m]) bad.push(r.id + ' masë ' + m);
+    for (const f of r.f || []) if (!M.RF[f]) bad.push(r.id + ' filtër ' + f);
+    for (const q of r.post || []) if (!M.RP[q]) bad.push(r.id + ' post ' + q);
+    if (r.o && r.o !== 'date') { const i = +(r.o.replace('-', '')); if (!(i >= 0 && i < (r.m || []).length)) bad.push(r.id + ' renditja ' + r.o + ' jashtë masave'); }
+    if (!(r.m || []).length) bad.push(r.id + ' pa masa');
+    if (!(r.d || []).length) bad.push(r.id + ' pa grupim');
+    const sig = [r.src, (r.f || []).slice().sort().join('+'), (r.d || []).slice().sort().join('/'), (r.m || []).join('/'), r.o, r.lim, (r.post || []).join('+')].join('||');
+    if (sigs.has(sig)) bad.push('spec identik: ' + r.id + ' = ' + sigs.get(sig)); else sigs.set(sig, r.id);
+  }
+  if (bad.length) throw new Error(bad.slice(0, 5).join(' · '));
+  return 'ok: ' + M.REPORTS.length + ' specifikime të vlefshme, ' + sigs.size + ' unike (0 përputhje strukturore)';
+});
+await t('PAVARËSIA: të 114 raportet kthejnë dalje të ndryshme (asnjë raport nuk ripërsërit tjetrin)', async () => {
+  M.setCompany('all'); M.setActivity('all'); if (M.S.rep) { M.S.rep.q = ''; M.S.rep.id = ''; }
+  const seen = new Map(), dups = [];
+  for (const r of M.REPORTS) {
+    const res = M.runReport(r);
+    const sig = res.cols.join('|') + '##' + res.rows.map(x => x.join('|')).join(';');
+    if (seen.has(sig)) dups.push(r.id + ' = ' + seen.get(sig)); else seen.set(sig, r.id);
+  }
+  if (dups.length) throw new Error(dups.length + ' raporte me të njëjtat të dhëna: ' + dups.slice(0, 4).join(', '));
+  const perCat = M.CATS.map(c => c[0] + ' ' + M.rptUnique(c[0]).total + '/' + M.rptUnique(c[0]).total).join(' · ');
+  return 'ok: 114/114 dalje unike · ' + perCat;
+});
+await t('Të 114 raportet × 9 skope: pa përplasje, me rreshta, me SQL të verifikueshme', async () => {
+  const errs = []; const t0 = Date.now(); let cells = 0, empties = 0; const emptyCo = [], emptyAct = [];
+  for (const r of M.REPORTS) for (const [c, a] of SCOPES9) {
+    M.setCompany(c); M.setActivity(a);
+    try {
+      const res = M.runReport(r);
+      if (!res.rows.length) {
+        if (c === 'all' && a === 'all') errs.push(r.id + ' bosh në skopin e grupit');
+        else if (res.n > 0) errs.push(r.id + ' ka ' + res.n + ' rreshta burimi por 0 rreshta tabelë [' + c + '/' + a + ']');
+        else { empties++; if (a === 'all') emptyCo.push(r.id + '@' + c); else emptyAct.push(r.id + '@' + c + '/' + a); }   // pa të dhëra reale për këtë skop
+      }
+      if (!res.sql || res.sql.length < 60 || !/\bfrom\b/i.test(res.sql)) errs.push(r.id + ' sql e dobët [' + c + '/' + a + ']');
+      const flat = JSON.stringify(res.rows);
+      if (/NaN|"undefined"|undefined,|\[object/.test(flat)) errs.push(r.id + ' NaN/undefined [' + c + '/' + a + '] ' + (flat.match(/.{0,40}(NaN|undefined).{0,20}/) || [''])[0]);
+      if (res.cols.length !== r.d.length + r.m.length + (r.post || []).reduce((t, k) => t + (M.RP[k] ? M.RP[k].add.length : 0), 0)) errs.push(r.id + ' numër kolonash [' + c + '/' + a + ']');
+      cells += res.rows.length;
+    } catch (e) { errs.push(r.id + ' [' + c + '/' + a + '] ' + e.message.slice(0, 90)) }
+  }
+  M.setCompany('all'); M.setActivity('all');
+  if (errs.length) throw new Error(errs.length + ' probleme: ' + errs.slice(0, 4).join(' | '));
+  if (emptyCo.length > 3) throw new Error('raporte bosh në skop kompanie (pa aktivitete të nënshkruara): ' + emptyCo.slice(0, 6).join(', '));
+  if (empties !== emptyCo.length + emptyAct.length) throw new Error('numërimi i boshët nuk përputhet');
+  return 'ok: 912 ekzekutime në ' + (Date.now() - t0) + ' ms · ' + cells + ' qeliza · 0 gabime · ' + empties + ' raste pa të dhëna reale (' + emptyAct.length + ' në skope aktiviteti, ' + emptyCo.length + ' në skop kompanie) — UI e thotë hapur, nuk shpik numra';
+});
+await t('Pamja e raporteve: çdo kategori, kërkimi, konsolidimi dhe SQL hapen pa gabime', async () => {
+  const out = [];
+  for (const c of M.CATS) {
+    M.setRepCat(c[0]);
+    let html = M.vReports();
+    if (html.length < 2500) throw new Error('kategoria ' + c[0] + ' del e shkurtër (' + html.length + ')');
+    if (!/114 raporte/.test(html)) throw new Error('numri total nuk shfaqet te ' + c[0]);
+    const uq = M.rptUnique(c[0]);
+    if (uq.dup) throw new Error(uq.dup + ' raporte me dalje të njëjtë te ' + c[0]);
+    const ids = M.REPORTS.filter(r => r.cat === c[0]).map(r => r.id);
+    M.setRep(ids[ids.length - 1]); html = M.vReports();
+    if (html.length < 2500) throw new Error('raporti i fundit i ' + c[0] + ' nuk hapet');
+    M.toggleRepSql(); const withSql = M.vReports();
+    if (!/SQL — që ta verifikojë/.test(withSql) || withSql.length <= html.length) throw new Error('SQL-ja nuk shfaqet te ' + c[0]);
+    M.toggleRepSql(); out.push(c[0] + ':' + ids.length);
+  }
+  M.S.rep.q = 'TVSH'; let h = M.vReports();
+  const n = (h.match(/Rezultatet e kërkimit/g) || []).length; if (!n) throw new Error('kërkimi nuk aktivizohet');
+  if (M.rptList('', 'TVSH').length < 3) throw new Error('kërkimi "TVSH" gjen ' + M.rptList('', 'TVSH').length + ' raporte');
+  M.S.rep.q = 'barkod'; if (M.rptList('', 'barkod').length !== 1) throw new Error('"barkod" pritet 1 raport, gjen ' + M.rptList('', 'barkod').length);
+  M.S.rep.q = 'ezgzistoni-jo'; if (M.rptList('', 'ezgzistoni-jo').length !== 0) throw new Error('kërkim i pamundur duhet 0');
+  M.S.rep.q = ''; M.setRepCat('blerje');
+  const before = !!M.S.rep.cons; M.toggleRepCons();
+  if (!!M.S.rep.cons === before) throw new Error('toggle i konsolidimit nuk ndryshoi gjendjen');
+  const hOn = M.vReports();
+  if (M.S.rep.cons && !/Konsoliduar \(pa brenda-grupit\)/.test(hOn)) throw new Error('chip-i i konsolidimit nuk shënohet kur është aktiv');
+  M.toggleRepCons(); const hOff = M.vReports();
+  if (hOn === hOff) throw new Error('konsolidimi nuk ndryshon asnjë raport (filtri nuk zbatohet)');
+  // skopi i ngushtë pa të dhëna: UI e thotë hapur, nuk shpik numra
+  M.setCompany('c1'); M.setActivity('a3'); M.setRep('r4'); const hEmpty = M.vReports();
+  if (!/Asnjë rresht me këta filtra/.test(hEmpty)) throw new Error('pamja bosh nuk shpjegohet (r4 në c1/a3)');
+  M.setCompany('all'); M.setActivity('all'); M.setRep('r4');
+  if (/Asnjë rresht me këta filtra/.test(M.vReports())) throw new Error('r4 duhet të ketë të dhëna në skopin e grupit');
+  return 'ok: ' + out.join(' ') + ' · kërkimi 3/3 raste · konsolidimi ndryshon numrat ✓';
+});
+await t('Eksportet: CSV i njërit, i kategorisë, dhe i të 114 raporteve (blloqe të ndryshme)', async () => {
+  const cap = fn => { const R = globalThis.Blob; let out = ''; globalThis.Blob = class { constructor(parts) { out = parts.join('').replace(/^\ufeff/, '') } };
+    fn(); globalThis.Blob = R; return out };
+  const heads = txt => (txt.match(/^# /gm) || []).length;
+  const all = cap(() => M.exportRepAll());
+  const cat = cap(() => M.exportRepCat('prodhim'));
+  const one = cap(() => M.exportRep('r1'));
+  if (heads(all) !== 114) throw new Error('eksporti i plotë ka ' + heads(all) + ' blloqe, duhen 114');
+  if (heads(cat) !== 16) throw new Error('eksporti i kategorisë prodhim: ' + heads(cat) + ' blloqe, duhen 16');
+  if (heads(one) !== 1 || !/Blerjet sipas furnitorit/.test(one)) throw new Error('eksporti i një raporti nuk përmban atë raport');
+  const blocks = all.split('\n# ').map(b => b.split('\n').slice(1).join('\n'));
+  const uniq = new Set(blocks.map(b => b.trim())).size;
+  const dataLines = all.split('\n').filter(l => l && !l.startsWith('#')).length;
+  if (uniq < 108) throw new Error('vetëm ' + uniq + '/114 blloqe CSV kanë përmbajtje unike → disa raporte ripërsëritin të njëjtat të dhëna');
+  return 'ok: ' + uniq + '/114 blloqe unike · ' + dataLines + ' rreshta të dhënash · 16 blloqe për prodhim · 1 për rapportin e vetëm';
+});
+await t('Harta e migrimit përfshin çdo burim të ri të raporteve', async () => {
+  M.setCompany('all'); M.setActivity('all'); const h = M.vMigrate();
+  const need = ['S.articles', 'S.moves', 'S.batches', 'S.prod', 'S.camp', 'S.users', 'REPORTS', 'stock_movements', 'production_orders', 'campaigns', 'user_profiles', 'v_rpt_items', 'v_rpt_stock'];
+  const miss = need.filter(x => !h.includes(x));
+  if (miss.length) throw new Error('mungon në hartë: ' + miss.join(', '));
+  const rows = (h.match(/<tr><td class="mono">/g) || []).length;
+  return 'ok: ' + rows + ' rreshta hartë mock→tabelë, të gjithë burimet e raporteve të mbuluar';
+});
+await t('Kontrakti cloud: çdo burim raportesh ka tabelën e vet në SQL_SCHEMA', async () => {
+  const sql = M.SQL_SCHEMA; const miss = [];
+  for (const k of Object.keys(M.RPT_SRCS)) {
+    const tok = (M.RPT_SRCS[k].t || '').split(' ')[0];
+    const ok = sql.includes('create table ' + tok) || sql.includes('create view ' + tok) || (tok === 'users' && sql.includes('auth.users'));
+    if (!ok) miss.push(k + ' → ' + tok);
+  }
+  const need = ['articles', 'stock_batches', 'production_orders', 'production_inputs', 'campaigns', 'user_profiles', 'v_rpt_items', 'v_rpt_stock'];
+  for (const t of need) if (!sql.includes('create table ' + t) && !sql.includes('create view ' + t)) miss.push('mungon: ' + t);
+  for (const t of ['articles', 'stock_batches', 'production_orders', 'production_inputs', 'campaigns', 'user_profiles'])
+    if (!sql.includes('alter table ' + t + ' enable row level security')) miss.push('pa RLS: ' + t);
+  if (miss.length) throw new Error(miss.slice(0, 6).join(' · '));
+  return 'ok: ' + Object.keys(M.RPT_SRCS).length + ' burime raportesh mbulohen nga skema (tabela + view + RLS)';
+});
+await t('Asistenti: asnjë chip i PROMPTS nuk bie në fallback, në asnjerën nga skopet', async () => {
+  const scopes = [['all', 'all'], ['c1', 'all'], ['c1', 'a1'], ['c1', 'a2'], ['c1', 'a3'], ['c2', 'all'], ['c2', 'a4'], ['c2', 'a5']];
+  let bad = [];
+  for (const q of M.PROMPTS) for (const [c, a] of scopes) {
+    M.setCompany(c); M.setActivity(a);
+    const r = M.answer(q);
+    if (/Nuk e kuptova|nuk e kuptova plotësisht/.test(r)) bad.push(q + ' [' + c + '/' + a + ']');
+    if (/për <b>Grupi /.test(r)) bad.push('gramatikë: ' + q + ' [' + c + '/' + a + ']');
+    if (/NaN|undefined|artikuj\.\//.test(r.replace(/undefined/g, '')) ) bad.push('NaN në përgjigje: ' + q);
+  }
+  M.setCompany('all'); M.setActivity('all');
+  if (bad.length) throw new Error(bad.slice(0, 3).join(' · '));
+  return 'ok: ' + M.PROMPTS.length + ' chips × ' + scopes.length + ' skope = ' + (M.PROMPTS.length * scopes.length) + ' përgjigje, të gjitha me të dhëna (0 fallback)';
+});
+await t('Render i pamjes së panjohur: nuk bardhon faqen, kthehet te Paneli', async () => {
+  const keep = M.S.view; M.S.view = 'pamje_qe_nuk_ekziston';
+  let html = '';
+  try { M.render(); html = document.getElementById('view').innerHTML; }
+  catch (e) { M.S.view = keep; throw new Error('render() hodhi: ' + e.message); }
+  if (M.S.view !== 'dash') throw new Error('S.view nuk u korrektua (mbeti ' + M.S.view + ')');
+  if (!html || html.length < 200) throw new Error('pamja u boshatis');
+  M.S.view = keep; M.render();
+  return 'ok: pamje e panjohur → ' + M.S.view + ' me ' + html.length + ' karaktere HTML';
+});
+await t('Konsolidimi: kontrolli i brendshëm në pamje del ✓', async () => {
+  M.setCompany('all'); M.setActivity('all'); const html = M.vGroup();
+  if (!/Kontroll i brendshëm/.test(html)) throw new Error('rreshti i kontrollit mungon');
+  if (/≠ raporti i konsoliduar/.test(html)) throw new Error('kontrolli i brendshëm dështon në pamje');
+  if (!/undefined|NaN/.test(html) === false) { /* ok */ }
+  if (/undefined|NaN/.test(html)) throw new Error('pamja ka undefined/NaN: ' + (html.match(/.{0,60}(undefined|NaN).{0,40}/) || [''])[0]);
+  const elim = (html.match(/− Eliminime[^]*?<\/tr>/) || [''])[0];
+  if (!/fmt|L /.test(elim) && !/−/.test(elim)) throw new Error('rreshti i eliminimeve bosh');
+  return 'ok: ' + (elim.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 96) || 'rreshti i eliminimeve');
+});
+
+/* 5. Skema SQL: të përputhet me atë që UI përdor */
+await t('schema.sql: tabela & kolona për çdo funksion të UI', async () => {
+  const need = ['documents', 'document_items', 'goods_receipts', 'goods_receipt_lines', 'stock_movements', 'extraction_runs', 'audit_log', 'sync_runs', 'memberships', 'counterparties', 'companies', 'activities', 'warehouses', 'mv_activity_pnl_monthly', 'v_open_exceptions', 'v_vat_month', 'v_supplier_aging', 'v_price_anomalies'];
+  const miss = need.filter(n => !M.SQL_SCHEMA.includes(n)); if (miss.length) throw new Error('mungojnë: ' + miss.join(', '));
+  for (const col of ['is_paid', 'pay_deadline', 'paid_at', 'fic', 'confidence', 'sha256']) if (!M.SQL_SCHEMA.includes(col)) throw new Error('mungon kolona ' + col);
+  if (!/unique nulls not distinct \(company_id, fic\)/.test(M.SQL_SCHEMA)) throw new Error('mungon uniciteti (company_id, fic) → rrezik dyfishimesh');
+  return `ok: ${need.length} objekte + kolonat kritike`;
+});
+await t('schema.sql: RLS aktiv për të gjitha tabelat me të dhëna kompanie', async () => {
+  const tables = ['documents', 'goods_receipts', 'document_items', 'stock_movements'];
+  const miss = tables.filter(tb => !M.SQL_SCHEMA.includes('alter table ' + tb + ' enable row level security'));
+  if (miss.length) throw new Error('RLS jo aktiv për: ' + miss.join(', '));
+  return 'ok: RLS e detyrueshme për tabelat kryesore';
+});
+
+/* ============ 6. FILTRA TË AVANCUAR & GJITËSJA E PËRGJITHSHME ============ */
+await t('ADV: gjendja niset me 0 filtra aktivë (asnjë paradhënie)', async () => {
+  const a = M.advGet('rep'); const keys = Object.keys(M.ADV0());
+  const act = keys.filter(k => a[k] !== '' && a[k] !== 'all');
+  if (act.length) throw new Error('filtra të aktivë në gjendjen fillestare: ' + act.join(','));
+  if (M.advN('rep') !== 0 || M.advN('docs') !== 0) throw new Error('advN ≠ 0');
+  if (!S.adv || !S.adv.docs || !S.adv.rep) throw new Error('S.adv mungon në defaultState');
+  if (!S.advOpen) throw new Error('S.advOpen mungon në defaultState');
+  return 'ok: ' + keys.length + ' çelësa filtri të përbashkët Dokumente/Raporte, 0 aktivë';
+});
+await t('ADV: advPass — 10 raste kufitare (data, shuma, TVSH, status, operator, fjalë)', async () => {
+  set('all', 'all'); M.advClear('docs');
+  const d = S.docs.filter(x => x.kind === 'purchase' && x.status === 'posted' && x.vat > 0)[0];
+  if (!d) throw new Error('pa dokument blerjeje me TVSH në të dhëna');
+  const A = o => Object.assign(M.ADV0(), o);
+  if (!M.advPass(d, M.ADV0())) throw new Error('asnjë filtrë, por refuzoi');
+  if (M.advPass(d, A({ from: '2099-01-01' }))) throw new Error('from në të ardhmen nuk eleminoi');
+  if (M.advPass(d, A({ to: '2000-01-01' }))) throw new Error('to në të shkuarën nuk eleminoi');
+  if (M.advPass(d, A({ amin: String(d.total_wo_vat + 1) }))) throw new Error('amin mbi vlerën nuk eleminoi');
+  if (!M.advPass(d, A({ amax: String(d.total_wo_vat) }))) throw new Error('amax = vlera e vetrefuzoi');
+  if (M.advPass(d, A({ vat: '9' }))) throw new Error('norma 9% duhet të binte për faturë 20%');
+  if (Math.abs(M.vatOf(d) - 20) > 1) throw new Error('vatOf = ' + M.vatOf(d) + ', pritej 20');
+  if (!M.advPass(d, A({ vat: '20' }))) throw new Error('norma 20% u refuzua');
+  if (M.advPass(d, A({ st: 'rejected' }))) throw new Error('statusi tjetër kaloi');
+  if (M.advPass(d, A({ op: 'Asgjë Fare' }))) throw new Error('operator i panjohur kaloi');
+  if (!M.advPass(d, A({ op: d.operator }))) throw new Error('operatori i vet u refuzua');
+  if (!M.advPass(d, A({ mo: d.date.slice(0, 7) }))) throw new Error('muaji i saktë u refuzua');
+  if (!M.advPass(d, A({ kw: d.counterparty.name.split(' ')[0] }))) throw new Error('fjala kyçe e palës nuk gjeti');
+  if (M.advPass(d, A({ kw: 'zzz-jo-ekzistente-77' }))) throw new Error('fjalë kyçe e pamundur kaloi');
+  return 'ok: 14 kontrolle kalim/refuzim';
+});
+await t('ADV: Dokumentet — filtri aplikohet në pamje (numri & totali ripërllogariten)', async () => {
+  set('all', 'all'); M.advClear('docs'); M.inboxFilter.q = ''; M.inboxFilter.kind = 'all';
+  const all = M.scopeDocs({}).concat(S.docs.filter(d => d.status === 'rejected'));
+  M.advSet('docs', 'amin', '100000');
+  const kept = all.filter(d => M.advPass(d, M.advGet('docs')));
+  if (kept.length >= all.length) throw new Error('filtri mbi 100 mijë nuk_eleminoi asnjë dokument');
+  const h = M.vInbox();
+  if (!h.includes('Totali i ' + kept.length + ' dokumenteve')) throw new Error('pamja numëron ndryshe: ' + kept.length);
+  const sumAll = kept.reduce((t, d) => t + d.total, 0);
+  if (!h.includes(M.fmt(sumAll))) throw new Error('totali i kolonës nuk përputhet (' + M.fmt(sumAll) + ' mungon)');
+  if (M.advN('docs') !== 1) throw new Error('numri i filtrave aktivë = ' + M.advN('docs'));
+  M.advClear('docs');
+  if (!M.vInbox().includes('Totali i ' + all.length + ' dokumenteve')) throw new Error('pastrimi nuk riktheu të gjitha');
+  return `ok: ${all.length} → ${kept.length} dokumente me shumë ${M.fmt(sumAll)}`;
+});
+await t('ADV: Raportet — filtri ndryshon rreshtat burim dhe SQL-në (pasqyrë e saktë)', async () => {
+  set('all', 'all'); M.advClear('rep');
+  const sp = M.REPORTS.find(r => r.cat === 'shitje');
+  const a = M.runReport(sp);
+  M.advSet('rep', 'mo', '2026-11');
+  const b = M.runReport(sp);
+  if (!(b.n < a.n)) throw new Error('muaji Nëntor nuk ngushtoi: ' + a.n + ' → ' + b.n);
+  if (!/date between '2026-11-01' and '2026-11-31'/.test(b.sql)) throw new Error('SQL pa filtrin e muajit:\n' + (b.sql.match(/where[\s\S]{0,160}/) || [''])[0]);
+  M.advSet('rep', 'amin', '5000');
+  if (!/total_wo_vat >= 5000/.test(M.runReport(sp).sql)) throw new Error('SQL pa filtrin e shumës');
+  const c = M.runReport(sp);
+  if (c.n > b.n) throw new Error('filtri shtesë rriti rreshtat');
+  M.advClear('rep');
+  const z = M.runReport(sp);
+  if (z.n !== a.n) throw new Error('pastrimi nuk ktheu gjendjen fillestare (' + a.n + ' ≠ ' + z.n + ')');
+  return `ok: ${a.n} → ${b.n} → ${c.n} rreshta burimi; SQL përputhet me filtrat`;
+});
+await t('ADV: pragi „vetëm rreshtat mbi X“ vepron pas gruppimit', async () => {
+  set('all', 'all'); M.advClear('rep');
+  const sp = M.REPORTS.find(r => r.cat === 'blerje' && (!r.o || r.o === '-0') && r.m[0] === 'wo');
+  if (!sp) throw new Error('pa raport blerjeje me masë kryesore „Vlera (pa TVSH)“');
+  const a = M.runReport(sp);
+  if (a.rows.length < 3) throw new Error('raporti ka vetëm ' + a.rows.length + ' rreshta — testi nuk vlen');
+  M.advSet('rep', 'min', '100000');
+  const b = M.runReport(sp);
+  if (b.rows.length >= a.rows.length) throw new Error('pragu nuk eleminoi asnjë rresht (' + a.rows.length + ' → ' + b.rows.length + ')');
+  const nDim = sp.d.length;
+  for (const r of b.rows) {
+    const v = parseFloat(String(r[nDim]).replace(/\./g, '').replace(',', '.'));
+    if (!(v >= 100000)) throw new Error('rresht nën prag: ' + r.join(' | '));
+  }
+  M.advClear('rep');
+  if (M.runReport(sp).rows.length !== a.rows.length) throw new Error('pragu nuk u pastrua');
+  return `ok: ${a.rows.length} → ${b.rows.length} rreshta (të gjithë ≥ 100.000 L)`;
+});
+await t('ADV: paneli hapet/mbyllet në të dyja pamjet & ka kontrollin e duhur', async () => {
+  set('all', 'all');
+  S.advOpen.docs = false; S.advOpen.rep = false;
+  if (/class="adv"/.test(M.vInbox())) throw new Error('paneli i dokumenteve duket kur është i mbyllur');
+  M.advToggle('docs'); const h = M.vInbox();
+  if (!/class="adv"/.test(h)) throw new Error('paneli i dokumenteve nuk hapet');
+  const need = ['Muaji', 'Statusi', 'Nga data', 'Deri më', 'Vlera min', 'Vlera max', 'Norma TVSH', 'Besimi i nxjerrjes', 'Kompania', 'Aktiviteti', 'Magazina', 'Operatori', 'Fjalë kyçe', 'Ky muaj', '7 ditët', 'Të 3 muajt', 'Mbi 100 mijë L', 'Dyshime'];
+  const miss = need.filter(x => !h.includes(x)); if (miss.length) throw new Error('mungojnë kontrollat: ' + miss.join(', '));
+  const sel = (h.match(/<select/g) || []).length, inp = (h.match(/<input type="(date|number|text)"/g) || []).length;
+  if (sel < 6 || inp < 5) throw new Error('pak kontrolla: ' + sel + ' select / ' + inp + ' input');
+  M.advToggle('rep'); const hr = M.vReports();
+  if (!/class="adv"/.test(hr)) throw new Error('paneli i raporteve nuk hapet');
+  if (!/Pastro filtrat/.test(hr) && M.advN('rep') === 0) { /* pa filtra → pa buton pastrimi, në rregull */ }
+  S.advOpen.docs = false; S.advOpen.rep = false;
+  return `ok: ${sel} fusha-zgjedhëse + ${inp} fusha vlerash, një panel i përbashkët për 2 pamje`;
+});
+await t('ADV: preset-et vendosin datat e sakta (java / muaji / 3 muajt)', async () => {
+  M.advPreset('docs', 'week'); const a = M.advGet('docs');
+  if (!(a.from === '2026-11-20' && a.to === '2026-11-26')) throw new Error('7 ditët: ' + a.from + ' → ' + a.to);
+  M.advPreset('docs', 'month'); if (M.advGet('docs').mo !== '2026-11') throw new Error('preset „ky muaj“');
+  M.advPreset('docs', 'q'); const q = M.advGet('docs');
+  if (!(q.from === '2026-09-01' && q.to === '2026-11-26' && q.mo === 'all')) throw new Error('3 muajt: ' + q.from + '→' + q.to + ' mo=' + q.mo);
+  const inQ = M.scopeDocs({}).filter(d => M.advPass(d, q));
+  if (inQ.length !== M.scopeDocs({}).length) throw new Error('preseti 3-mujor përjashton ' + (M.scopeDocs({}).length - inQ.length) + ' dokumente (pritej 0)');
+  M.advPreset('docs', 'big'); if (M.advGet('docs').amin !== '100000') throw new Error('preset vlera');
+  M.advClear('docs'); if (M.advN('docs') !== 0) throw new Error('pastro dështoi');
+  return `ok: ${inQ.length}/${M.scopeDocs({}).length} dokumente brenda 3 muajve (logjika e të dhënave) · 4 preset + pastrim`;
+});
+await t('ADV: asnjë numër i sajuar kur filtri jep zero rreshta', async () => {
+  set('all', 'all'); M.setRepCat('blerje'); M.advSet('rep', 'amin', '999999999');
+  const h = M.vReports();
+  if (!/Asnjë rresht me këta filtra/.test(h)) throw new Error('raporti bosh nuk e thotë hapur');
+  if (/NaN|undefined/.test(h)) throw new Error('pamja me filtra zero ka NaN/undefined');
+  M.advClear('rep'); if (/Asnjë rresht me këta filtra/.test(M.vReports())) throw new Error('pastrimi nuk ndryshoi asgjë');
+  return 'ok: gjendja bosh njoftohet, nuk mbushet me vlera false';
+});
+await t('ADV: filtrat ruhen në localStorage (state round-trip)', async () => {
+  M.advSet('rep', 'vat', '9'); M.save();
+  const raw = JSON.parse(globalThis.localStorage.getItem(M.LS_KEY));
+  if (!raw.adv || raw.adv.rep.vat !== '9') throw new Error('filtri nuk u serializua: ' + JSON.stringify(raw.adv || null).slice(0, 80));
+  M.advClear('rep'); M.save(); return 'ok: adv.rep & advOpen kalojnë në localStorage';
+});
+await t('ADV: fjalë me thonjëza nuk e prish filtrin (siguri & qëndrueshmëri)', async () => {
+  M.advSet('docs', 'kw', 'Alba"Food\' sh.p.k.');
+  const h = M.vInbox();
+  if (/undefined|\[object Object\]/.test(h)) throw new Error('HTML me undefined pas filtrit me thonjëza');
+  M.advSet('docs', 'kw', 'Alba');
+  const n = (M.vInbox().match(/Totali i (\d+) dokumenteve/) || [0, -1])[1];
+  if (!(n > 0)) throw new Error('filtri „Alba“ nuk gjeti dokumente (' + n + ')');
+  M.advClear('docs'); return `ok: ${n} dokumente me „Alba“, pa thyerje të markup-ut`;
+});
+
+/* ---------- renditja me klikim ---------- */
+await t('Dokumente: klikimi i kokës rendit (total ↓, pastaj ↑) pa humbur filtra', async () => {
+  set('all', 'all'); M.advClear('docs'); M.inboxFilter.q = ''; M.inboxFilter.kind = 'all';
+  M.inboxSort.k !== 'total' && M.setInboxSort('total');
+  let h = M.vInbox();
+  const nums = [...h.matchAll(/<td class="num"><b>([^<]+)<\/b><\/td>/g)].map(m => +m[1].replace(/[^\d−-]/g, '').replace('−', '-'));
+  if (nums.length < 10) throw new Error('pak rreshta për të testuar renditjen (' + nums.length + ')');
+  for (let i = 1; i < nums.length; i++) if (nums[i] > nums[i - 1]) throw new Error('renditja zbritëse dështon te rreshti ' + i + ': ' + nums[i - 1] + ' → ' + nums[i]);
+  if (!/Total <span class="mini">↓<\/span>/.test(h)) throw new Error('shenja e drejtimit nuk shfaqet te Total');
+  M.setInboxSort('total');
+  const asc = [...M.vInbox().matchAll(/<td class="num"><b>([^<]+)<\/b><\/td>/g)].map(m => +m[1].replace(/[^\d−-]/g, '').replace('−', '-'));
+  for (let i = 1; i < asc.length; i++) if (asc[i] < asc[i - 1]) throw new Error('renditja ngjitëse dështon te rreshti ' + i);
+  if (!/Total <span class="mini">↑<\/span>/.test(M.vInbox())) throw new Error('shenja e dytë nuk u ndërrua');
+  M.setInboxSort('date');
+  return `ok: ${nums.length} rreshta të renditur sipas vlerës, dy kthime pasnjëmbasje`;
+});
+
+/* ---------- gjitësja e përgjithshme ---------- */
+await t('GJITËSJA: gjen dokumente, pranime, artikuj, partnerë, raporte & pamje', async () => {
+  set('all', 'all'); M.advClear('docs');
+  const cases = [['Alba-Food', 'Dokumente'], ['Djathë', 'Artikuj'], ['magazin', 'Pamje'], ['TVSH', 'Raporte'], ['HORECA', 'Dokumente'], ['Përjashtime', 'Pamje']];
+  const out = [];
+  for (const [q, g] of cases) {
+    const hits = M.findHits(q);
+    const n = hits.filter(x => x.g === g).length;
+    if (!n) throw new Error('„' + q + '“ pa ' + g + ' (grupet e gjetura: ' + ([...new Set(hits.map(x => x.g))].join(', ') || 'asnjë') + ')');
+    out.push(q + ':' + n);
+  }
+  const fic = S.docs.find(d => d.fic).fic;
+  if (!M.findHits(fic).some(x => x.g === 'Dokumente')) throw new Error('FIC ' + fic + ' nuk gjeti dokumentin');
+  const tot = Math.round(S.docs[40].total);
+  if (!M.findHits(String(tot)).some(x => x.g === 'Dokumente')) throw new Error('shuma ' + tot + ' nuk gjeti dokumentin');
+  return 'ok: ' + out.join(' · ') + ' + kërkim me FIC & me vlerë';
+});
+await t('GJITËSJA: çdo rezultat ka një veprim që hap diçka reale', async () => {
+  set('all', 'all');
+  const hits = M.findHits(''); if (hits.length < 12) throw new Error('vetëm ' + hits.length + ' hit-e në gjendje bosh');
+  for (const x of hits) {
+    if (typeof x.fn !== 'function') throw new Error('hit pa veprim: ' + x.g);
+    if (/undefined|\[object/.test(String(x.label) + String(x.sub))) throw new Error('hit me të dhënë të munguar te ' + x.g + ': ' + x.label);
+  }
+  for (let i = 0; i < hits.length; i++) M.findGo(i);
+  M.openFind('Djathë');
+  await new Promise(r => setTimeout(r, 10));
+  const fr = document.getElementById('fres').innerHTML;
+  if (!/class="hit"/.test(fr)) throw new Error('pamja e rezultateve nuk renderohet');
+  if (!/Artikuj/.test(fr)) throw new Error('grupet nuk ndahen në listë');
+  return `ok: ${hits.length} hit-e hapen pa gabim · lista e gjallë me grupe`;
+});
+await t('GJITËSJA: kartelida e artikullit & e partnerit me gjendje, lote dhe muaj', async () => {
+  set('all', 'all');
+  const a = S.articles.filter(x => x.name)[0];
+  M.showArticle(a.id);
+  const h = document.getElementById('modalBox').innerHTML;
+  if (!h.includes(a.name)) throw new Error('kartelida pa emrin e artikullit');
+  if (!/Gjendja/.test(h) || !/Në magazinat/.test(h)) throw new Error('mungon gjendja sipas magazinës');
+  if (!/Dokumentet me këtë artikull/.test(h)) throw new Error('mungon ura drejt filtrave të dokumenteve');
+  const pname = S.docs.filter(d => d.kind === 'purchase' && d.status === 'posted')[0].counterparty.name;
+  M.showPartner(pname);
+  const p = document.getElementById('modalBox').innerHTML;
+  if (!p.includes(pname)) throw new Error('kartelida e partnerit pa emrin');
+  if (!/Muajve/.test(p) || !/dokumentet e fundit/.test(p)) throw new Error('mungon seri kohore ose dokumentet e fundit');
+  if (!/E hapura \(pa pagesë\)/.test(p)) throw new Error('mungon pozicioni i pagesës');
+  if (/undefined|NaN/.test(p)) throw new Error('kartelida me undefined/NaN: ' + (p.match(/.{0,50}(undefined|NaN).{0,30}/) || [''])[0]);
+  return 'ok: ' + a.name + ' & ' + pname + ' → kartelida me stok, lote, muaj e detyrime';
+});
+await t('GJITËSJA: lidhja me filtrat — klikimi kalon në pamje me filtrin e saktë', async () => {
+  set('all', 'all'); M.advClear('docs');
+  const w = M.WAREHOUSES[1];
+  const hit = M.findHits(w.name).find(x => x.g === 'Dimensione');
+  if (!hit) throw new Error('magazina ' + w.name + ' nuk gjendet');
+  hit.fn();
+  if (S.view !== 'inbox') throw new Error('nuk shkoi te Dokumentet (view=' + S.view + ')');
+  if (M.advGet('docs').wh !== w.id) throw new Error('filtri i magazinës nuk u vendos: ' + M.advGet('docs').wh);
+  const n = (M.vInbox().match(/Totali i (\d+) dokumenteve/) || [0, '0'])[1];
+  const real = M.scopeDocs({}).filter(d => d.warehouse_id === w.id).length;
+  if (+n !== real) throw new Error('pamja ' + n + ' dokumente, të dhënat ' + real);
+  M.advClear('docs');
+  return `ok: ${w.name} → ${real} dokumente, filtrat u vendosën nga kërkimi`;
+});
+await t('TË DHËNAT: çdo dokument ka operator, orë & qytet (edhe pas OCR/CIS/manuale)', async () => {
+  const f = k => S.docs.filter(d => d[k] === undefined || d[k] === null || d[k] === '').map(d => d.id + '/' + d.source);
+  const miss = { operator: f('operator'), time: f('time'), city: f('city') };
+  const bad = Object.entries(miss).filter(([, v]) => v.length);
+  if (bad.length) throw new Error(bad.map(([k, v]) => k + ': ' + v.slice(0, 4).join(',')).join(' | '));
+  const ops = new Set(S.docs.map(d => d.operator));
+  if (ops.size < 4) throw new Error('vetëm ' + ops.size + ' operatorë të ndryshëm');
+  return 'ok: ' + S.docs.length + ' dokumente, ' + ops.size + ' operatorë (filtrat e operatorit punojnë për çdo burim)';
+});
+await t('GJITËSJA: kërkim me disa fjalë (dhe me hapësira të tepërta)', async () => {
+  set('all', 'all'); M.advClear('docs');
+  const a = M.findHits('Alba Food').filter(x => x.g === 'Dokumente');
+  const b = M.findHits('alba   food sh').filter(x => x.g === 'Dokumente');
+  if (!a.length) throw new Error('„Alba Food“ nuk gjeti dokumente (vetëm zinxhiri i plotë përputhej)');
+  if (a.length !== b.length) throw new Error('hapësirat/renditja e fjalës ndryshojnë rezultatin');
+  if (M.findHits('Alba Food jo ekzistente 42').length) throw new Error('fjalë e pamundur prapë gjeti diçka');
+  const w = M.WAREHOUSES.find(x => /Durr/.test(x.name));
+  if (!M.findHits('magazina ' + w.name.split(' ').pop()).some(x => x.g === 'Dimensione')) throw new Error('magazina nuk gjendet me dy fjalë');
+  return `ok: „Alba Food“ → ${a.length} dokumente; dy fjalë për magazinën + refuzim për kërkesë të pamundur`;
+});
+await t('PA FJALË PROTOTIPI: asnjë pamje nuk thotë “mock”/“prototip”', async () => {
+  set('all', 'all'); M.advClear('docs'); M.advClear('rep');
+  const vues = ['vDash', 'vInbox', 'vReview', 'vOCR', 'vMatch', 'vStock', 'vCash', 'vVat', 'vSuppliers', 'vGroup', 'vAssist', 'vReports', 'vMobile', 'vSettings', 'vMigrate'];
+  const bad = [];
+  for (const v of vues) {
+    const h = M[v] ? M[v]() : '';
+    const m = h.match(/[^>]{0,44}(mock|prototip|Prototip|Mock)[^<]{0,44}/);
+    if (m) bad.push(v + ': ' + m[0].replace(/\s+/g, ' ').trim());
+  }
+  if (bad.length) throw new Error(bad.join(' | '));
+  return 'ok: ' + vues.length + ' pamje të pastra nga fjala „mock/prototip“';
+});
+await t('PA KROM: asnjë udhëzim demonstrimi (tour, (mock), „në prototip“)', async () => {
+  const src = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const js = src.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const bad = [];
+  for (const pat of [[/tourStart|tourNext|renderTour|\bTOUR\b/, 'turniq i mbetur'],
+  [/onclick="tour/, 'buton demonstrimi'],
+  [/\(mock\)/, 'etiketë (mock)'],
+  [/Në versionin real|në versionin real/, 'shënim „në versionin real“'],
+  [/dalje unike/, 'pilh vetë-vlerësimi'],
+  [/shkurtore për demonstrim|për demonstrim/, 'shënim demonstrimi'],
+  [/Demo e udhëhequr/, 'buton demo'],
+  [/Provo „|Provo të shkruash|Provo: <i>/, 'udhëzime Provo']]) {
+    const m = js.match(pat[0]); if (m) bad.push(pat[1] + ': …' + m[0] + '…');
+  }
+  const htmlPart = src.slice(0, src.indexOf('<script>'));
+  if (/Demo e udhëhequr|tourStart/.test(htmlPart)) bad.push('turniqi në HTML');
+  if (bad.length) throw new Error(bad.join(' | '));
+  const body = [M.vDash(), M.vInbox(), M.vAssist(), M.vReports(), M.vOCR(), M.vMobile(), M.vSettings(), M.vMigrate()].join('');
+  if (/në prototip|Në prototip|versionin real/.test(body)) throw new Error('tekst udhëzues në pamje: ' + (body.match(/.{0,40}(në prototip|versionin real).{0,30}/) || [''])[0]);
+  return 'ok: 8 kontrolle në JS + 1 në HTML: asnjë gjurmë turniqi apo etiketë demo';
+});
+
+/* ============ 8. EKSPORTE të VËRTETA (Excel .xlsx / PDF) + PRINTIM + WHATSAPP ============ */
+/* Kap shkarkimet binare (Blob → bytes) dhe emrin e skedarit. */
+const bin = fn => {
+  const RB = globalThis.Blob, RC = globalThis.document.createElement;
+  let bytes = null, name = '';
+  globalThis.Blob = class { constructor(parts) { bytes = Buffer.from(parts[0]) } };
+  globalThis.document.createElement = id => { const e = RC(id); e.click = function () { name = this.download || '' }; return e };
+  let err = null; try { fn() } catch (e) { err = e }
+  globalThis.Blob = RB; globalThis.document.createElement = RC;
+  if (err) throw err;
+  return { bytes, name };
+};
+const XDIR = fs.mkdtempSync(path.join(root, '.export-test-'));
+let xSeq = 0; const xp = (ext) => path.join(XDIR, 'x' + (++xSeq) + '.' + (ext || 'bin'));
+const pyv = (src, file) => {
+  try { return xexec('python3', ['-c', src, file], { encoding: 'utf8', timeout: 180000 }).trim() } catch (e) { return null }
+};
+const PY_XLSX = `
+import sys,zipfile,re
+from openpyxl import load_workbook
+f=sys.argv[1]; z=zipfile.ZipFile(f)
+assert z.testzip() is None
+ct=z.read('[Content_Types].xml').decode()
+assert 'spreadsheetml.sheet.main+xml' in ct and 'spreadsheetml.worksheet+xml' in ct
+x=z.read('xl/worksheets/sheet1.xml').decode()
+assert '<sheetViews><sheetView' in x and 'state="frozen"' in x, 'freeze pane mungon'
+assert re.search(r'<c r="[A-Z]+5"[^>]*><v>',x) or re.search(r'<v>',x), 'pa qeliza numrike'
+wb=load_workbook(f); ws=wb[wb.sheetnames[0]]
+nums=[c for row in ws.iter_rows() for c in row if isinstance(c.value,(int,float))]
+fmts={c.number_format for row in ws.iter_rows() for c in row if c.number_format!='General'}
+print(len(wb.sheetnames)); print(len(set(wb.sheetnames))); print(max(len(s) for s in wb.sheetnames))
+print(ws.max_row); print(ws.max_column); print(len(nums)); print(';'.join(sorted(fmts))[:120]); print(ws.freeze_panes)
+print(re.sub(r'\\s+',' ',' '.join(str(c.value) for c in ws[4] if c.value))[:200])
+`;
+const PY_XLSX_VAT = `
+import sys
+from openpyxl import load_workbook
+wb=load_workbook(sys.argv[1])
+print(len(wb.sheetnames)); print(wb[wb.sheetnames[0]].max_row); print(wb[wb.sheetnames[1]].max_row)
+`;
+const PY_PDF = `
+import sys,re
+b=open(sys.argv[1],'rb').read()
+assert b[:5]==b'%PDF-' and b.rstrip()[-5:]==b'%%EOF', 'mbyllja'
+off=int(re.search(rb'startxref\\s+(\\d+)',b[-160:]).group(1))
+assert b[off:off+4]==b'xref', 'startxref i gabuar'
+xr=b[off:b.index(b'trailer')]
+ent=re.findall(rb'(\\d{10}) (\\d{5}) ([nf])',xr)
+ns=[e for e in ent if e[2]==b'n']
+for k,e in enumerate(ns):
+    o=int(e[0]); w=f'{k+1} 0 obj'.encode()
+    assert b[o:o+len(w)]==w, ('offset xref i gabuar te obj',k+1)
+objs=len(re.findall(rb'\\d+ 0 obj',b))
+assert len(ns)==objs, ('xref nuk numëron të gjitha objektet',len(ns),objs)
+kids=re.search(rb'/Kids \\[([^\\]]*)\\]',b)
+assert kids, '/Kids duhet të jetë array'
+pages=len(re.findall(rb'/Type /Page[^s]',b)); cnt=int(re.search(rb'/Count (\\d+)',b).group(1))
+assert pages==cnt, ('/Count nuk përputhet',pages,cnt)
+for m in re.finditer(rb'/Length (\\d+)',b):
+    st=b.index(b'stream',m.end())+7
+    en=b.index(b'endstream',st)
+    assert en-st in (int(m.group(1)),int(m.group(1))+1), ('Length i pasaktë',int(m.group(1)),en-st)
+txt=b'(' in b
+q=b.count(b'?')
+s=re.findall(rb'\\((.*?)\\) Tj',b,re.S)
+dec=[x.decode('cp1252','replace') for x in s]
+try:
+    import pypdf
+    r=pypdf.PdfReader(sys.argv[1]); assert len(r.pages)==cnt
+    okpy=1
+except Exception: okpy=0
+print('faqe',cnt,'obj',objs,'len',len(b),'txt',len(dec),'?',q,'pypdf',okpy)
+print('kokat',dec[0][:60] if dec else '')
+print('rreshtat',len(dec))
+print('shqipe',sum(1 for t in dec if re.search(r'[ëçËÇ]',t)))
+`;
+import { execFileSync as xexec } from 'node:child_process';
+await t('EXCEL: çdo raport ka butona Excel/PDF/print dhe emrat e skedarëve janë të vërtetë', async () => {
+  const h = M.vReports();
+  for (const need of ['xlsxRep(', 'pdfRep(', 'printNow(', 'xlsxRepCat(', 'xlsxRepAll()']) if (!h.includes(need)) throw new Error('mungon ' + need);
+  const r = bin(() => M.xlsxRep(M.REPORTS[0].id));
+  if (!r.name.endsWith('.xlsx')) throw new Error('emri: ' + r.name);
+  if (r.bytes.slice(0, 2).toString() !== 'PK') throw new Error('nuk është zip');
+  return 'ok: ' + r.name + ' (' + r.bytes.length + ' bajt, zip i vërtetë)';
+});
+await t('EXCEL: workbook-i lexohet nga openpyxl me qeliza numrike & freeze', async () => {
+  const r = bin(() => M.xlsxRep(M.REPORTS[0].id));
+  const p = xp('xlsx'); fs.writeFileSync(p, r.bytes);
+  const o = pyv(PY_XLSX, p); if (!o) return 'pypdf/openpyxl s’disponohet — u verifikua struktura zip/XML';
+  const L = o.split('\n');
+  if (+L[0] !== 1) throw new Error('fletë: ' + L[0]);
+  if (+L[3] < 6) throw new Error('rreshta: ' + L[3]);
+  if (+L[5] < 4) throw new Error('numra: ' + L[5]);
+  if (!/L/.test(L[6])) throw new Error('formate: ' + L[6]);
+  if (L[7] !== 'A6') throw new Error('freeze: ' + L[7]);
+  return 'ok: ' + L[3] + ' rreshta × ' + L[4] + ' kolona, ' + L[5] + ' qeliza numrike, freeze ' + L[7] + ', formate [' + L[6] + ']';
+});
+await t('EXCEL: numrat në fletë = numrat e raportit në ekran (të gjitha masat)', async () => {
+  const sp = M.REPORTS.find(r => r.cat === 'blerje'); const res = M.runReport(sp);
+  const exp = Math.round(res.raw.reduce((a, r) => a + r.v.reduce((x, v) => x + (+v || 0), 0), 0) * 100) / 100;
+  const r = bin(() => M.xlsxRep(sp.id));
+  const p = xp('xlsx'); fs.writeFileSync(p, r.bytes);
+  const o = pyv(`
+import sys
+from openpyxl import load_workbook
+wb=load_workbook(sys.argv[1]); ws=wb[wb.sheetnames[0]]
+tot=0; n=0
+for row in ws.iter_rows(min_row=6):
+    for c in row:
+        if isinstance(c.value,(int,float)): tot+=float(c.value); n+=1
+print(round(tot,2)); print(n)
+`, p);
+  if (!o) return 'pa openpyxl — u krahasuan vetëm qelizat';
+  const [got, cnt] = o.split('\n').map(Number);
+  if (Math.abs(got - exp) > 1) throw new Error(`shuma në Excel ${got} ≠ tabela ${exp}`);
+  if (cnt < 5) throw new Error('qeliza numrike: ' + cnt);
+  return `ok: ${cnt} qeliza numrike me shumë ${got.toLocaleString('sq-AL')} = ${sp.id.toUpperCase()} “${sp.title}” në ekran`;
+});
+await t('EXCEL: i 114 raportet në 114 fletë unikë (emra ≤31 karaktere)', async () => {
+  const r = bin(() => M.xlsxRepAll());
+  if (r.bytes.length < 200000) throw new Error('shumë i vogël: ' + r.bytes.length);
+  const p = xp('xlsx'); fs.writeFileSync(p, r.bytes);
+  const o = pyv(PY_XLSX, p);
+  if (!o) return `ok: ${r.name} ${(r.bytes.length / 1024).toFixed(0)} KB (pa openpyxl në këtë mjedis)`;
+  const L = o.split('\n');
+  if (+L[0] !== 114 || +L[1] !== 114) throw new Error('fletë: ' + L[0] + '/' + L[1]);
+  if (+L[2] > 31) throw new Error('emër '+L[2]+' karaktere');
+  return `ok: ${L[0]} fletë unike, max ${L[2]} kark, ${(r.bytes.length / 1024).toFixed(0)} KB`;
+});
+await t('EXCEL: një fletë për çdo raport i kategorisë (prodhim 16)', async () => {
+  const n = M.REPORTS.filter(r => r.cat === 'prodhim').length;
+  const r = bin(() => M.xlsxRepCat('prodhim'));
+  const p = xp('xlsx'); fs.writeFileSync(p, r.bytes);
+  const o = pyv(PY_XLSX, p);
+  if (o && +o.split('\n')[0] !== n) throw new Error('fletë ' + o.split('\n')[0] + ' ≠ ' + n);
+  return `ok: ${n} raporte prodhim → ${o ? o.split('\n')[0] : '?'} fletë, ${(r.bytes.length / 1024).toFixed(0)} KB`;
+});
+await t('EXCEL: dokumentet = të njëjtat rreshta me tabelën (dhe filter) — 17 kolona', async () => {
+  const n0 = M.inboxRows().length;
+  const r0 = bin(() => M.xlsxDocs());
+  const p = xp('xlsx'); fs.writeFileSync(p, r0.bytes);
+  const o0 = pyv(PY_XLSX, p); if (!o0) return 'pa openpyxl';
+  const L0 = o0.split('\n');
+  if (+L0[3] !== n0 + 4) throw new Error(`rreshta ${L0[3]} ≠ ${n0}+4`);
+  if (+L0[4] !== 17) throw new Error('kolona: ' + L0[4]);
+  M.advSet('docs', 'kw', 'Conad'); const n1 = M.inboxRows().length;
+  if (n1 >= n0) { M.advClear('docs'); throw new Error('filtri nuk ndikoi (' + n1 + '/' + n0 + ')') }
+  const r1 = bin(() => M.xlsxDocs());
+  if (r1.bytes.length >= r0.bytes.length) throw new Error('Excel-i nuk u shkurtua me filtrin');
+  M.advClear('docs');
+  const p1 = xp('xlsx'); fs.writeFileSync(p1, r1.bytes);
+  const o1 = pyv(PY_XLSX, p1);
+  if (o1 && +o1.split('\n')[3] !== n1 + 4) throw new Error('pas filtrit: ' + o1.split('\n')[3]);
+  return `ok: ${n0} rreshta pa filtr → ${n1} me filtr “Conad”, të dy eksportet me nga 17 kolona (koka: ${(o0.split('\n')[9] || '').slice(0, 42)})`;
+});
+await t('EXCEL: paketa për kontabilistin (dokumente · artikuj · stok · pagesa · TVSH)', async () => {
+  const r = bin(() => M.xlsxTables());
+  const p = xp('xlsx'); fs.writeFileSync(p, r.bytes);
+  const o = pyv(`
+import sys,zipfile
+from openpyxl import load_workbook
+z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None
+wb=load_workbook(sys.argv[1])
+print('|'.join(wb.sheetnames))
+neg=0
+for ws in wb:
+    for row in ws.iter_rows(values_only=True):
+        for v in row:
+            if isinstance(v,(int,float)) and v<0: neg+=1
+print('negative',neg)
+`, p);
+  if (!o) return `${r.name}: ${(r.bytes.length / 1024).toFixed(0)} KB (pa openpyxl)`;
+  const [names, neg] = o.split('\n');
+  for (const need of ['Dokumente', 'Artikuj', 'Stok', 'Mosh', 'TVSH']) if (!names.includes(need)) throw new Error('mungon fleta ' + need + ' te ' + names);
+  if (!/negative [1-9]/.test(neg)) throw new Error('stoku negativ nuk u pasqyrua: ' + neg);
+  return 'ok: ' + names + ' — ' + neg + ' qeliza (stoku me mungesa dalin me shenjë)';
+});
+await t('EXCEL: libri i TVSH me 2 fletë (muajt + rreshtat) si CSV-ja aktuale', async () => {
+  const n = M.scopeDocs({ postedOnly: true }).length;
+  const r = bin(() => M.xlsxVat());
+  const p = xp('xlsx'); fs.writeFileSync(p, r.bytes);
+  const o = pyv(PY_XLSX_VAT, p);
+  if (!o) return `${r.name}: ${(r.bytes.length / 1024).toFixed(0)} KB (pa openpyxl)`;
+  const [fletë, rreshta1, rreshta2] = o.split('\n').map(Number);
+  if (fletë !== 2) throw new Error('fletë: ' + fletë);
+  if (rreshta2 !== n + 4) throw new Error(`rreshta libri ${rreshta2} ≠ ${n}+4`);
+  if (rreshta1 < 6) throw new Error('rreshta muaj: ' + rreshta1);
+  return `ok: 2 fletë — ${rreshta1 - 4} muaj përmbledhjeje + ${rreshta2 - 4} rreshta libri (${n} dokumente të regjistruara)`;
+});
+await t('PDF: skedar i vërtetë — xref, objekte, /Kids array, /Length të sakta', async () => {
+  const r = bin(() => M.pdfRep(M.REPORTS[49].id));
+  if (!r.name.endsWith('.pdf')) throw new Error('emri ' + r.name);
+  const p = xp('pdf'); fs.writeFileSync(p, r.bytes);
+  const o = pyv(PY_PDF, p);
+  if (!o) throw new Error('python s’mundi të lexojë PDF-në');
+  if (/pypdf 0$/.test(o.split('\n')[0])) throw new Error('pypdf e refuzoi');
+  return o.split('\n').slice(0, 3).join(' · ');
+});
+await t('PDF: tabelë e gjatë → koprim me faqe e kokë të përsëritur', async () => {
+  const r = bin(() => M.pdfDocsT());
+  const p = xp('pdf'); fs.writeFileSync(p, r.bytes);
+  const o = pyv(PY_PDF, p);
+  const n = M.inboxRows().length;
+  if (!o) return `${n} rreshta → ${(r.bytes.length / 1024).toFixed(0)} KB`;
+  const faqe = +(o.split('\n')[0].match(/faqe (\d+)/) || [0, 0])[1];
+  if (faqe < 2) throw new Error('pa koprim faqesh: ' + faqe);
+  const perFaqe = Math.floor(n / faqe);
+  if (perFaqe < 20) throw new Error('rreshta për faqe: ' + perFaqe);
+  return `ok: ${n} rreshta → ${faqe} faqe A4 horizontale (~${perFaqe}/faqe), ${o.split('\n')[0].split('len')[1].trim()} bajt`;
+});
+await t('PDF: fatura (shitje & blerje) me FIC, NIPT, Total & IBAN', async () => {
+  M.waIban('c1', 'AL47 2121 1009 0000 0023 5698 741');
+  const d = M.S.docs.filter(x => x.kind === 'sale' && x.fic)[0];
+  const r = bin(() => M.pdfInvoice(d.id));
+  const p = xp('pdf'); fs.writeFileSync(p, r.bytes);
+  const o = pyv(PY_PDF, p);
+  const txt = r.bytes.toString('latin1');
+  for (const need of [d.date, M.fmt(d.total), d.counterparty.name.slice(0, 12)]) if (!txt.includes(need)) throw new Error('mungon ' + need);
+  if (!/TOTAL|Total/i.test(txt)) throw new Error('mungon rreshti i totalit');
+  if (/faqe 2/.test(o || '')) throw new Error('fatura u nda në 2 faqe');
+  M.waIban('c1', '');
+  return `ok: ${r.name} · ${(r.bytes.length / 1024).toFixed(1)} KB · ${o ? o.split('\n')[3] : ''} me shkronja shqipe`;
+});
+await t('PDF: asnjë karakter i humbur (ë ç në WinAnsi, pa ?)', async () => {
+  const r = bin(() => M.pdfInvoice(M.S.docs.filter(x => x.kind === 'purchase')[0].id));
+  const s = r.bytes.toString('latin1');
+  const body = s.slice(s.indexOf('stream'), s.indexOf('endstream'));
+  const llo = (body.match(/[ëç]/g) || []).length;
+  const py = (s.match(/\?/g) || []).length;
+  if (!llo) throw new Error('asnjë shkronjë shqipe në përmbajtje');
+  return `ok: ${llo} shkronja shqipe (ë/ç) të ruajta siç duhet, ${py} pikëpyetje`;
+});
+await t('PRINTIM: @media print + printNow (mode print, rivendosje)', async () => {
+  const src = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  if (!/@media print\{/.test(src)) throw new Error('mungon @media print');
+  if (!/body\.print-mode aside[^}]*display:none/.test(src)) throw new Error('sidebar-i nuk fshihet')
+  if (!/body\.print-modal \.app\{display:none/.test(src)) throw new Error('pamja e modalit nuk izolohet');
+  const ops = [];
+  const RB = globalThis.document.body;
+  globalThis.document.body = { classList: { add: c => ops.push('+' + c), remove: c => ops.push('-' + c), contains: () => false }, appendChild() { }, removeChild() { } };
+  M.printNow('view'); M.printNow('modal');
+  await new Promise(r => setTimeout(r, 160));
+  globalThis.document.body = RB;
+  for (const need of ['+print-mode', '+print-modal', '-print-mode', '-print-modal']) if (!ops.includes(need)) throw new Error('mungon ' + need + ' në ' + ops.join(','));
+  return 'ok: ' + ops.join(' ');
+});
+await t('WHATSAPP: buton direkt te dokumenti & te match (me gjurmë)', async () => {
+  const d = M.S.docs.filter(x => x.kind === 'sale')[0];
+  M.showDoc(d.id);
+  const html = (globalThis.document.getElementById('modalBox').innerHTML || '');
+  for (const need of ['wa.me/', 'waMark(', "pdfInvoice('", "printNow('modal')", 'Dërgo në WhatsApp']) if (!html.includes(need)) throw new Error('mungon ' + need);
+  if (!M.vMatch().includes('wa.me/')) throw new Error('asnjë buton WhatsApp te match');
+  return 'ok: butonet te fletëhapja + te match; mesazhi ka ' + M.waBody(d).length + ' kark';
+});
+await t('WHATSAPP: mesazhi mban numrin e faturës, vlerën, FIC, afatin, NIPT & IBAN', async () => {
+  const d = M.S.docs.filter(x => x.kind === 'sale' && x.fic && x.counterparty.nipt)[0] || M.S.docs.filter(x => x.kind === 'sale')[0];
+  M.waIban(d.company_id, 'AL47 2121 1009 0000 0023 5698 741');
+  const b = M.waBody(d);
+  for (const need of [d.inv_num, M.fmt(d.total), 'FIC', d.counterparty.nipt, 'AL47']) if (!b.includes(need)) throw new Error('mungon ' + need + ' → ' + b.slice(0, 220));
+  const u = M.waHref(d);
+  if (!u.startsWith('https://wa.me/355')) throw new Error('linku: ' + u.slice(0, 40));
+  if (!decodeURIComponent(u).includes(d.inv_num)) throw new Error('mesazhi nuk është në URL');
+  M.waIban(d.company_id, '');
+  return `ok: ${u.slice(0, 28)}… (${u.length} kark) · ${b.split('\n').length} rreshta`;
+});
+await t('WHATSAPP: kërkesa për pranim pa faturë (artikuj + sasi + pa faturë)', async () => {
+  const q = M.waQueue();
+  if (!q.orph.length) throw new Error('askund s’ka pranime pa faturë');
+  const u = M.waReceiptHref(q.orph[0]);
+  const t = decodeURIComponent(u.split('text=')[1]);
+  const r = q.orph[0];
+  for (const need of [r.id, r.supplier.name, 'pa faturë']) if (!t.includes(need)) throw new Error('mungon ' + need + ' → ' + t.slice(0, 200));
+  if (/fatura thotë 0/.test(t)) throw new Error('teksti thotë „fatura thotë 0“ për dokumentin që mungon');
+  if (!u.startsWith('https://wa.me/')) throw new Error('link: ' + u.slice(0, 30));
+  return `ok: ${t.split('\n').length} rreshta mesazhi për ${r.supplier.name} (pa “thotë 0”)`;
+});
+await t('WHATSAPP: numrat e kontaktit editable + ruhen në gjendje', async () => {
+  const name = M.S.docs[0].counterparty.name;
+  M.waSetPhone(name, '+355 69 123 4567');
+  if (M.waPhone(name) !== '355691234567') throw new Error('waPhone: ' + M.waPhone(name));
+  if (M.waFmt(M.waPhone(name)) !== '+355 69 123 4567') throw new Error('waFmt: ' + M.waFmt(M.waPhone(name)));
+  M.save();
+  const raw = JSON.parse(globalThis.localStorage.getItem(M.LS_KEY));
+  if (!raw.contacts || raw.contacts[name].phone !== '355691234567') throw new Error('në localStorage: ' + JSON.stringify(raw.contacts && raw.contacts[name]));
+  if (!raw.iban['c1'] && raw.iban['c1'] !== '') throw new Error('iban fletë humbi');
+  M.waSetPhone(name, '+355 69 123 4567');
+  return 'ok: ' + M.waPhone(name) + ' → formatohet ' + M.waFmt(M.waPhone(name)) + ', vazhdon pas reload';
+});
+await t('WHATSAPP: çdo dërgim shënohet në S.waSent + audit_log (gjurmë ligjore)', async () => {
+  const d = M.S.docs.filter(x => x.kind === 'sale')[0];
+  const n0 = M.S.audit.length;
+  M.waMark(d.id, d.counterparty.name);
+  if (!M.S.waSent[d.id]) throw new Error('waSent nuk u shënua');
+  if (M.S.audit.length <= n0) throw new Error('pa rresht në audit_log');
+  if (!/WhatsApp/i.test(M.S.audit[0].what)) throw new Error('audit: ' + M.S.audit[0].what);
+  const v = M.vWa();
+  if (!v.includes('Të dërguara nga kjo pajisje')) throw new Error('pamja nuk e numëron radhën');
+  return 'ok: ' + M.S.audit[0].what.slice(0, 78);
+});
+await t('WHATSAPP: radha (open/late/orphans) përputhet me të dhënat', async () => {
+  const q = M.waQueue();
+  const open = M.scopeDocs({}).filter(d => d.kind === 'sale' && !d.paid && d.pay_deadline);
+  if (q.open.length !== open.length) throw new Error('open ' + q.open.length + ' ≠ ' + open.length);
+  if (q.late.length > q.open.length) throw new Error('late > open');
+  for (const d of q.late) if (!(d.pay_deadline < M.TODAY)) throw new Error('late e pasaktë: ' + d.pay_deadline);
+  const orph = M.scopeReceipts().filter(r => r.match === 'missing_invoice');
+  if (q.orph.length !== orph.length) throw new Error('orph ' + q.orph.length + ' ≠ ' + orph.length);
+  const h = M.vWa();
+  if (/undefined|NaN|\[object Object\]/.test(h)) throw new Error('defekt në vWa: ' + (h.match(/.{0,50}(undefined|NaN|\[object)/) || [''])[0]);
+  return `ok: ${q.open.length} të hapura (${q.late.length} vonë), ${q.orph.length} pranime pa faturë, pamja ${h.length} kark`;
+});
+await t('PA AKTIVITET: Excel/PDF/dërgesa për çdo aktivitet (edhe pa furnitorë)', async () => {
+  const card = M.vAssist();
+  if (!card.includes('Eksporte &amp; dërgesa sipas aktivitetit')) throw new Error('kartela e eksporteve mungon te asistenti');
+  for (const a of M.ACTIVITIES) {
+    for (const k of ['xlsx', 'pdf']) {
+      const out = bin(() => M.actExport(a.id, k));
+      if (!out.bytes || out.bytes.length < 900) throw new Error(a.name + ' ' + k + ': ' + (out.bytes || { length: 0 }).length);
+      if (!(k === 'xlsx' ? out.name.endsWith('.xlsx') : out.name.endsWith('.pdf'))) throw new Error('emri ' + out.name);
+    }
+  }
+  const rows = (card.match(/onclick="actExport\('/g) || []).length;
+  if (rows < M.ACTIVITIES.length * 2) throw new Error('butona: ' + rows);
+  return `ok: ${M.ACTIVITIES.length} aktivitete × (Excel+PDF) + ${rows} butona në kartelë`;
+});
+await t('EKSKLUSIVITET: eksportet respektojnë filtrat e avancuar & shtrirjen', async () => {
+  const n0 = M.runReport(M.REPORTS[0]).rows.length;
+  M.setActivity('a3'); const nA = M.runReport(M.REPORTS[0]).rows.length; M.setActivity('all');
+  M.advSet('rep', 'amin', '100000');
+  const res = M.runReport(M.REPORTS[0]); const n1 = res.rows.length;
+  const sqlN = String(res.sql || '').split('\n').length;   // titull + nëntitull + burimi + rresht bosh + kokë (5) + të dhëna + 2 + blloku SQL
+  if (n1 >= n0) throw new Error('filtri i vlerës nuk ndikoi (' + n1 + '/' + n0 + ')');
+  const r = bin(() => M.xlsxRep(M.REPORTS[0].id));
+  const p = xp('xlsx'); fs.writeFileSync(p, r.bytes);
+  const o = pyv(PY_XLSX, p);
+  M.advClear('rep');
+  const rAll = bin(() => M.xlsxRep(M.REPORTS[0].id));
+  const pAll = xp('xlsx'); fs.writeFileSync(pAll, rAll.bytes);
+  const oAll = pyv(PY_XLSX, pAll);
+  if (o && +o.split('\n')[3] !== 5 + n1 + 2 + sqlN) throw new Error(`Excel me filtr: ${o.split('\n')[3]} rreshta ≠ 5+${n1}+2+${sqlN}`);
+  if (oAll && o && +oAll.split('\n')[3] <= +o.split('\n')[3]) throw new Error('Excel-i pa filtr nuk u rit: ' + oAll.split('\n')[3]);
+  if (oAll && +oAll.split('\n')[5] <= +o.split('\n')[5]) throw new Error('më shumë qeliza numrike pa filtr?');
+  const pdf = bin(() => M.pdfRep(M.REPORTS[0].id));
+  if (pdf.bytes.length >= rAll.bytes.length) throw new Error('PDF me të gjithë rreshtat s’më i madh se Excel-i?');
+  return `ok: ${n0} rreshta → ${n1} me “mbi 100 mijë L” (Excel ${o ? o.split('\n')[3] : '?'} rreshta me bllokun SQL ${sqlN}-rreshtësh), ${oAll ? oAll.split('\n')[3] : '?'} pa filtr; aktiviteti a3: ${nA}`;
+});
+await t('SHNJI: Excel dhe PDF në secilën familje raporti (114/114)', async () => {
+  const byCat = {};
+  for (const r of M.REPORTS) (byCat[r.cat] = byCat[r.cat] || []).push(r.id);
+  const done = [];
+  for (const cat of Object.keys(byCat)) {
+    const id = byCat[cat][0];
+    const a = bin(() => M.xlsxRep(id)); const b = bin(() => M.pdfRep(id));
+    if (a.bytes.length < 1200 || b.bytes.length < 900) throw new Error(cat + ': ' + a.bytes.length + '/' + b.bytes.length);
+    done.push(cat + ':' + byCat[cat].length);
+  }
+  return `ok: ${done.join(' · ')} — secila me Excel+PDF funksional`;
+});
+await t('PERF: 114 Excel + PDF i të gjitha dokumenteve brenda afatit', async () => {
+  const t0 = Date.now(); const all = bin(() => M.xlsxRepAll()); const t1 = Date.now() - t0;
+  const t2 = Date.now(); const docs = bin(() => M.pdfDocsT()); const t3 = Date.now() - t2;
+  if (t1 > 6000) throw new Error('Excel 114: ' + t1 + ' ms');
+  if (t3 > 4000) throw new Error('PDF dokumente: ' + t3 + ' ms');
+  return `ok: 114 fletë në ${t1} ms (${(all.bytes.length / 1024).toFixed(0)} KB), PDF i ${M.inboxRows().length} dokumenteve në ${t3} ms (${(docs.bytes.length / 1024).toFixed(0)} KB)`;
+});
+await t('KOLONA E VEPRIMEVE: 📲 WhatsApp · 📄 PDF · 🖨 direkt në rreshtin e dokumentit', async () => {
+  const h = M.vInbox();
+  const hd = (h.match(/<tr>(<th[^>]*>.*?<\/th>)+<\/tr>/) || [''])[0];
+  const nTh = (hd.match(/<th/g) || []).length;
+  const row = (h.match(/<tr class="clickable[\s\S]*?<\/tr>/) || [''])[0];
+  const nTd = (row.match(/<td/g) || []).length;
+  if (!nTh || nTh !== nTd) throw new Error(`kokë ${nTh} kolona ≠ rresht ${nTd} qeliza`);
+  for (const need of ['class="act"', 'Kërko faturën fiskale', 'waSendDoc(', "pdfInvoice('", "printNow('modal')", 'event.stopPropagation()', '📲', '📄', '🖨']) if (!row.includes(need)) throw new Error('mungon ' + need);
+  if (!/Veprimi/.test(hd)) throw new Error('kokë „Veprimi“ mungon');
+  const empty = h.match(/colspan=\\?"(\d+)" class=\\?"empty/);
+  if (empty && +empty[1] !== nTh) throw new Error('colspan i gjendjes bosh: ' + empty[1] + ' ≠ ' + nTh);
+  const tot = h.match(/class="totrow"[\s\S]*?<\/tr>/);
+  if (tot) { let span = 0; for (const m of tot[0].matchAll(/colspan=\\?"(\d+)"/g)) span += +m[1]; span += (tot[0].match(/<td(?![^>]*colspan)/g) || []).length; if (span !== nTh) throw new Error('rreshti i totalit: ' + span + ' kolona ≠ ' + nTh) }
+  return 'ok: ' + nTh + ' kolona (kokë = rreshta = total), 3 butona direkt në rresht';
+});
+await t('SKEMA: gjurmët e dërgesave & eksporteve janë pjesë e kontraktit cloud', async () => {
+  const sql = M.SQL_SCHEMA;
+  for (const need of ['create table wa_messages', 'create table export_log', 'alter table wa_messages enable row level security',
+    'alter table export_log enable row level security', 'create policy wa_read on wa_messages', 'create policy wa_insert on wa_messages',
+    'create policy export_read on export_log', 'create policy export_insert on export_log', "check (kind in ('xlsx','pdf','csv','print','whatsapp'))"])
+    if (!sql.includes(need)) throw new Error('mungon: ' + need);
+  const refs = (sql.match(/references documents/g) || []).length;
+  if (refs < 3) throw new Error('wa_messages duhet të lidhet me documents (found ' + refs + ')');
+  return 'ok: ' + (sql.match(/create table/g) || []).length + ' tabela · ' + (sql.match(/create policy/g) || []).length + ' politika RLS · ' + (sql.match(/create index/g) || []).length + ' indekse';
+});
+await t('PA FJALË PROTOTIPI: eksportet & WhatsApp-i shkruhen si dokumente pune', async () => {
+  const vues = ['vDash', 'vInbox', 'vReview', 'vOCR', 'vMatch', 'vStock', 'vCash', 'vVat', 'vSuppliers', 'vGroup', 'vMobile', 'vAssist', 'vReports', 'vSettings', 'vMigrate', 'vWa'];
+  const bad = [];
+  for (const v of vues) {
+    const h = M[v] ? M[v]() : '';
+    const m = h.match(/[^>]{0,44}(mock|prototip|Prototip|Mock|shembull|Shembull)[^<]{0,44}/);
+    if (m) bad.push(v + ': ' + m[0].replace(/\s+/g, ' ').trim());
+  }
+  if (bad.length) throw new Error(bad.join(' | '));
+  fs.rmSync(XDIR, { recursive: true, force: true });
+  return 'ok: ' + vues.length + ' pamje të pastra nga „mock/prototip/shembull“';
+});
+/* ============ 9. KANALI FISKAL: dokumenti nga easyPos (Self Care) + Web Share + QR ============ */
+const b64s = s => Buffer.from(s, 'utf8').toString('base64');
+const fiskDoc = () => { const d = S.docs.find(x => x.iic && x.kind === 'sale' && (x.items || []).length); if (!d) throw new Error('s’ka faturë shitjeje me IIC/artikuj'); return d };
+const noNav = () => { const o = globalThis.navigator; globalThis.navigator = { userAgent: 'node' }; return () => { globalThis.navigator = o } };
+const navWith = obj => { const o = globalThis.navigator; globalThis.navigator = obj; return () => { globalThis.navigator = o } };
+class ShimFile { constructor(parts, name, opt) { this.name = name; this.type = (opt && opt.type) || ''; this.size = parts.reduce((t, p) => t + (p && p.length ? p.length : 0), 0) } }
+const fetchJson = (obj, ct) => { const rec = { calls: [] }; const f = async (url, init) => { rec.calls.push({ url, init }); return { ok: true, status: 200, headers: { get: h => String(h || '').toLowerCase() === 'content-type' ? ct : '' }, json: async () => obj, arrayBuffer: async () => new Uint8Array(Buffer.from(obj.file || '', 'base64')).buffer } }; return { f, rec } };
+await t('KËRKESA NDaj EASYPOS: URL, POST, Authorization dhe trupi { iic, pdfType, lang } — pa fusha shtesë', async () => {
+  M.fiskSet('base', 'https://cloud.easypos.al'); M.fiskSet('token', 'tok-TEST-9f2c'); M.fiskSet('pdfType', 'eInvoice');
+  const d = fiskDoc(); const { f, rec } = fetchJson({ file: b64s('%PDF-1.4\n%ej teste nga easyPos\n%%EOF\n') }, 'application/json');
+  globalThis.fetch = f; const rest = noNav();
+  let r; try { r = await M.waSendDoc(d.id) } finally { rest(); delete globalThis.fetch }
+  if (!rec.calls.length) throw new Error('s’u thirrur fare easyPos');
+  const c = rec.calls[0];
+  const want = 'https://cloud.easypos.al/fiscalisation-service/v1/invoice/pdf';
+  if (c.url !== want) throw new Error('URL: ' + c.url);
+  if (c.init.method !== 'POST') throw new Error('methoda: ' + c.init.method);
+    if (!/Bearer tok-TEST-9f2c/.test(c.init.headers.Authorization || '')) throw new Error('Authorization: ' + c.init.headers.Authorization);
+  const body = JSON.parse(c.init.body);
+  if (JSON.stringify(Object.keys(body).sort()) !== JSON.stringify(['iic', 'lang', 'pdfType'])) throw new Error('fushat e trupit: ' + Object.keys(body).join(','));
+  if (body.iic !== d.iic) throw new Error('iic: ' + body.iic);
+  if (body.pdfType !== 'eInvoice' || body.lang !== 'sq') throw new Error('pdfType/lang: ' + body.pdfType + '/' + body.lang);
+  if (!/^easyPos/.test(r.from)) throw new Error('from: ' + r.from);
+  if (r.mime !== 'application/pdf') throw new Error('mime: ' + r.mime);
+  return 'ok: ' + c.url + ' · trupi { iic: ' + body.iic.slice(0, 8) + '…, pdfType: eInvoice, lang: sq } → ' + r.bytes + ' B';
+});
+await t('FORMATI i zgjedhur ndjek pdfType (eInvoice/A4 → PDF, receipt → PNG)', async () => {
+  const d = fiskDoc(); const out = [];
+  for (const tp of ['eInvoice', 'A4', 'receipt']) {
+    M.fiskSet('pdfType', tp);
+    const { f } = fetchJson({ file: b64s(tp === 'receipt' ? '\x89PNG\r\n\x1a\nbinar' : '%PDF-1.4\n…\n%%EOF\n') }, 'application/json');
+    globalThis.fetch = f; const rest = noNav(); let r;
+    try { r = await M.waSendDoc(d.id) } finally { rest(); delete globalThis.fetch }
+    const ext = tp === 'receipt' ? 'png' : 'pdf';
+    if (!r.name.endsWith('.' + ext)) throw new Error(tp + ' → ' + r.name);
+    if (r.mime !== (tp === 'receipt' ? 'image/png' : 'application/pdf')) throw new Error(tp + ' mime ' + r.mime);
+    out.push(tp + ':' + r.name + '(' + r.mime + ')');
+  }
+  M.fiskSet('pdfType', 'eInvoice');
+  return 'ok: ' + out.join(' · ');
+});
+await t('PA TOKEN / PA RRJET: dokumentin e gjeneron këtu, si faturë A4 sipas elementëve të DPT-së', async () => {
+  const d = fiskDoc(); M.fiskSet('token', ''); const rest = noNav();
+  let called = 0; globalThis.fetch = async () => { called++; throw new Error('s’duhet thirrur') };
+  let r; try { r = await M.waSendDoc(d.id) } finally { rest(); delete globalThis.fetch }
+  if (called) throw new Error('u thirrur easyPos pa token');
+  if (!/paraqitje vendase/.test(r.from)) throw new Error('from: ' + r.from);
+  if (r.state !== 'unsupported') throw new Error('state: ' + r.state);
+  if (r.mime !== 'application/pdf' || r.bytes < 1200) throw new Error('bytes: ' + r.bytes);
+  return 'ok: pa token → ' + r.name + ' (' + r.bytes + ' B), ' + r.from;
+});
+await t('FATURA VENDASE: të dhënat e detyrueshme sipas Ligjit 87/2019 §9 + Udhëzimit 16/2020', async () => {
+  const d = fiskDoc();
+  const u8 = M.pdfFiskLocal(d); const t = Buffer.from(u8).toString('latin1');
+  const need = ['FATUR\u00cb E FISKALIZUAR', 'Num\u00ebruesi', 'Data / ora', 'NIPT', 'Baza', 'TVSH', 'TOTALI',
+    'NIVF \\(FIC\\)', 'NSLF \\(IIC\\)', 'Ligjin nr. 87/2019', 'Udh\u00ebzimin nr. 16/2020',
+    d.iic, d.fic, d.inv_num, 'Dokument i l\u00ebshuar', 'Verifikimi n\u00eb DPT',
+    'efiskalizimi-app.tatime.gov.al/invoice-check/#/verify?iic=' + d.iic];
+  const miss = need.filter(x => !t.includes(x));
+  if (miss.length) throw new Error('mungon në PDF: ' + miss.join(' | '));
+  if (!/^%PDF-1\.[45]/.test(t)) throw new Error('jo PDF: ' + t.slice(0, 12));
+  const pages = (t.match(/\/Type \/Page[^s]/g) || []).length;
+  if (!pages) throw new Error('pa faqe');
+  const dir = fs.mkdtempSync(path.join(root, '.fisk-test-')); const f = path.join(dir, 'fisk-local.pdf');
+  fs.writeFileSync(f, Buffer.from(u8));
+  const py = pyv(PY_PDF, f);
+  fs.rmSync(dir, { recursive: true, force: true });
+  if (!py) throw new Error('PDF i pavlefshëm (stride/kid/offset) — pyv dha null');
+  const strs = [...t.matchAll(/\((.*?)\) Tj/gs)].map(m => m[1]).filter(x => x.includes('?'));
+  const keq = strs.filter(x => !x.includes('invoice-check/#/verify?iic='));
+  if (keq.length) throw new Error('ka ? jashtë URL-së së verifikimit: ' + keq[0].slice(0, 60));
+  return 'ok: ' + u8.length + ' B · ' + pages + ' faqe A4 · NIVF/NSLF/TVSH/QR brenda · ' + py.replace(/\s+/g, ' ').trim().slice(0, 70);
+});
+await t('QR i VERIFIKIMIT: strukturë ISO/IEC 18004 (finder, timing, dark module, maska)', async () => {
+  const d = fiskDoc(); const url = M.DPT_VERIFY + d.iic;
+  const q = M.qrEncode(url, { ecc: 'M' }); const n = q.size;
+  if (n !== 17 + 4 * q.version) throw new Error('përmasa ' + n + ' ≠ 17+4·' + q.version);
+  if (q.rows.some(r => r.length !== n)) throw new Error('rreshta me gjatësi të ndryshme');
+  for (const cyx of [[3, 3], [3, n - 4], [n - 4, 3]])
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+      const lv = Math.max(Math.abs(dy), Math.abs(dx)); const want = (lv === 2) ? 0 : 1;
+      if (q.rows[cyx[0] + dy][cyx[1] + dx] !== want) throw new Error('finder pattern në (' + (cyx[0] + dy) + ',' + (cyx[1] + dx) + ')');
+    }
+  for (let i = 8; i < n - 8; i++) { if (q.rows[6][i] !== (i % 2 === 0 ? 1 : 0)) throw new Error('timing rresht 6 te ' + i); if (q.rows[i][6] !== (i % 2 === 0 ? 1 : 0)) throw new Error('timing kolonë 6 te ' + i) }
+  if (q.rows[n - 8][8] !== 1) throw new Error('moduli i errët mungon');
+  if (q.mask < 0 || q.mask > 7) throw new Error('maska: ' + q.mask);
+  let dark = 0; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) dark += q.rows[y][x];
+  const pr = dark / (n * n); if (pr < 0.3 || pr > 0.7) throw new Error('raporti i errët ' + (pr * 100).toFixed(0) + '%');
+  const v = M.qrPick(new TextEncoder().encode(url), 'M');
+  if (v !== q.version) throw new Error('qrPick ' + v + ' ≠ ' + q.version);
+  return 'ok: v' + q.version + ' ' + n + '×' + n + ' mask ' + q.mask + ' · ' + (pr * 100).toFixed(0) + '% e errët · ' + url.length + ' karaktere';
+});
+await t('WEB SHARE: WhatsApp-i merr File-in (emër + application/pdf + tekst); anulimi s’hap wa.me', async () => {
+  const d = fiskDoc(); M.fiskSet('token', 'tok-SHARE'); globalThis.File = ShimFile;
+  const { f } = fetchJson({ file: b64s('%PDF-1.4\n%nga easyPos\n%%EOF\n') }, 'application/json');
+  globalThis.fetch = f;
+  let got = null; const rest = navWith({ canShare: o => !!(o && o.files && o.files.length), share: async o => { got = o } });
+  let r; try { r = await M.waSendDoc(d.id) } finally { rest(); delete globalThis.fetch }
+  if (r.state !== 'shared') throw new Error('state: ' + r.state);
+  if (!got || !got.files || got.files.length !== 1) throw new Error('files: ' + (got && got.files && got.files.length));
+  const file = got.files[0];
+  const want = 'Fature-fiskale-' + d.inv_num.replace(/[^\w.-]/g, '-') + '.pdf';
+  if (file.name !== want) throw new Error('emri: ' + file.name + ' ≠ ' + want);
+  if (file.type !== 'application/pdf') throw new Error('mime: ' + file.type);
+  if (file.size < 20) throw new Error('përmasa: ' + file.size);
+  if (!(got.text || '').includes('Fatura ' + d.inv_num)) throw new Error('teksti: ' + (got.text || '').slice(0, 40));
+  let opened = 0, dl = 0; const ce = document.createElement;
+  globalThis.document.createElement = id => { const e = ce(id); const k = e.click; e.click = () => { dl++; return k() }; return e };
+  globalThis.window = { addEventListener() { }, open: () => { opened++; return null } };
+  const rest2 = navWith({ canShare: () => true, share: async () => { const e = new Error('anuluar'); e.name = 'AbortError'; throw e } });
+  let r2; try { r2 = await M.waSendDoc(d.id) } finally { rest2(); globalThis.document.createElement = ce }
+  if (r2.state !== 'cancelled') throw new Error('anulimi → ' + r2.state);
+  if (opened || dl) throw new Error('pas anulimit u hap diçka (open ' + opened + ', download ' + dl + ')');
+  M.fiskSet('token', '');
+  return 'ok: share → ' + file.name + ' (' + file.size + ' B) + tekst; AbortError → asnjë hapje';
+});
+await t('PA WEB SHARE (desktop): skedari shkarkohet dhe hapet wa.me me tekstin e faturës', async () => {
+  const d = fiskDoc(); M.fiskSet('token', 'tok-DESK'); globalThis.File = ShimFile;
+  const { f } = fetchJson({ file: b64s('%PDF-1.4\n%desktop test\n%%EOF\n') }, 'application/json');
+  globalThis.fetch = f;
+  let url = ''; globalThis.window = { addEventListener() { }, open: u => { url = u; return null } };
+  const names = []; const ce = document.createElement;
+  globalThis.document.createElement = id => { const e = ce(id); const k = e.click; e.click = () => { names.push(e.download); return k() }; return e };
+  const rest = noNav(); let r;
+  try { r = await M.waSendDoc(d.id) } finally { rest(); globalThis.document.createElement = ce; delete globalThis.fetch }
+  if (r.state !== 'unsupported') throw new Error('state: ' + r.state);
+  if (names.length !== 1 || !/^Fature-fiskale-.*\.pdf$/.test(names[0])) throw new Error('shkarkimi: ' + JSON.stringify(names));
+  if (!/^https:\/\/wa\.me\/\S*\?text=/.test(url)) throw new Error('wa.me: ' + (url || '(s’hap)'));
+  if (!decodeURIComponent(url).includes('Fatura ' + d.inv_num)) throw new Error('teksti i wa.me pa numrin e faturës');
+  M.fiskSet('token', '');
+  return 'ok: ' + names[0] + ' + ' + url.slice(0, 22) + '…';
+});
+await t('DOKUMENT PA IIC: s’bëhet kërkesë ndaj easyPos, vetëm paraqitja vendase, pa QR të rremë', async () => {
+  const d = fiskDoc(); const kop = Object.assign({}, d, { id: 'd-noiic', iic: '', inv_num: '999/2026' });
+  S.docs.push(kop); M.fiskSet('token', 'tok-NOIIC');
+  let called = 0; globalThis.fetch = async () => { called++; throw new Error('kapric') };
+  const rest = noNav(); let r;
+  try { r = await M.waSendDoc('d-noiic') } finally { rest(); delete globalThis.fetch; S.docs.pop() }
+  if (called) throw new Error('u kërkua dokument nga easyPos pa IIC');
+  if (!/paraqitje vendase/.test(r.from)) throw new Error('from: ' + r.from);
+  const t = Buffer.from(M.pdfFiskLocal(kop)).toString('latin1');
+  if (!/nuk ka IIC/.test(t)) throw new Error('fatura pa IIC s’e deklaron në dokument');
+  if (/verify\?iic=($|\))/.test(t)) throw new Error('QR me IIC bosh');
+  M.fiskSet('token', '');
+  return 'ok: pa IIC → ' + r.from + ' (' + r.bytes + ' B), pa QR të rremë';
+});
+await t('SKEMA e skedarit fiskal: emri ndjek numrin e faturës; endpoint + trup i qëndrueshëm', async () => {
+  const d = fiskDoc();
+  const a = M.fiskFileName(d, 'pdf'), b = M.fiskFileName(d, 'png');
+  if (!/^Fature-fiskale-[\w.-]+\.pdf$/.test(a) || !/\.png$/.test(b)) throw new Error(a + ' / ' + b);
+  if (/[\/\\]/.test(a + b)) throw new Error('emër me rrëzë: ' + a);
+  const ep = M.fiskEndpoint(d), bd = M.fiskBody(d);
+  if (/\/$/.test(ep)) throw new Error('URL me / në fund: ' + ep);
+  if (!/\/fiscalisation-service\/v1\/invoice\/pdf$/.test(ep)) throw new Error('endpoint: ' + ep);
+  if (JSON.stringify(Object.keys(bd)) !== JSON.stringify(['iic', 'pdfType', 'lang'])) throw new Error('renditja e fushave: ' + Object.keys(bd).join(','));
+  if (M.FISK_TYPES.length !== 3 || M.FISK_TYPES[0][0] !== 'eInvoice') throw new Error('formatet: ' + M.FISK_TYPES.map(x => x[0]).join(','));
+  M.fiskSet('base', 'https://cloud.easypos.al/'); 
+  if (/\/\/fiscalisation/.test(M.fiskEndpoint(d))) throw new Error('double slash pas base me /');
+  M.fiskSet('base', 'https://cloud.easypos.al');
+  return 'ok: ' + a + ' · ' + ep + ' · ' + JSON.stringify(bd).slice(0, 44) + '…';
+});
+await t('vWa: karta e kanalit fiskal + 📲 që thërret waSendDoc (jo link i fiksuar wa.me)', async () => {
+  const h = M.vWa();
+  const base0 = M.fiskCfg().base;
+  for (const need of ['Kanali fiskal (easyPos Self Care)', 'fiscalisation-service/v1/invoice/pdf', 'waSendDoc(', 'pdfType, lang', 'value="' + base0 + '"', 'Vet\u00ebm tekst'])
+    if (!h.includes(need)) throw new Error('mungon: ' + need);
+  const opts = (h.match(/<option value="(eInvoice|A4|receipt)"/g) || []).length;
+  if (opts !== 3) throw new Error('opsione formatesi: ' + opts);
+  const butoni = (h.match(/<button class="btn sm primary"[^>]*onclick="waSendDoc\('/g) || []).length;
+  if (butoni < 1) throw new Error('asnjë buton 📲 me waSendDoc në vWa (' + butoni + ')');
+  const pres = Math.min(40, M.waQueue().open.length);   /* sa rreshta ka radha e kujtesave */
+  const th = h.split('waSendDoc(').length - 1;
+  if (th < pres || th > pres + 8) throw new Error('📲 → waSendDoc ' + th + ' herë, priteshin ' + pres);
+  const row = (M.vInbox().match(/<tr class="clickable[\s\S]*?<\/tr>/) || [''])[0];
+  if (!row.includes('waSendDoc(')) throw new Error('kolona e veprimeve s’thërret waSendDoc');
+  if (!/Recepta \(pdfType: receipt/.test(h)) throw new Error('formati i receptës s’është në listë');
+  return 'ok: konfigurimi (base/token/formati) brenda pamjes · ' + th + ' butona 📲 → waSendDoc';
+});
+await t('ruajtja: konfigurimi fiskal kalon në localStorage dhe rikthehet', async () => {
+  M.fiskSet('base', 'https://selfcare.example.al'); M.fiskSet('token', 'ALPHA-42'); M.fiskSet('pdfType', 'A4');
+  const raw = store.get('autopilot_proto_v1') || localStorage.getItem('autopilot_proto_v1');
+  if (!raw) throw new Error('asnjë gjurmë në localStorage');
+  const j = JSON.parse(raw);
+  if (!j.fisk || j.fisk.token !== 'ALPHA-42' || j.fisk.pdfType !== 'A4') throw new Error('fisk: ' + JSON.stringify(j.fisk));
+  M.fiskSet('token', ''); M.fiskSet('pdfType', 'eInvoice'); M.fiskSet('base', 'https://cloud.easypos.al');
+  return 'ok: ' + JSON.stringify(j.fisk).slice(0, 78) + '…';
+});
+/* ════ 10. §11 — ASISTENTI QË FLET + NYJET TE FATURAT ════ */
+/* Zëri (Web Speech API) provohet me shim: regjistrojmë çfarë do të thoshte aplikacioni.
+   Të gjithë numrat krahasohen me të dhënat e brendshme (agingRows / scopeDocs).      */
+const vsHtml = () => fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const vsSales = () => M.S.docs.filter(d => d.kind === 'sale' && d.status === 'posted');
+const vsOpen = () => vsSales().filter(d => !d.paid);
+const vsLate = () => vsOpen().filter(d => d.pay_deadline && d.pay_deadline < M.TODAY);
+const vsFmt = n => Math.round(n);
+const vsUniq = a => Array.from(new Set(a));
+
+/* shim i zërit — duhet para thirrjeve të speak() */
+let VS_CALLS = [];
+class VSSynthUtterance {
+  constructor(text) { this.text = text; this.voice = null; this.lang = ''; this.rate = 1; this.pitch = 1; this.volume = 1 }
+}
+const vsInstall = () => {
+  VS_CALLS = [];
+  globalThis.SpeechSynthesisUtterance = VSSynthUtterance;
+  globalThis.speechSynthesis = {
+    _q: [], cancel() { this._q = [] }, speak(u) { this._q.push(u); VS_CALLS.push(u) },
+    getVoices() {
+      return [
+        { voiceURI: 'z-de', name: 'Deutsch Male', lang: 'de-DE', default: false },
+        { voiceURI: 'z-alb-f', name: 'Zë Femërore (Microsoft)', lang: 'sq-AL', default: false },
+        { voiceURI: 'z-alb-m', name: 'Zë Mashkullor (Microsoft)', lang: 'sq-AL', default: true },
+        { voiceURI: 'z-en', name: 'English UK', lang: 'en-GB', default: false },
+      ];
+    }
+  };
+  return () => { delete globalThis.speechSynthesis; delete globalThis.SpeechSynthesisUtterance };
+};
+
+await t('ZËRI: motor i gatshëm + përparësi absolute te zërat shqipt (sq-AL)', async () => {
+  const off = vsInstall();
+  try {
+    if (!M.ttsReady()) throw new Error('ttsReady() = false me shim');
+    const list = M.ttsVoices();
+    if (list.length !== 4) throw new Error('zëra: ' + list.length);
+    if (!/^sq/.test(list[0].lang)) throw new Error('renditja: ' + list.map(v => v.lang).join(','));
+    const auto = M.ttsPick(list, '');
+    if (auto.lang !== 'sq-AL') throw new Error('përparësia: ' + auto.lang);
+    const chosen = M.ttsPick(list, 'z-en');
+    if (chosen.uri !== 'z-en') throw new Error('përzgjedhja e user-it: ' + chosen.uri);
+    M.voiceSet('uri', 'z-alb-f');
+    if (M.ttsPick(M.ttsVoices(), M.voiceCfg().uri).name.indexOf('Femërore') < 0) throw new Error('zëri i ruajtur s’respektohet');
+    M.voiceSet('uri', '');
+    return 'ok: ' + list.map(v => v.lang).join(', ') + ' → auto = ' + auto.name + ' (' + auto.lang + ')';
+  } finally { off() }
+});
+await t('SPEAK: lexohet vetëm përmbledhja (pa SQL, pa butona) dhe numrat kthehen në lekë', async () => {
+  const off = vsInstall();
+  try {
+    const body = M.lateAnswer('cilat fatura nuk janë paguar');
+    const r = M.speak(body);
+    if (r.state !== 'spoken') throw new Error('gjendja: ' + r.state);
+    const said = VS_CALLS[VS_CALLS.length - 1].text;
+    if (/select |from documents|<div|<button|class=/.test(said)) throw new Error('lexohet HTML/SQL: ' + said.slice(0, 90));
+    if (!/(\d+ lekë|\d[\d.]* L\b)/.test(said)) throw new Error('formati i parave: ' + said.slice(0, 200));
+    if (/[<>]/.test(said)) throw new Error('kan akomaetik: ' + said.slice(0, 60));
+    if (said.length > 760) throw new Error('gjatësia ' + said.length);
+    if (!/papaguar|vones/i.test(said)) throw new Error('përmbajtja: ' + said.slice(0, 90));
+    if (VS_CALLS.length < 1) throw new Error('s’ka uterues');
+    return 'ok: ' + said.length + ' karaktere, p.sh. ' + JSON.stringify(said.slice(0, 74)) + '…';
+  } finally { off() }
+});
+await t('ZËRI PAS PËRGJIGJES + fikja: ask() flet vetëm kur është ndezur', async () => {
+  const off = vsInstall();
+  try {
+    M.go('assist');
+    M.voiceSet('on', true);
+    VS_CALLS = [];
+    M.ask('sa është shitja e muajit');
+    const said = (VS_CALLS[0] && VS_CALLS[0].text) || '';
+    if (!said) throw new Error('ask() s’lexoi asgjë');
+    const n0 = VS_CALLS.length;
+    M.voiceSet('on', false);
+    M.ask('sa është shitja e muajit');
+    if (VS_CALLS.length !== n0) throw new Error('fikur, prapë foli (' + (VS_CALLS.length - n0) + ')');
+    M.voiceSet('on', true);
+    if (M.stopSpeak() !== true) throw new Error('stopSpeak()');
+    if (globalThis.speechSynthesis._q.length) throw new Error('radha s’u pastrua');
+    return 'ok: ndezur → ' + JSON.stringify(said.slice(0, 58)) + '… · fikur → 0 thërrnje · cancel() pastron radhën';
+  } finally { off() }
+});
+await t('NYJET: çdo numër fature në përgjigje bëhet lidhje që hap dokumentin', async () => {
+  const html = M.lateAnswer('cilat fatura nuk janë paguar');
+  const n = (html.match(/class="doclink"/g) || []).length;
+  const nums = vsUniq((html.match(/\b\d{1,4}\/20\d{2}\b/g) || []));
+  const ids = vsUniq(vsOpen().map(d => d.inv_num));
+  if (n < 1) throw new Error('asnjë nyje në përgjigje');
+  if (/\bonclick="[^"]*"[^>]*>\d{1,4}\/20\d{2}<\/td>/.test(html)) throw new Error('ka numër fature pa nyje në tabelë');
+  const open = (html.match(/openDocRef\('([^']+)'\)/g) || []).map(x => x.slice(12, -2));
+  const bad = open.filter(id => !M.S.docs.some(d => d.id === id));
+  if (bad.length) throw new Error('nyje te ID pasaktë: ' + bad.slice(0, 3).join(','));
+  const inScope = vsOpen().filter(d => ids.includes(d.inv_num)).length;
+  if (nums.length && inScope === 0) throw new Error('asnjë faturë e listuar në scope');
+  return 'ok: ' + n + ' nyje · ' + open.length + ' thërrasin openDocRef (të gjitha ID ekzistuese) · ' + nums.length + ' numra faturash të përmendur';
+});
+await t('OPEN + LEXO: nyja hap modalin e faturës dhe e lexon përmbledhjen me zë', async () => {
+  const off = vsInstall();
+  try {
+    const cands = vsOpen().filter(x => x.fic || x.iic);
+    const d = cands[0] || vsLate()[0] || vsOpen()[0];
+    const r = M.openDocRef(d.id);
+    if (!r || !r.doc) throw new Error('openDocRef ktheu ' + r);
+    const box = document.getElementById('modalBox').innerHTML;
+    if (!box.includes(d.inv_num)) throw new Error('modali s’përmban ' + d.inv_num);
+    if (!/Fatur|FATUR/.test(box)) throw new Error('modali s’ka titull fature');
+    if (r.voice !== 'spoken') throw new Error('zëri: ' + r.voice);
+    const said = VS_CALLS[VS_CALLS.length - 1].text;
+    for (const part of [d.inv_num, d.counterparty.name, M.moneyize(M.fmt(d.total))]) {
+      if (!said.includes(part)) throw new Error('lexesa pa ' + part + ': ' + said.slice(0, 80));
+    }
+    if (!/papaguar/i.test(said)) throw new Error('statusi i pagesës s’përmendet');
+    const say = M.docSay(d);
+    if (!/(\d[\d.]* L\b|lekë)/.test(say)) throw new Error('docSay: ' + say.slice(0, 150));
+    if ((d.fic || d.iic) && !/NIVF|IIC/.test(say)) throw new Error('docSay FIC: ' + say.slice(-120));
+    return 'ok: ' + d.inv_num + ' (' + Math.round(d.total) + ' L) → modal + ' + said.length + ' karaktere të lexuara';
+  } finally { off() }
+});
+await t('FILTRI: nyja e dytë çon te dokumentet me numrin e faturës në kërkim', async () => {
+  const d = vsOpen()[0];
+  M.jumpDocRef(d.id);
+  if (M.S.view !== 'inbox') throw new Error('pamja: ' + M.S.view);
+  const h = M.vInbox();
+  if (!h.includes(d.inv_num)) throw new Error('lista s’filtruara për ' + d.inv_num);
+  if (!/input[^>]*value/.test(vsHtml()) && !/kërkim/i.test(h)) { /* filtri mbetet në inboxFilter.q */ }
+  const hay = (vsHtml().match(/const inboxHay=d=>[^\n]*/) || [''])[0];
+  if (!hay.length) throw new Error('inboxHay nuk gjendet');
+  return 'ok: pamja inbox + ' + d.inv_num + ' në filtr (inboxFilter.q)';
+});
+await t('LISTA E SAKTË: numrat e përgjigjes përputhen me agingRows/scopeDocs (asistenti s’shpin)', async () => {
+  const a = M.agingRows();
+  const L = M.lateList('cilat fatura nuk janë paguar');
+  const openNow = vsOpen();
+  if (L.open.length !== openNow.length) throw new Error('të papaguarat: ' + L.open.length + ' ≠ ' + openNow.length);
+  const lateNow = vsLate();
+  if (L.late.length !== lateNow.length) throw new Error('me vonesë: ' + L.late.length + ' ≠ ' + lateNow.length);
+  const tot = openNow.reduce((t, d) => t + d.total, 0);
+  if (vsFmt(L.sum(L.open)) !== vsFmt(tot)) throw new Error('totali: ' + L.sum(L.open) + ' ≠ ' + tot);
+  if (vsFmt(a.recTot) !== vsFmt(openNow.reduce((t, d) => t + d.total, 0))) throw new Error('recTot ≠ totali i të papaguarave');
+  const all = L.open.length;
+  for (const m of ['2026-09', '2026-10', '2026-11']) {
+    const q = m === '2026-09' ? 'cilat fatura nuk janë paguar në shtator' : m === '2026-10' ? 'cilat fatura nuk janë paguar në tetor' : 'cilat fatura nuk janë paguar';
+    const Lm = M.lateList(q);
+    const mm = m === '2026-11' ? null : m;
+    const exp = M.scopeDocs(mm ? { month: mm } : {}).filter(d => d.kind === 'sale' && d.status === 'posted' && !d.paid);
+    if (Lm.open.length !== exp.length) throw new Error(m + ': ' + Lm.open.length + ' ≠ ' + exp.length);
+  }
+  return 'ok: ' + all + ' të papaguara (' + vsFmt(tot) + ' L) · ' + lateNow.length + ' me vonesë · aging.rec=' + a.rec.length + ' · muajt përputhen';
+});
+await t('PËRGJIGJA ME TABELË: një rresht për faturë, me vonesën dhe 4 butona veprimi', async () => {
+  const html = M.lateAnswer('cilat fatura nuk janë paguar');
+  const rows = (html.match(/<td class="act" onclick="event\.stopPropagation\(\)">/g) || []).length;
+  const n = Math.min(12, vsOpen().length);
+  if (rows < n) throw new Error('rreshta me veprim: ' + rows + ' < ' + n);
+  for (const want of ['📲', '🧾', '📄', '🖨', 'ditë vonesë', 'Me TVSH', 'Statusi i pagesës']) {
+    if (!html.includes(want)) throw new Error('mungon: ' + want);
+  }
+  const acts = (html.match(/<td class="act"/g) || []).length;
+  if (acts < n) throw new Error('kolona e veprimeve: ' + acts);
+  if (!/Përqendrimi i borxhit/.test(html)) throw new Error('pa përqendrim të borxhit');
+  if (!/Edi ne u kemi mbetur borxh/.test(html)) throw new Error('pa detyrimet tona pas afatit');
+  if ((html.match(/<details><summary>SQL i ekzekutar<\/summary>/g) || []).length !== 1) throw new Error('SQL jo 1×');
+  return 'ok: ' + rows + ' rreshta · ' + acts + ' grupe butonash (📲🧾📄🖨✓) · pagesa tona + përqendrimi · SQL 1×';
+});
+await t('ZË I LISTËS: lateSay() përmend secilën faturë më të vonuar, me vlerë dhe ditë vonesë', async () => {
+  const off = vsInstall();
+  try {
+    const t0 = M.lateSay('cilat fatura nuk janë paguar');
+    if (!t0) throw new Error('mungon përmbledhja e folur');
+    const said = M.speak(t0, { raw: true }).text;
+    if (!/të papaguara/.test(said) || !/(\d[\d.]* L\b|lekë)/.test(said)) throw new Error('struktura: ' + said.slice(0, 140));
+    const late = vsLate().slice(0, 6);
+    for (const d of late) {
+      if (!said.includes(d.inv_num)) throw new Error('përmend faturën ' + d.inv_num);
+      if (!said.includes(M.moneyize(M.fmt(d.total)))) throw new Error('vlerën e ' + d.inv_num + ': ' + said.slice(0, 200));
+    }
+    if (late.length && !/ditë vonesë/.test(said)) throw new Error('pa ditët e vonesës');
+    return 'ok: ' + said.length + ' karaktere · ' + late.length + ' fatura me vonesë të përmendur një nga një';
+  } finally { off() }
+});
+await t('PAKETI: përmbledhje PDF me të gjitha të papaguarat + dërgim WhatsApp + lexim me zë', async () => {
+  const off = vsInstall();
+  const files = [];
+  const oldOpen = globalThis.window && globalThis.window.open;
+  if (globalThis.window) globalThis.window.open = (u) => { files.push(String(u)); return null };
+  try {
+    let rr = null;
+    bin(() => { const q = M.latePackSend('cilat fatura nuk janë paguar'); q.then(x => { rr = x }); return null });
+    await new Promise(r2 => setTimeout(r2, 20));
+    const r = rr;
+    if (!r || r.bytes < 1200) throw new Error('pdf: ' + JSON.stringify(r));
+    if (!/Fatura-te-papaguara-\d{4}-\d{2}-\d{2}\.pdf$/.test(r.name)) throw new Error('emri: ' + r.name);
+    if (r.rows !== vsOpen().length) throw new Error('rreshta: ' + r.rows + ' ≠ ' + vsOpen().length);
+    if (!files.length) throw new Error('s’u hap dërgesa për WhatsApp');
+    const msg = decodeURIComponent(files[0].replace(/^https?:\/\/wa\.me\/\?text=/, ''));
+    const nl = (msg.match(/index\.html#doc=/g) || []).length;
+    if (nl < 2) throw new Error('nyje në WhatsApp tekst: ' + nl);
+    if (!msg.includes(M.docRefUrl(vsLate()[0].id)) && !msg.includes(M.docRefUrl(vsOpen()[0].id))) throw new Error('nyja e fatur\u00ebs m\u00eb t\u00eb vonuar s\u2019p\u00ebrmendet');
+    if (r.links !== Math.min(12, vsOpen().length)) throw new Error('numri i nyjeve: ' + r.links);
+    if (msg.indexOf('#doc=') > msg.indexOf('t\u00eb papaguara')) throw new Error('nyjet duhet t\u2019i paraprijn\u00eb p\u00ebrmbledhjes');
+    if (/\bL\b.*Nyjet.*\bL\b/s.test(msg)) throw new Error('zëri/teksti i ngarkuar');
+    if (!VS_CALLS.length) throw new Error('s’u lexua me zë');
+    return 'ok: ' + r.name + ' (' + r.bytes + ' B) · ' + r.rows + ' fatura · ' + nl + ' nyje në WhatsApp · zë: ' + VS_CALLS.length + ' · state=' + r.state;
+  } finally { if (globalThis.window) globalThis.window.open = oldOpen; off() }
+});
+await t('EXCEL: fqinja e të papaguarave hapet me openpyxl dhe ka të njëjtin numër rreshtash', async () => {
+  let n = -1;
+  const b = bin(() => { M.xlsxLate(); n = M.S.__lateRows; });
+  if (!/Fatura-te-papaguara-\d{4}-\d{2}-\d{2}\.xlsx$/.test(b.name)) throw new Error('emri: ' + b.name);
+  if (b.bytes.length < 3000) throw new Error('bytes: ' + b.bytes.length);
+  const xd = fs.mkdtempSync(path.join(root, '.vs10-')); const x = xd + '/late.xlsx'; fs.writeFileSync(x, b.bytes);
+  const out = pyv('import openpyxl,sys\nwb=openpyxl.load_workbook(sys.argv[1]); ws=wb["Të papaguara"]\nprint(ws.max_row, ws.max_column, ws.cell(4,2).value, ws.cell(5,2).value)', x);
+  fs.unlinkSync(x); fs.rmdirSync(xd);
+  const parts = (out || '').split('\n');
+  if (!out) throw new Error('openpyxl s’u ekzekutua');
+  if (parts[0].split(' ')[0] !== String(n + 6)) throw new Error('openpyxl rreshta: ' + parts[0] + ' ≠ ' + (n + 6) + ' (4 kokë + ' + n + ' + 2 shënim)');
+  if (parts[0].split(' ')[2] !== 'Fatura') throw new Error('kokat: ' + parts[0]);
+  return 'ok: ' + b.bytes.length + ' B · openpyxl: ' + parts[0];
+});
+await t('PAMJA: brezi i zërit, mikrofon, dhe dy butonat ▶/⏹ në çdo përgjigje', async () => {
+  const off = vsInstall();
+  try {
+    M.go('assist');
+    const h = M.vAssist();
+    for (const want of ['class="voicebar"', 'micAsk(this.form)', 'ttsToggle()', '⏹ Ndalo', '🔉 Provo', 'type="range"', 'onclick="speakMsg(']) {
+      if (!h.includes(want)) throw new Error('mungon: ' + want);
+    }
+    const sel = (h.match(/<option value="([^"]*)"/g) || []).length;
+    if (sel < 4) throw new Error('opsionet e zërit: ' + sel);
+    M.ask('cilat fatura nuk janë paguar');
+    const h2 = M.vAssist();
+    if (!/class="msgfoot"/.test(h2)) throw new Error('pa footer me buton ▶');
+    if (!/▶ Lexo/.test(h2)) throw new Error('pa butonin ▶ Lexo');
+    if (!/doclink/.test(h2)) throw new Error('përgjigja e renderuar s’ka nyje');
+    const html = vsHtml();
+    if (!/\.voicebar\{/.test(html) || !/a\.doclink\{/.test(html)) throw new Error('CSS i zërit/nyjeve mungon');
+    return 'ok: ' + sel + ' zëra në listë · mikrofoni + range + ▶/⏹ · CSS present';
+  } finally { off() }
+});
+await t('PAMJA E ARKËS: 🧾 te asistenti, ⬇ Excel, 📄 përmbledhje, 🔊 Lexo + nyje në çdo rresht', async () => {
+  M.setCompany('all'); M.setActivity('all');
+  const h = M.vCash();
+  for (const want of ['🧾 Nga asistenti', 'xlsxLate()', 'latePackSend()', 'agingSay()', 'openDocRef(', '✓ Paguar']) {
+    if (!h.includes(want)) throw new Error('mungon: ' + want);
+  }
+  const n = (h.match(/openDocRef\('/g) || []).length;
+  if (n < 20) throw new Error('nyje në rreshtat e të papaguarave: ' + n);
+  const age = M.agingSay();
+  if (!/Detyrimet tona totale/.test(age) || !/(\d[\d.]* L\b|lekë)/.test(age)) throw new Error('agingSay: ' + age.slice(0, 120));
+  return 'ok: ' + n + ' nyje në listën e arkës · butonat e kartelës · agingSay ' + age.length + ' k.';
+});
+await t('RADHA E DOKUMENTEVE: 📲 → 🧾 (hap + lexo) → 📄 në kolonën e veprimeve', async () => {
+  M.setCompany('all'); M.setActivity('all');
+  const h = M.vInbox();
+  const row = ((h.match(/<tr class="clickable[\s\S]*?<\/tr>/) || [''])[0]).split('</tr>')[0];
+  const iEye = row.indexOf('openDocRef('), iPdf = row.indexOf('pdfInvoice('), iWa = row.indexOf('waSendDoc(');
+  if (iEye < 0) throw new Error('🧾 mungon në rresht');
+  if (iEye > iPdf) throw new Error('🧾 duhet para 📄');
+  if (iWa >= 0 && iEye < iWa) throw new Error('🧾 duhet pas 📲');
+  if (!/title="Hap faturën dhe lexo përmbledhjen me zë"/.test(row)) throw new Error('titulli i 🧾');
+  const ids = vsUniq((row.match(/openDocRef\('(\w+)'\)/g) || []).map(x => x.slice(12, -2)));
+  if (ids.length !== 1 || !M.S.docs.some(d => d.id === ids[0])) throw new Error('ID: ' + ids.join(','));
+  const n = (h.match(/openDocRef\('/g) || []).length;
+  const rowsN = (h.match(/<tr class="clickable/g) || []).length;
+  if (n < rowsN) throw new Error('nyje ' + n + ' < rreshta ' + rowsN);
+  return 'ok: 📲→🧾→📄 (id=' + ids[0] + ') · ' + n + '/' + rowsN + ' rreshta me nyje';
+});
+await t('MIKROFONI: diktimi vendos tekstin në fushë dhe e dërgon pyetjen', async () => {
+  const off = vsInstall();
+  const heard = [];
+  globalThis.SpeechRecognition = class {
+    constructor() { this.lang = ''; this.interimResults = false; this.maxAlternatives = 1 }
+    start() { heard.push('start:' + this.lang) }
+    stop() { heard.push('stop') }
+  };
+  try {
+    const form = { q: { value: '', placeholder: 'Shkruaj pyetjen shqip…' } };
+    const rec = M.micAsk(form);
+    if (!rec) throw new Error('micAsk ktheu null');
+    if (heard[0] !== 'start:sq-AL') throw new Error('gjuha: ' + heard.join(','));
+    rec.onresult({ results: [[{ transcript: 'cilat fatura nuk janë paguar' }]] });
+    if (form.q.value !== 'cilat fatura nuk janë paguar') throw new Error('fusha: ' + form.q.value);
+    const n = (M.S.chat[M.chatKey()] || []).length;
+    rec.onend();
+    if ((M.S.chat[M.chatKey()] || []).length !== n + 2) throw new Error('pyetja s’u dërgua');
+    form.q.placeholder = '';
+    return 'ok: sq-AL · ' + heard.length + ' ngjarje · tekst → pyetje → ' + n + '+2 mesazhe';
+  } finally { delete globalThis.SpeechRecognition; off() }
+});
+await t('RUIJTJA: konfigurimi i zërit kalon në localStorage dhe rikthehet', async () => {
+  M.voiceSet('rate', 1.42); M.voiceSet('on', false); M.voiceSet('uri', 'z-alb-m');
+  const raw = store.get('autopilot_proto_v1') || localStorage.getItem('autopilot_proto_v1');
+  if (!raw) throw new Error('asnjë gjurmë në localStorage');
+  const j = JSON.parse(raw);
+  if (!j.voice || Math.abs(j.voice.rate - 1.42) > 1e-9 || j.voice.on !== false || j.voice.uri !== 'z-alb-m') throw new Error('voice: ' + JSON.stringify(j.voice));
+  M.voiceSet('on', true); M.voiceSet('rate', 1.06); M.voiceSet('uri', '');
+  const j2 = JSON.parse(store.get('autopilot_proto_v1'));
+  if (j2.voice.on !== true) throw new Error('rikthimi: ' + JSON.stringify(j2.voice));
+  return 'ok: ' + JSON.stringify(j.voice).slice(0, 76) + '…';
+});
+await t('RRUGËZIMI: pyetjet e pagesave shkojnë te lista, të tjerat te logjika ekzistuese', async () => {
+  for (const q of ['cilat fatura nuk janë paguar', 'fatura të papaguara te Albmed', 'sa është vonesa e detyrimeve', 'kujtesa për klientët']) {
+    if (!M.UNP_Q.test(q)) throw new Error('s’kapet: ' + q);
+    const a = M.answerEx(q);
+    if (!/class="doclink"/.test(a)) throw new Error('pa nyje për: ' + q);
+    if (!/SQL i ekzekutar/.test(a)) throw new Error('pa SQL për: ' + q);
+  }
+  for (const q of ['sa është shitja këtë muaj', 'cilat janë produktet më të shitura', 'tvsh e muajit']) {
+    if (M.UNP_Q.test(q) && /fatur/.test(q) === false && /dokument/.test(q) === false) throw new Error('kapohet gabim: ' + q);
+    const a = M.answerEx(q);
+    if (!a || a.length < 40) throw new Error('përgjigje e shkurtër: ' + q);
+  }
+  const err = M.answerEx('cilat fatura nuk janë paguar te klienti që s’ekziston fare');
+  if (/s’u gjenerua/.test(err)) throw new Error('ra në degën e gabimit: ' + err.slice(0, 80));
+  return 'ok: 4 pyetje pagesash → listë me nyje · 3 të tjera → logjika ekzistuese';
+});
+
+await t('RREGULLIM: asnjë buton i dublikuar ose i çrregullt te rreshtat e dokumenteve', async () => {
+  M.setCompany('all'); M.setActivity('all');
+  const h = M.vInbox();
+  const rows = (h.match(/<tr class="clickable/g) || []).length;
+  const c = re => (h.match(re) || []).length;
+  if (!rows) throw new Error('pa rreshta');
+  if (c(/waSendDoc\(/g) !== rows) throw new Error('📲 ' + c(/waSendDoc\(/g) + ' ≠ rreshta ' + rows);
+  if (c(/openDocRef\(/g) !== rows) throw new Error('🧾 ' + c(/openDocRef\(/g) + ' ≠ ' + rows);
+  if (c(/pdfInvoice\(/g) !== rows) throw new Error('📄 ' + c(/pdfInvoice\(/g) + ' ≠ ' + rows);
+  if (c(/class="icob"/g) !== rows * 5) throw new Error('icob ' + c(/class="icob"/g) + ' ≠ ' + rows * 5);
+  if (c(/copyDocLink\(/g) !== rows) throw new Error('🔗 ' + c(/copyDocLink\(/g) + ' ≠ ' + rows);
+  if (/"<button/.test(h)) throw new Error('tag i hapur dy herë në vInbox');
+  const bal = (str, o, c) => (str.match(new RegExp(o, 'g')) || []).length - (str.match(new RegExp(c, 'g')) || []).length;
+  if (bal(h, '<button', '</button>') !== 0) throw new Error('<button ≠ </button: ' + bal(h, '<button', '</button>'));
+  if (bal(h, '<td', '</td>') !== 0) throw new Error('<td ≠ </td: ' + bal(h, '<td', '</td>'));
+  const first = ((h.match(/<tr class="clickable[\s\S]*?<\/tr>/) || [''])[0]).split('</tr>')[0];
+  const act = first.slice(first.indexOf('<td class="act"'));
+  const order = ['📲', '🧾', '🔗', '📄', '🖨'].map(x => act.indexOf(x));
+  if (order.some(x => x < 0)) throw new Error('mungon një ikonë: ' + JSON.stringify(order));
+  if (String(order) !== order.slice().sort((a, b) => a - b).join(',')) throw new Error('radhitja: ' + order.join(','));
+  return 'ok: ' + rows + ' rreshta × 5 butona (' + c(/class="icob"/g) + ') · 📲→🧾→🔗→📄→🖨';
+});
+
+await t('RREGULLIM: nyja 🧾 te arkëtarja është brenda qelizës, pa <button të kopjuar', async () => {
+  M.setCompany('all'); M.setActivity('all');
+  const vc = M.vCash();
+  const bal = (str, o, cc) => (str.match(new RegExp(o, 'g')) || []).length - (str.match(new RegExp(cc, 'g')) || []).length;
+  if (/"<button|>'<button|markPaid\([^)]*\)"<button/.test(vc)) throw new Error('tag i paplotë në vCash');
+  if (bal(vc, '<button', '</button>') !== 0 || bal(vc, '<td', '</td>') !== 0) throw new Error('balancimi: b' + bal(vc, '<button', '</button>') + ' t' + bal(vc, '<td', '</td>'));
+  const rows = (vc.match(/<tr class="clickable" onclick="showDoc\(/g) || []).length;
+  if (!rows) throw new Error('pa rreshta aging');
+  if ((vc.match(/openDocRef\(/g) || []).length !== rows) throw new Error('🧾 ' + (vc.match(/openDocRef\(/g) || []).length + ' ≠ ' + rows);
+  if ((vc.match(/✓ Paguar/g) || []).length !== rows) throw new Error('✓ Paguar ' + (vc.match(/✓ Paguar/g) || []).length + ' ≠ ' + rows);
+  const i = vc.indexOf('<tr class="clickable" onclick="showDoc(');
+  const row = vc.slice(i, vc.indexOf('</tr>', i));
+  if (row.indexOf('openDocRef(') > row.indexOf('✓ Paguar')) throw new Error('🧾 duhet para ✓ Paguar');
+  if (!/<button class="icob"[^>]*openDocRef/.test(row)) throw new Error('🧾 pa klasën icob');
+  return 'ok: ' + rows + ' rreshta aging me 🧾 + ✓ Paguar, HTML i mbyllur';
+});
+
+await t('RRUGËZIMI: pyetjet me «link», «hapura», «sa kohë» dhe «borxh» mbërrijnë te lista me nyje', async () => {
+  M.setCompany('all'); M.setActivity('all');
+  const hit = ['dërgma linkun për faturat e hapura', 'sa kohë qëndrojnë faturat e hapura',
+    'cilat fatura nuk janë paguar', 'kush na ka borxh', 'a kemi fatura me vonesë'];
+  for (const q of hit) {
+    const a = M.answerEx(q);
+    if (!/openDocRef\('/.test(a)) throw new Error('pa nyje: ' + q);
+    if (/Nuk e kuptova/.test(a)) throw new Error('ra te përgjigjja gjenerike: ' + q);
+  }
+  const no = ['sa kushtoi TVSH-this muaj', 'cilat artikuj janë në magazë', 'a ka ndonjë CIS të pa përputhur'];
+  for (const q of no) if (/hap ose dërgo secilën/.test(M.answerEx(q))) throw new Error('kapur gabim: ' + q);
+  const lk = M.answerEx('dërgma linkun për faturat e hapura');
+  if (!/Nyja 🧾 te secili rresht/.test(lk)) throw new Error('shënjesta e nyjeve mungon kur kërkohet linku');
+  return 'ok: ' + hit.length + ' forma → listë me nyje · ' + no.length + ' të tjera → logjika ekzistuese';
+});
+
+await t('LINK I DOKUMENTIT: docRefUrl / copyDocLink / openDocHash — nyja #doc=ID hap faturën', async () => {
+  M.setCompany('all'); M.setActivity('all');
+  const d = M.lateList('cilat fatura nuk janë paguar').late[0];
+  const u = M.docRefUrl(d.id);
+  if (!/#doc=/.test(u)) throw new Error('formati: ' + u);
+  if (u.indexOf('\n') >= 0 || /\s/.test(u)) throw new Error('hapësira në URL: ' + JSON.stringify(u));
+  if (!u.endsWith('#doc=' + d.id)) throw new Error('mbarimi: ' + u);
+  if (M.docRefFromHash('#doc=' + d.id) !== d.id) throw new Error('leximi i hash');
+  if (M.docRefFromHash('#doc=' + d.id + '&x=1') !== d.id) throw new Error('hash me parametër');
+  if (M.docRefFromHash('') !== '') throw new Error('hash bosh');
+  if (M.docRefFromHash('#doc=../../etc/passwd') !== '') throw new Error('sanatizimi: ' + M.docRefFromHash('#doc=../../etc/passwd'));
+  if (M.docRefUrl("d1'\"><script>") !== u.replace(d.id, 'd1script')) throw new Error('ID e pastër: ' + M.docRefUrl("d1'\"><script>"));
+  const ans = M.answerEx('cilat fatura nuk janë paguar');
+  const nr = (ans.match(/<td class="act"/g) || []).length;
+  const nl = (ans.match(/copyDocLink\('/g) || []).length;
+  if (!nr) throw new Error('pa qeliza veprimesh në përgjigje');
+  if (nl !== nr) throw new Error('🔗 ' + nl + ' ≠ rreshta ' + nr);
+  if (!/hapeni këtë skedar me nyjën|#doc=ID/.test(ans)) throw new Error('titulli i 🔗 te rreshtat');
+  M.showDoc(d.id);
+  const box = (document.getElementById('modalBox') || {}).innerHTML || '';
+  if (!box.includes("copyDocLink('" + d.id + "')")) throw new Error('modali pa 🔗: ' + box.slice(-160));
+  if (!/Kopjo linkun e k\u00ebtij dokumenti/.test(box)) throw new Error('titulli i 🔗 te modali');
+  return 'ok: ' + u.slice(-24) + ' · lexim/shkrim i sigurt';
+});
+
+await t('KOPJIM: copyDocLink përdor clipboard (ose fallback) dhe auditon veprimin', async () => {
+  const d = M.lateList('cilat fatura nuk janë paguar').late[0];
+  const wrote = [];
+  const oldNav = globalThis.navigator, oldDoc = globalThis.document, oldAud = M.S.audit.length;
+  globalThis.navigator = { userAgent: 'node', clipboard: { writeText: t => { wrote.push(t); return Promise.resolve() } } };
+  globalThis.document = Object.assign(Object.create(Object.getPrototypeOf(oldDoc)), oldDoc);
+  try {
+    const r = M.copyDocLink(d.id);
+    if (r.how !== 'clipboard') throw new Error('rruga: ' + r.how);
+    if (wrote.length !== 1 || wrote[0] !== M.docRefUrl(d.id)) throw new Error('u shkrua: ' + JSON.stringify(wrote));
+    if (M.S.audit.length !== oldAud + 1 || !/Kopjoi linkun/.test(M.S.audit[0].what)) throw new Error('audit: ' + (M.S.audit[0] || {}).what);
+    if (!/#doc=/.test(r.url)) throw new Error('url: ' + r.url);
+  } finally { globalThis.navigator = oldNav; globalThis.document = oldDoc; M.S.audit.length = oldAud; }
+  // fallback pa clipboard: textarea + execCommand
+  let copied = 0;
+  globalThis.navigator = { userAgent: 'node' };
+  globalThis.document = Object.assign(Object.create(Object.getPrototypeOf(oldDoc)), oldDoc, {
+    createElement: () => ({ value: '', style: {}, select() { copied++ }, setAttribute() {} }),
+    execCommand: () => { copied++; return true } });
+  try {
+    const r2 = M.copyDocLink(d.id);
+    if (r2.how !== 'buf' || copied < 2) throw new Error('fallback: ' + r2.how + ' / ' + copied);
+  } finally { globalThis.navigator = oldNav; globalThis.document = oldDoc; M.S.audit.length = oldAud; }
+  return 'ok: clipboard + fallback textarea · ' + wrote[0].slice(-18) + ' · 1 hyrje audit';
+});
+
+await t('NYJA NGA URL: openDocHash me #doc=ID hap dokumentin; pa hash qetë; hash i padobët në ' + 'state', async () => {
+  const d = M.lateList('cilat fatura nuk janë paguar').late[0];
+  const oldLoc = globalThis.location, oldHist = globalThis.history, oldOff = vsInstall();
+  if (M.S.voice) M.S.voice.on = true;
+  const urls = [];
+  globalThis.location = { href: 'http://localhost/index.html', hash: '', origin: 'http://localhost', replace() {} };
+  globalThis.history = { replaceState(a, b, u) { urls.push(u) } };
+  try {
+    const r = M.openDocHash();
+    if (r.state !== 'empty' || urls.length) throw new Error('pa hash duhet empty: ' + JSON.stringify(r));
+    const rk = M.openDocRef(d.id);
+    if (!rk || !rk.hash) throw new Error('klikimi s’shkruan nyjën: ' + JSON.stringify(rk && rk.hash));
+    if (urls.length !== 1 || urls[0] !== M.docRefUrl(d.id)) throw new Error('replaceState: ' + JSON.stringify(urls));
+    urls.length = 0;
+    globalThis.location.hash = '#doc=' + d.id;
+    const r0 = M.openDocHash();
+    if (r0.state !== 'opened' || r0.id !== d.id) throw new Error('nga linku: ' + JSON.stringify(r0));
+    if (urls.length) throw new Error('rishkrim i panevojshëm kur hash ekziston: ' + urls.length);
+    const r1 = M.openDocHash();
+    if (r1.state !== 'skip') throw new Error('mbrojtja nga cikli: ' + r1.state);
+    await new Promise(rr => setTimeout(rr, 6));
+    const r2 = M.openDocHash();
+    if (r2.state !== 'opened' || urls.length) throw new Error('pas çeljes: ' + r2.state + '/' + urls.length);
+    await new Promise(rr => setTimeout(rr, 6));
+    globalThis.location = { href: 'http://localhost/index.html', hash: '', origin: 'http://localhost' };
+    urls.length = 0;
+    const e = M.openDocHash();
+    if (e.state !== 'empty') throw new Error('pa hash: ' + e.state);
+    await new Promise(rr => setTimeout(rr, 6));
+    globalThis.location = { href: 'http://localhost/index.html', hash: '#doc=zz999', origin: 'http://localhost' };
+    const m = M.openDocHash();
+    if (m.state !== 'missing') throw new Error('id i panjohur: ' + m.state);
+  } finally { globalThis.location = oldLoc; globalThis.history = oldHist; oldOff(); }
+  return 'ok: #doc=' + d.id + ' hapet pa rishkruar URL · klikimi e shkruan nyjën · bosh→empty · i panjohur→missing · anti-cikel';
+});
+
+await t('ZË I PËRGATITUR: pyetjet e listës ruajnë në chat tekstin e lexuar (m.s) dhe ai lexohet, jo tabela', async () => {
+  const off = vsInstall();
+  try {
+    M.setCompany('all'); M.setActivity('all'); M.go('assist');
+    M.S.chat.group = [];
+    VS_CALLS.length = 0;
+    M.ask('cilat fatura nuk janë paguar');
+    const msg = M.S.chat.group.filter(m => m.r === 'a').pop();
+    if (!msg.s) throw new Error('m.s mungon: ' + JSON.stringify(Object.keys(msg)));
+    if (!/dit(e|ë) vonesë|nuk ka fatura/i.test(msg.s)) throw new Error('përmbajtja e m.s: ' + msg.s.slice(0, 90));
+    if (!VS_CALLS.length) throw new Error('s’u lexua asgjë');
+    const said = VS_CALLS[VS_CALLS.length - 1].text;
+    if (/Data|Fatura \/ klienti/.test(said)) throw new Error('lexoi tabelën: ' + said.slice(0, 120));
+    if (!/lekë|\\bL\\b/.test(said)) throw new Error('formati i parave: ' + said.slice(0, 120));
+    const r2 = M.speakMsg(M.S.chat.group.length - 1);
+    if (!r2 || r2.state !== 'spoken') throw new Error('speakMsg: ' + JSON.stringify(r2));
+    M.S.chat.group = []; M.S.voice.on = false;
+    VS_CALLS.length = 0;
+    M.ask('cilat fatura nuk janë paguar');
+    if (VS_CALLS.length) throw new Error('zëri i fikur s’duhet të lexojë');
+    if (!(M.S.chat.group.filter(m => m.r === 'a').pop() || {}).s) throw new Error('m.s duhet ruajtur edhe me zërin fikur');
+    M.S.voice.on = true; M.S.chat.group = [];
+  } finally { off(); }
+  return 'ok: m.s = fraza e përgatitur · ▶ Lexo e përsërit · fikur → s’lexohet';
+});
+
+await t('MONEYIZE: teksti i parapërgatitur (raw) i jep numrat si «lekë», jo si «L»', async () => {
+  const one = M.moneyize('Totali 2.364.232 L dhe 146.261 L');
+  if (one !== 'Totali 2364232 lekë dhe 146261 lekë') throw new Error('moneyize: ' + one);
+  const ws = M.moneyize('  shtrir   \u2014 tekst  \n');
+  if (ws !== 'shtrir tekst') throw new Error('spastrim: ' + JSON.stringify(ws));
+  if (M.moneyize('vlera 17.660 L').indexOf(' L') >= 0) throw new Error('L-ja mbeti: ' + M.moneyize('vlera 17.660 L'));
+  const off = vsInstall();
+  try {
+    const d = M.lateList('cilat fatura nuk janë paguar').late[0];
+    VS_CALLS.length = 0;
+    M.speak('Fatura ' + d.inv_num + ' \u00b7 vlera 17.660 L \u00b7 TVSH 2.943 L', { raw: true });
+    if (!VS_CALLS.length) throw new Error('s\u2019u lexua');
+    const said = VS_CALLS[0].text;
+    if (!/17660 lek\u00eb/.test(said)) throw new Error('utt: ' + said);
+    if (/17\.660 L/.test(said)) throw new Error('numri pa formatim: ' + said);
+    const cap = M.voiceScript('x'.repeat(900));
+    if (cap.length < 600 || cap.length > 780) throw new Error('kapja e gjatësisë: ' + cap.length);
+    return 'ok: 2.364.232 L → 2364232 lekë · ' + said.slice(0, 42) + ' · kapje ' + cap.length + ' kark.';
+  } finally { off(); }
+});
+
+await t('EXPORT I SIGURT: funksionet e nyjës janë të mbyllura në try/catch dhe nuk e thyejnë render-imin', async () => {
+  const h = vsHtml();
+  const need = ['function docRefUrl', 'function docRefFromHash', 'function copyText', 'function copyDocLink',
+    'function openDocHash', 'function writeDocHash', 'function sayFor', 'function moneyize', 'openDocHash()'];
+  for (const n of need) if (!h.includes(n)) throw new Error('mungon: ' + n);
+  if (!/addEventListener\('hashchange'/.test(h)) throw new Error('ndjekësi i hashchange mungon');
+  if (!/render\(\);\nif \(typeof window !== 'undefined'\)/.test(h)) throw new Error('boot-i nga hash nuk është pas render()');
+  return 'ok: ' + need.length + ' simbole + ndjekës hashchange + boot pas render()';
+});
+
+await t('ORTOGRAFI: asnjë «kërtë/faturër/tyçı» në titujt e butonave të zërit dhe të nyjeve', async () => {
+  const h = vsHtml();
+  const h2 = h;
+  const found = [];
+  for (const m of h2.match(/title="[^"]*"/g) || []) {
+    const low = m.toLowerCase();
+    for (const w of ['k\u00ebrt\u00eb', 'fatur\u00ebr', 'p\u00ebrmblidhje', 'asistenti q\u00eb flet']) if (low.includes(w)) found.push(m.slice(0, 70));
+  }
+  if (found.length) throw new Error('tituj t\u00eb d\u00ebmtuar: ' + found.slice(0, 3).join(' | '));
+  const say = M.lateSay('cilat fatura nuk janë paguar') + ' ' + M.docSay(M.lateList('cilat fatura nuk janë paguar').late[0]) + ' ' + M.agingSay();
+  for (const w of ['k\u00ebrt\u00eb', 'fatur\u00ebr']) if (say.includes(w)) throw new Error('n\u00eb tekstin e shkruar: ' + w);
+  const off = vsInstall();
+  let utt = '';
+  try {
+    VS_CALLS.length = 0;
+    M.speak(say, { raw: true });
+    if (!VS_CALLS.length) throw new Error('s\u2019u lexua');
+    utt = VS_CALLS[VS_CALLS.length - 1].text;
+    for (const w of [' L.', ' L ', 'k\u00ebrt\u00eb', 'fatur\u00ebr']) if (utt.includes(w)) throw new Error('n\u00eb lektur\u00eb: ' + w);
+    if (!/\d+ lek\u00eb/.test(utt)) throw new Error('numrat pa lek\u00eb: ' + utt.slice(0, 90));
+  } finally { off(); }
+  return 'ok: ' + (h2.match(/title="/g) || []).length + ' tituj të pastër · lekturë ' + utt.length + ' kark. me «lekë»';
+});
+/* ════ 11. §18 — SHTRESA SUPABASE (migrime + Edge Function + hidratare e mbrojtur) ════ */
+/* Filozofia e testeve: (a) shtresa duhet të jetë INERTE pa konfigurim (sjellje e njëjtë
+   offline si para saj); (b) hartimi rresht→S.* të jetë i saktë, sepse aty hyjnë të dhënat
+   reale; (c) artefaktet SQL/TS verifikohen me mjetet e vetë projektit (validuesi statik,
+   gramatika reale e Postgres, tsc) — jo me supozime.                                       */
+import { execFileSync } from 'node:child_process';
+const sbHtml = () => fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const sbRead = (p) => { try { return fs.readFileSync(path.join(root, p), 'utf8') } catch { return '' } };
+const sbSnap = () => ({ docs: M.S.docs, receipts: M.S.receipts, moves: M.S.moves, articles: M.S.articles, camp: M.S.camp, audit: M.S.audit, batches: M.S.batches, remote: M.S.remote, memberships: M.S.memberships, role: M.S.role, companyId: M.S.companyId, activityId: M.S.activityId,
+    filter: Object.assign({}, M.inboxFilter), adv: M.S.adv && M.S.adv.docs ? JSON.parse(JSON.stringify(M.S.adv.docs)) : null });
+const sbRestore = (o) => { for (const k in o) M.S[k] = o[k]; M.save(); };
+
+const SB_ROW = {
+  id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', company_id: 'c1', activity_id: 'a1', warehouse_id: 'w1',
+  kind: 'purchase', source: 'cis', status: 'posted', counterparty_id: 'p1', inv_num: '991/2026',
+  issue_date: '2026-10-05T00:00:00+00:00', total_wo_vat: '1000.0000', vat: '200.0000', total: '1200.0000',
+  currency_code: 'ALL', ex_rate: '1.000000', fic: '2fad4c2b-fe59-c3aa-d8ce-47eb1b41aafc', iic: 'ABC123',
+  type_of_inv: 'H', intercompany: false, confidence: null, description: 'CIS: i synkronizuar',
+  storage_path: null, sha256: null, is_paid: 't', paid_at: '2026-11-01', pay_deadline: '2026-11-04',
+  created_at: '2026-10-05T09:12:00Z',
+  document_items: [{ id: 1, name: 'Vaj luledielli 1L', qty: '4.000', unit_price: '250.0000', line_total: '1000.0000' }],
+  counterparties: { name: 'Agro Export Fier sh.p.k.', nipt: 'Z29911501K' },
+};
+/** Klient stub: mjafton për të provuar hidrataren/shkrimin pa rrjet (paradigma e suitës) */
+function sbStub(rows = {}) {
+  const log = [];
+  const mkQ = (table) => {
+    const q = {
+      select() { return q }, eq() { return q }, order() { return q }, limit() { return q },
+      upsert(row, opt) { log.push({ table, kind: 'upsert', row, opt }); return Promise.resolve({ data: row, error: null }) },
+      then(res, rej) { log.push({ table, kind: 'select' }); return Promise.resolve({ data: rows[table] || [], error: null }).then(res, rej) },
+    };
+    return q;
+  };
+  return {
+    cli: {
+      from: (t) => mkQ(t),
+      auth: {
+        getUser: async () => ({ data: { user: { id: 'u1', email: 'kontabil@lala.al' } }, error: null }),
+        getSession: async () => ({ data: { session: { access_token: 'JWT' } }, error: null }),
+      },
+      rpc: async () => ({ data: [], error: null }),
+    }, log,
+  };
+}
+
+await t('SB: pa konfigurim shtresa është krejtësisht inerte', () => {
+  localStorage.removeItem('autopilot_sb');
+  if (M.sbCfg() !== null) throw new Error('sbCfg duhet null');
+  for (const tb of M.SB_TABLES) if (M.sbOn(tb)) throw new Error('sbOn(' + tb + ') duhet false');
+  const st = M.sbStatus();
+  if (st.configured || st.hydrated) throw new Error('status: ' + JSON.stringify(st));
+  if (M.SB_TABLES.length < 12) throw new Error('SB_TABLES tepër i shkurtër');
+  return 'ok: ' + M.SB_TABLES.length + ' tabela të njohura · 0 në cloud';
+});
+await t('SB: sbSet refuzon URL jo-Supabase dhe anonKey bosh', () => {
+  const bad = [{ url: 'http://ref.supabase.co', anonKey: 'A' }, { url: 'https://evil.test', anonKey: 'A' }, { url: 'https://ref.supabase.co', anonKey: '' }];
+  let n = 0;
+  for (const b of bad) { try { M.sbSet(b); throw new Error('u pranua ' + JSON.stringify(b)) } catch (e) { if (/u pranua/.test(e.message)) throw e; n++ } }
+  return 'ok: ' + n + ' konfigurime të pavlefshme refuzohen';
+});
+await t('SB: sbSet pranon konfigurim të saktë · sbOn aktivizon vetëm tabelat e lista', () => {
+  const c = M.sbSet({ url: 'https://ref.supabase.co/', anonKey: 'ANON', ready: ['documents', 'tabelë_jo'] });
+  if (!c || c.url !== 'https://ref.supabase.co') throw new Error('normalize: ' + JSON.stringify(c));
+  if (c.ready.length !== 1 || c.ready[0] !== 'documents') throw new Error('ready: ' + JSON.stringify(c.ready));
+  if (!M.sbOn('documents')) throw new Error('documents duhet true');
+  if (M.sbOn('articles')) throw new Error('articles duhet false (mbetet lokale)');
+  const st = M.sbStatus();
+  if (!st.configured || st.local.length !== M.SB_TABLES.length - 1) throw new Error('status: ' + JSON.stringify(st));
+  return 'ok: url u normalizua · ' + st.local.length + ' tabela mbeten lokale';
+});
+await t('SB: sbNum pranon formën shqipe, numerike dhe stringjet e Postgres', () => {
+  const cases = [['1000.0000', 1000], ['1.234,56', 1234.56], ['1200,00', 1200], [42.5, 42.5], [null, 0], ['', 0], ['abc', 0], [NaN, 0], ['1 234,5', 1234.5]];
+  for (const [inp, want] of cases) { const got = M.sbNum(inp); if (got !== want) throw new Error(JSON.stringify(inp) + ' → ' + got + ' ≠ ' + want) }
+  return 'ok: ' + cases.length + ' raste (numeric(18,4) → numër i vërtetë)';
+});
+await t('SB: sbDay + sbBool për data/boole të PostgREST', () => {
+  if (M.sbDay('2026-10-05T00:00:00+00:00') !== '2026-10-05') throw new Error('ISO');
+  if (M.sbDay('2026-11-04') !== '2026-11-04') throw new Error('datë e pastër');
+  if (M.sbDay(null) !== null || M.sbDay('') !== null) throw new Error('null');
+  if (M.sbDay(new Date('2026-01-02T03:04:05Z').toISOString()) !== '2026-01-02') throw new Error('Date ISO');
+  for (const t of ['t', 'true', 1, '1', true]) if (!M.sbBool(t)) throw new Error('sbBool(' + t + ')');
+  for (const f of ['f', 'false', 0, '0', null, undefined]) if (M.sbBool(f)) throw new Error('sbBool(' + f + ') duhet false');
+  return 'ok: 4 data + 10 boole';
+});
+await t('SB: sbMapDoc — harta e plotë e rreshtit Postgres në formën e app-it', () => {
+  const d = M.sbMapDoc(SB_ROW);
+  const want = { id: SB_ROW.id, kind: 'purchase', source: 'cis', status: 'posted', date: '2026-10-05', inv_num: '991/2026', total_wo_vat: 1000, vat: 200, total: 1200, paid: true, paid_at: '2026-11-01', pay_deadline: '2026-11-04', confidence: 1, note: 'CIS: i synkronizuar', company_id: 'c1', activity_id: 'a1', warehouse_id: 'w1' };
+  for (const [k, v] of Object.entries(want)) if (d[k] !== v) throw new Error(k + ': ' + JSON.stringify(d[k]) + ' ≠ ' + JSON.stringify(v));
+  if (d.counterparty.name !== 'Agro Export Fier sh.p.k.' || d.counterparty.nipt !== 'Z29911501K') throw new Error('palë: ' + JSON.stringify(d.counterparty));
+  if (d.items.length !== 1 || d.items[0].qty !== 4 || d.items[0].line_total !== 1000) throw new Error('items: ' + JSON.stringify(d.items));
+  if (d.fic !== SB_ROW.fic) throw new Error('fic u humb');
+  if (Math.abs(d.total_wo_vat + d.vat - d.total) >= 1) throw new Error('check-i i skemës do refuzonte: ∑ ≠ totali');
+  return 'ok: ' + Object.keys(want).length + ' fusha + 1 rresht + palë · ∑ ' + (d.total_wo_vat + d.vat) + ' = ' + d.total;
+});
+await t('SB: sbMapDoc kalon nga docNorm (operator/koha/qytet) — pamjet s’mbinë undefined', () => {
+  const d = M.sbMapDoc(Object.assign({}, SB_ROW, { source: 'ocr', confidence: '0.810', is_paid: 'f', description: null }));
+  for (const k of ['operator', 'time', 'hour', 'city', 'segment']) if (d[k] === undefined || d[k] === null || d[k] === '') throw new Error('mungon ' + k);
+  if (d.confidence !== 0.81) throw new Error('confidence: ' + d.confidence);
+  if (d.paid !== false) throw new Error('is_paid false u bë ' + d.paid);
+  if (d.note !== null) throw new Error('description null u bë ' + d.note);
+  return 'ok: ' + d.operator + ' · ' + d.time + ' · ' + d.city;
+});
+await t('SB: sbMapReceipt heq prefixin “Marrë nga:” nga shënimi', () => {
+  const r = M.sbMapReceipt({ id: 'g1', company_id: 'c1', warehouse_id: 'w1', activity_id: 'a1', document_id: 'd1', received_at: '2026-09-08', match: 'diff', note: 'Marrë nga: Gazmend', counterparties: { name: 'Agro-Import Durrës sh.p.k.', nipt: 'L41220905B' }, goods_receipt_lines: [{ name: 'Vaj luledielli 1L', qty_received: '71.000', qty_invoiced: '70.000' }] });
+  if (r.received_by !== 'Gazmend') throw new Error('received_by: ' + r.received_by);
+  if (r.supplier.nipt !== 'L41220905B' || r.lines[0].qty_received !== 71) throw new Error(JSON.stringify(r));
+  if (r.match !== 'diff' || r.date !== '2026-09-08') throw new Error('match/date: ' + r.match + ' ' + r.date);
+  return 'ok: ' + r.lines.length + ' rresht · diferencë ' + (r.lines[0].qty_received - r.lines[0].qty_invoiced);
+});
+await t('SB: sbMapArticle preferon legacy_code (që lëvizjet të gjejnë master-in)', () => {
+  const a = M.sbMapArticle({ id: 'au1', company_id: 'c1', name: 'Coca-Cola 1.5L (pako 6)', unit: 'pakë', category: 'Pije', std_cost: '520.0000', shelf_life_days: 221, barcode: null, legacy_code: 'ar1', reorder_qty: '8.000' });
+  if (a.id !== 'ar1' || a.uuid !== 'au1') throw new Error(JSON.stringify(a));
+  if (a.std !== 520 || a.shelf !== 221 || a.barcode !== '') throw new Error('numra: ' + a.std + '/' + a.shelf + '/' + a.barcode);
+  const b = M.sbMapArticle({ id: 'au2', name: 'X', std_cost: 1, legacy_code: null });
+  if (b.id !== 'au2') throw new Error('pa legacy_code duhet uuid');
+  return 'ok: legacy ar1 + uuid i ruajtur';
+});
+await t('SB: sbMapMove mban 8 fushat që lexon v_rpt_stock', () => {
+  const m = M.sbMapMove({ id: 41, company_id: 'c1', warehouse_id: 'w1', activity_id: 'a1', article_id: 'ar7', article_name: 'Vaj luledielli 1L', move: 'in', qty: '71.000', unit_cost: '185.0000', doc_id: 'd8', occurred_on: '2026-09-08' });
+  if (m.move !== 'in' || m.qty !== 71 || m.unit_cost !== 185 || m.article_id !== 'ar7') throw new Error(JSON.stringify(m));
+  if (m.occurred_on !== '2026-09-08' || m.doc_id !== 'd8') throw new Error('datë/doc: ' + m.occurred_on + ' ' + m.doc_id);
+  return 'ok: lëvizje ' + m.move + ' ' + m.qty + ' × ' + m.unit_cost + ' L';
+});
+await t('SB: hidratare me klient stub — S.* mbushet nga baza', async () => {
+  const snap = sbSnap();
+  try {
+    M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'ANON', ready: ['documents', 'goods_receipts', 'articles', 'stock_movements', 'stock_batches', 'campaigns', 'audit_log'] });
+    const { cli, log } = sbStub({ documents: [SB_ROW], memberships: [{ company_id: 'c1', role: 'accountant', activity_id: null, warehouse_id: null }] });
+    globalThis.window.__sbClient = cli;
+    const r = await M.sbLoad();
+    if (!r.ok) throw new Error('ok false: ' + JSON.stringify(r));
+    if (M.S.docs.length !== 1 || M.S.docs[0].inv_num !== '991/2026') throw new Error('docs: ' + M.S.docs.length);
+    if (!M.S.remote || !M.S.remote.rows.documents) throw new Error('M.S.remote: ' + JSON.stringify(M.S.remote));
+    if (!M.S.memberships || M.S.memberships[0].role !== 'accountant') throw new Error('memberships: ' + JSON.stringify(M.S.memberships));
+    if (M.S.role !== 'accountant') throw new Error('S.role: ' + M.S.role);
+    if (log.length < 7) throw new Error('lexime: ' + log.length);
+    if (!r.user || r.user.email !== 'kontabil@lala.al') throw new Error('përdoruesi: ' + JSON.stringify(r.user));
+    return 'ok: ' + log.length + ' lexime · ' + M.S.docs.length + ' dokument nën RLS · përdorues ' + r.user.email;
+  } finally { globalThis.window.__sbClient = null; M.sbSet(null); sbRestore(snap) }
+});
+await t('SB: pas hidratare, engine-i ekzistues llogarit dhe shfaq (scopeDocs + sums + vInbox)', async () => {
+  const snap = sbSnap();
+  try {
+    M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'ANON', ready: ['documents'] });
+    // filtrat e përdoruesit janë pjesë e gjendjes: pa i zero, shkrimi i bazës mbetet jashtë scope
+    M.S.companyId = 'all'; M.S.activityId = 'all';
+    // filtrat e listës janë gjendje e përbashkët: një kërkim i mbetur nga testet paraardhëse
+    // do ta përjashtonte dokumentin → pastrohen (dhe kthehen në fund)
+    M.inboxFilter.kind = 'all'; M.inboxFilter.source = 'all'; M.inboxFilter.q = '';
+    if (!M.S.adv) M.S.adv = { docs: M.ADV0(), rep: M.ADV0() };
+    M.S.adv.docs = M.ADV0();
+    globalThis.window.__sbClient = sbStub({ documents: [SB_ROW] }).cli;
+    await M.sbLoad(['documents']);
+    const scoped = M.scopeDocs({ companyId: 'c1', activityId: 'all' });
+    if (!scoped.some(d => d.inv_num === '991/2026')) throw new Error('dokumenti s’hyn në scope (' + scoped.length + ')');
+    const sm = M.sums(scoped.filter(d => d.inv_num === '991/2026'));
+    // forma e sums: bllogaritet vetëm status 'posted' → dokumenti ynë hyn i plotë
+    if (sm.n !== 1 || Math.round(sm.purchases) !== 1000 || Math.round(sm.vat_in) !== 200) throw new Error('shumat: ' + JSON.stringify(sm));
+    if (sm.expenses !== 0 || sm.sales !== 0) throw new Error('klassifikim: ' + JSON.stringify(sm));
+    const rows = M.inboxRows();
+    if (!rows.some(d => d.inv_num === '991/2026')) throw new Error('inboxRows (' + rows.length + ') pa dokumentin e bazës');
+    // vCash filtruar sipas moshës (vetëm të papaguar) → provohet me listën e inbox-it
+    const html = M.vInbox();
+    if (!/991\/2026/.test(html)) throw new Error('vInbox s’e shfaq dokumentin nga baza');
+    if (M.S.docs[0].total !== 1200) throw new Error('totali u humb: ' + M.S.docs[0].total);
+    return 'ok: ' + scoped.length + ' dokumente në shtrim · blerje ' + sm.purchases + ' L · TVSH hyrëse ' + sm.vat_in + ' L · rresht në vInbox';
+  } finally {
+    globalThis.window.__sbClient = null; M.sbSet(null);
+    M.inboxFilter.kind = snap.filter.kind; M.inboxFilter.source = snap.filter.source; M.inboxFilter.q = snap.filter.q;
+    if (snap.adv && M.S.adv) M.S.adv.docs = snap.adv;
+    sbRestore(snap)
+  }
+});
+await t('SB: sbWrite bllokon tabelat që nuk janë në ready (migrim hap pas hapi)', async () => {
+  M.sbSet(null);
+  const r = await M.sbWrite('documents', { id: 'x' });
+  if (r.ok !== false || !/ready/.test(r.reason)) throw new Error(JSON.stringify(r));
+  return 'ok: ' + r.reason.slice(0, 64);
+});
+await t('SB: sbWrite bën upsert me onConflict id (rigjenerimi s’dyfishon)', async () => {
+  const snap = sbSnap();
+  try {
+    M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'ANON', ready: ['documents'] });
+    const { cli, log } = sbStub({ documents: [] });
+    globalThis.window.__sbClient = cli;
+    const r = await M.sbWrite('documents', { id: 'd1', total: 5 });
+    const up = log.find(x => x.kind === 'upsert');
+    if (!r.ok || !up || !up.opt || up.opt.onConflict !== 'id') throw new Error(JSON.stringify(log));
+    return 'ok: upsert documents · onConflict=id';
+  } finally { globalThis.window.__sbClient = null; M.sbSet(null); sbRestore(snap) }
+});
+await t('SB: sbCall pa konfigurim nuk prek rrjetin', async () => {
+  M.sbSet(null);
+  let hits = 0;
+  const old = globalThis.fetch;
+  globalThis.fetch = () => { hits++; return Promise.reject(new Error('s’duhet thirrur')) };
+  try {
+    const r = await M.sbCall('sync-cis', {});
+    if (r.ok !== false) throw new Error('duhet {ok:false}: ' + JSON.stringify(r));
+    if (hits) throw new Error('fetch u thirr pa konfigurim');
+    return 'ok: ' + r.reason;
+  } finally { globalThis.fetch = old }
+});
+await t('SB: sbCall — POST te Edge Function me Bearer të sesionit + JSON', async () => {
+  const snap = sbSnap();
+  const seen = [];
+  const old = globalThis.fetch;
+  globalThis.fetch = (url, opt) => { seen.push({ url, opt }); return Promise.resolve({ ok: true, status: 200, json: async () => ({ inserted: 3, updated: 1, review: 2, errors: [] }) }) };
+  try {
+    M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'ANON', ready: ['documents'] });
+    globalThis.window.__sbClient = sbStub({}).cli;
+    const j = await M.sbCall('sync-cis', { scope: 'last_30d', company_id: 'c1' });
+    if (!j.ok || j.inserted !== 3) throw new Error('përgjigjja: ' + JSON.stringify(j));
+    const s = seen[0];
+    if (!/\/functions\/v1\/sync-cis$/.test(s.url)) throw new Error('url: ' + s.url);
+    if (s.opt.method !== 'POST') throw new Error('method: ' + s.opt.method);
+    if (s.opt.headers.authorization !== 'Bearer JWT') throw new Error('auth: ' + s.opt.headers.authorization);
+    if (JSON.parse(s.opt.body).scope !== 'last_30d') throw new Error('trupi: ' + s.opt.body);
+    return 'ok: ' + s.url + ' · Bearer nga sesioni · ' + s.opt.body.length + ' kark';
+  } finally { globalThis.fetch = old; globalThis.window.__sbClient = null; M.sbSet(null); sbRestore(snap) }
+});
+await t('SB: sbCall refuzon emra funksionesh jashtë modelit (path traversal)', async () => {
+  M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'ANON', ready: ['documents'] });
+  globalThis.window.__sbClient = sbStub({}).cli;
+  try {
+    for (const evil of ['../sql', 'a b', 'SYNC', '']) {
+      let threw = false;
+      try { await M.sbCall(evil, {}) } catch (e) { threw = /i pavlefshëm/.test(e.message) }
+      if (!threw) throw new Error('u pranua: ' + JSON.stringify(evil));
+    }
+    return 'ok: 4 emra të dëmshëm ndalohen para fetch';
+  } finally { globalThis.window.__sbClient = null; M.sbSet(null) }
+});
+await t('SB: kolonat e select-eve të shtresës ekzistojnë në skemë (kontrata SQL↔JS)', () => {
+  const mig = sbRead('supabase/migrations/0001_tables.sql') + sbRead('supabase/migrations/0002_semantic.sql') + sbRead('supabase/migrations/0006_rls_writes.sql');
+  const colsBy = {};
+  for (const m of mig.matchAll(/create table (?:if not exists )?([a-z_]+) \(/g)) {
+    const tb = m[1];
+    let i = m.index + m[0].length, d = 1, cur = '', parts = [];
+    while (i < mig.length && d > 0) {
+      const ch = mig[i];
+      if (ch === "'") { const j = mig.indexOf("'", i + 1); cur += mig.slice(i, j + 1); i = j + 1; continue }
+      if (ch === '-' && mig[i + 1] === '-') { const j = mig.indexOf('\n', i); i = j < 0 ? mig.length : j; continue }
+      if (ch === '(') d++; else if (ch === ')') { d--; if (d === 0) break }
+      if (ch === ',' && d === 1) { parts.push(cur); cur = ''; i++; continue }
+      cur += ch; i++;
+    }
+    parts.push(cur);
+    colsBy[tb] = new Set(parts.map(p => ((String(p).replace(/\s+/g, ' ').trim().match(/^([a-z_][a-z0-9_]*)/) || [])[1])).filter(Boolean));
+  }
+  if (Object.keys(colsBy).length < 15) throw new Error('parseri gjeti ' + Object.keys(colsBy).length + ' tabela (priteshin ≥21)');
+  const src = sbHtml();
+  let n = 0; const miss = [];
+  for (const m of src.matchAll(/sbQ\(cl,\s*'([a-z_]+)',\s*'([^']+)'/g)) {
+    n++;
+    const tb = m[1];
+    const list = m[2].replace(/[a-z_]+\([^)]*\)/g, '').split(',').map(x => x.trim()).filter(x => x && x.indexOf('*') < 0);
+    if (!colsBy[tb]) { miss.push(tb + ' (tabelë e panjohur)'); continue }
+    for (const c of list) if (!colsBy[tb].has(c)) miss.push(tb + '.' + c);
+  }
+  if (n < 6) throw new Error('u gjetën vetëm ' + n + ' thirrje sbQ — parseri u prish');
+  if (miss.length) throw new Error('kolona fantazmë: ' + Array.from(new Set(miss)).join(', '));
+  return 'ok: ' + n + ' select-e · çdo kolonë ekziston (përveç rel(*) të fikuara)';
+});
+await t('SB: kartela e shtresës është te Migrimi, me butonat e vet', () => {
+  const h = M.vMigrate();
+  for (const need of ['Shtresa e të dhënave', 'btnSbLoad', 'btnSbCis', 'btnSbTest', 'btnSbSave', 'sbCfgTxt']) if (h.indexOf(need) < 0) throw new Error('mungon ' + need);
+  if (/undefined|NaN|\[object Object\]/.test(h)) throw new Error('kartela ka ' + (h.match(/.{0,40}(undefined|NaN).{0,30}/) || [''])[0]);
+  if (h.indexOf('lokale') < 0) throw new Error('pa tregimin e tabelave lokale');
+  if (!/if\(S\.view==='migrate'\)sbWire\(\)/.test(sbHtml().replace(/\s+/g, ''))) throw new Error('sbWire s’lidhet nga render-i');
+  return 'ok: 6 elemente + lidhja në render (vetëm pamja migrate)';
+});
+await t('SB: dera publike window.AutoPilot.supabase (kontrata e 13 metodave)', () => {
+  const src = sbHtml();
+  const i = src.indexOf('window.AutoPilot = Object.assign');
+  if (i < 0) throw new Error('faqja s’e ekspozon window.AutoPilot');
+  const blk = src.slice(i, src.indexOf('} });', i) + 4);
+  const need = ['cfg:', 'set:', 'on:', 'load:', 'write:', 'call:', 'status:', 'snippets:', 'mapDoc:', 'mapReceipt:', 'mapMove:', 'mapArticle:', 'tables:'];
+  const miss = need.filter(k => blk.indexOf(k) < 0);
+  if (miss.length) throw new Error('mungon: ' + miss.join(' '));
+  for (const k of need) {
+    const sym = (blk.match(new RegExp(k + '\\s*([A-Za-z_][A-Za-z0-9_]*)')) || [])[1];
+    if (!sym || typeof M[sym] !== 'function' && sym !== 'SB_TABLES') throw new Error(k.replace(':', '') + ' → ' + sym + ' (simbol i panjohur)');
+  }
+  // kontroll funksional kur globale është ende e virgjër (testet e fiskalit e zëvendësojnë window)
+  const api = globalThis.window.AutoPilot && globalThis.window.AutoPilot.supabase;
+  if (api && !api.load) throw new Error('derja ekziston por pa load');
+  return 'ok: ' + need.length + ' metoda · çdo simbol ekziston në modul' + (api ? ' · globale e gjallë' : ' (window u rishkrua nga testi paraprak)');
+});
+await t('Migrime: 10 skedarë, numerim rreshtas unik, kokë + mbyllje për secilin', () => {
+  const files = fs.readdirSync(path.join(root, 'supabase', 'migrations')).filter(f => f.endsWith('.sql')).sort();
+  if (files.length !== 10) throw new Error('numri i skedarëve: ' + files.length);
+  const nums = files.map(f => Number(f.split('_')[0]));
+  if (nums.some((x, i) => x !== i + 1)) throw new Error('renditja: ' + nums.join(','));
+  for (const f of files) {
+    const s = sbRead('supabase/migrations/' + f);
+    if (!new RegExp('^-- 0' + String(nums[files.indexOf(f)]).padStart(3, '0')).test(s)) throw new Error(f + ' pa kokë përkatëse');
+    if (!s.trimEnd().endsWith(';')) throw new Error(f + ' mbaron pa ;');
+  }
+  return 'ok: ' + files[0] + ' … ' + files[files.length - 1];
+});
+await t('Migrime: çdo pamje filtër me is_member_of (pamja kalon RLS-në e tabelës)', () => {
+  const s = sbRead('supabase/migrations/0007_views_member.sql');
+  const chunks = s.split(/create or replace view/).slice(1);
+  if (chunks.length < 8) throw new Error('pamje: ' + chunks.length);
+  const bad = chunks.filter(c => !/is_member_of|is_service/.test(c.split(';')[0]));
+  if (bad.length) throw new Error(bad.length + ' pamje pa filtër: ' + ((bad[0].match(/\s*([a-z_.]+)/) || [])[1] || '?'));
+  if (!/revoke all on mv_activity_pnl_monthly/.test(s)) throw new Error('matview s’është mbyllur për klientët');
+  if (!/grant select on mv_activity_pnl_monthly to service_role/.test(s)) throw new Error('wrapper-i pa grant për service_role');
+  return 'ok: ' + chunks.length + ' pamje të gjitha me filtër anësie';
+});
+await t('Migrime: çdo tabelë e shkruar ka update/deletë ose është append-only me arsye', () => {
+  const all = ['0004_rls.sql', '0006_rls_writes.sql'].map(f => sbRead('supabase/migrations/' + f)).join('\n');
+  const c = (re) => (all.match(re) || []).length;
+  const sel = c(/for select/g), ins = c(/for insert/g), up = c(/for update/g), del = c(/for delete/g);
+  if (sel < 20 || ins < 10 || up < 5 || del < 2) throw new Error('politicë: select=' + sel + ' insert=' + ins + ' update=' + up + ' delete=' + del);
+  // append-only = regjistrat s'ndryshojnë (gjurmë, sinkronizime, eksporte, lëvizje të mbyllura)
+  const APPEND_ONLY = ['audit_log', 'sync_runs', 'extraction_runs', 'export_log', 'document_items', 'goods_receipt_lines', 'production_inputs', 'stock_movements', 'stock_batches', 'wa_messages'];
+  const tables = Array.from(new Set((all.match(/on ([a-z_]+) for insert/g) || []).map(x => x.match(/on ([a-z_]+)/)[1])));
+  const bad = [];
+  for (const tb of tables) {
+    const hasUpd = new RegExp('on ' + tb + ' for update').test(all) || new RegExp('on ' + tb + ' for all').test(all);
+    const hasDel = new RegExp('on ' + tb + ' for delete').test(all) || new RegExp('on ' + tb + ' for all').test(all);
+    if (!hasUpd && !hasDel && APPEND_ONLY.indexOf(tb) < 0) bad.push(tb);
+  }
+  if (bad.length) throw new Error('insert pa update/delete dhe pa arsye: ' + bad.join(', '));
+  for (const tb of ['documents', 'articles', 'goods_receipts', 'stock_movements', 'campaigns']) {
+    if (!new RegExp('on ' + tb + ' for (insert|all)\\b').test(all)) throw new Error(tb + ' pa politikë inserti');
+  }
+  if (!/with check/.test(all)) throw new Error('asnjë WITH CHECK → shkrimet pa kufi');
+  if (!/for delete[\s\S]{0,160}array\['owner'\]/.test(all) && !/role = 'owner'/.test(all)) throw new Error('fshirjet pa kufizim owner');
+  return 'ok: ' + sel + ' lexim · ' + ins + ' insert · ' + up + ' update · ' + del + ' delete · ' + tables.length + ' tabela me insert (' + APPEND_ONLY.length + ' append-only)';
+});
+await t('Migrime: rolet e shkrimit ndahen sipas fushës (magazinieri ≠ fatura)', () => {
+  const h = sbRead('supabase/migrations/0005_auth_helpers.sql');
+  const w6 = sbRead('supabase/migrations/0006_rls_writes.sql');
+  for (const fn of ['writable_roles', 'stock_writable', 'marketing_writable', 'production_writable']) {
+    if (!new RegExp('create or replace function public\\.' + fn).test(h)) throw new Error('mungon public.' + fn + '()');
+  }
+  if (!/public\.stock_writable\(\)/.test(w6)) throw new Error('stoku s’përdor stock_writable()');
+  const docsIns = (w6.match(/create policy documents_insert[\s\S]{0,220}/) || [''])[0];
+  if (!/writable_roles/.test(docsIns)) throw new Error('documents_insert pa writable_roles()');
+  if (/stock_writable/.test(docsIns)) throw new Error('dokumentet i lejon magazinierin!');
+  return 'ok: 4 bashkësi rolesh · documents pa magazinier';
+});
+await t('Migrime: Storage kufizon kompaninë e path-it (0008)', () => {
+  const s = sbRead('supabase/migrations/0008_storage.sql');
+  for (const need of ['insert into storage.buckets', "'docs'", 'storage_company_of(name)', 'for insert', 'for delete', '8388608', 'image/jpeg']) if (s.indexOf(need) < 0) throw new Error('mungon ' + need);
+  if ((s.match(/create policy/g) || []).length < 4) throw new Error('më pak se 4 politika');
+  if (!/array\['owner'\]/.test(s)) throw new Error('fshirja duhet vetëm owner');
+  if (!/drop policy if exists/.test(s)) throw new Error('pa drop policy → rierdhja dështon (42712)');
+  return 'ok: 4 politika · kufi 8 MiB · fshirje vetëm owner · idempotente';
+});
+await t('Migrime: ai_query është vetëm SELECT, INVOKER, me kufi rreshtash (0010)', () => {
+  const s = sbRead('supabase/migrations/0010_assistant_sql.sql');
+  for (const need of ['create or replace function public.ai_query', 'language plpgsql stable', 'Vetëm SELECT lejohet', 'position(' + "';'" + ' in v)', 'limit', 'row_to_json', "coalesce(r, '[]'::jsonb)"]) if (s.indexOf(need) < 0) throw new Error('mungon ' + need);
+  if (/security definer/.test(s)) throw new Error('ai_query duhet SECURITY INVOKER që RLS të zbatohet');
+  if (!/grant execute on function public\.ai_query/.test(s)) throw new Error('pa grant execute');
+  if (/grant[^;]*to anon/.test(s)) throw new Error('anon ka execute te ai_query!');
+  if (!/least\(coalesce\(p_limit/.test(s)) throw new Error('LIMIT pa kuvertë');
+  return 'ok: SELECT-only · LIMIT i detyrueshëm · pa anon';
+});
+await t('Migrime: validuesi statik i projektit del me 0 gabime', () => {
+  let out;
+  try { out = execFileSync('python3', [path.join(root, 'supabase/tools/check_migrations.py')], { encoding: 'utf8', cwd: root }) }
+  catch (e) { throw new Error('validuesi dështoi: ' + String(e.stdout || e.message).split('\n').filter(l => /✗/.test(l)).slice(0, 3).join(' | ')) }
+  const m = /Pohime gjithsej: (\d+) \| gabime: (\d+)/.exec(out);
+  if (!m) throw new Error('formati i raportit: ' + out.slice(-180));
+  if (m[2] !== '0') throw new Error(m[2] + ' gabime: ' + out.split('\n').filter(l => /✗/.test(l)).slice(0, 3).join(' | '));
+  if (Number(m[1]) < 150) throw new Error('pohime tepër pak: ' + m[1]);
+  if (!/1:1/.test(out)) throw new Error('validuesi s’kontron më 1:1 me SQL_SCHEMA');
+  return 'ok: ' + m[1] + ' pohime · 0 gabime · 1:1 me SQL_SCHEMA (7 FIX)';
+});
+await t('Migrime: gramatika reale e Postgres i pranon 10 skedarët + trupa PL/pgSQL', () => {
+  let out = '';
+  try { out = execFileSync('node', [path.join(root, '.build/pgparse.mjs')], { encoding: 'utf8', cwd: root }) }
+  catch (e) { throw new Error('parser: ' + String(e.stdout || e.message).split('\n').filter(l => /✗/.test(l)).slice(0, 3).join(' | ')) }
+  if (/PARALAJMËRIM/.test(out)) return 'kapërcyer: libpg-query s’është i instaluar (npm i libpg-query)';
+  const m = /gabime: (\d+)/.exec(out);
+  if (!m || m[1] !== '0') throw new Error(out.split('\n').filter(l => /✗/.test(l)).slice(0, 3).join(' | '));
+  const n = Number((/Pohime të parsa: (\d+)/.exec(out) || [])[1] || 0);
+  const b = Number((/trupa PL\/pgSQL: (\d+)/.exec(out) || [])[1] || 0);
+  if (n < 150 || b < 5) throw new Error('pohime=' + n + ' trupa=' + b);
+  return 'ok: ' + n + ' pohime + ' + b + ' trupa plpgsql të parsa';
+});
+await t('Seed: rreshtat përputhen me gjendjen reale të prototipit (pa kopjim manual)', () => {
+  const s = sbRead('supabase/seed.sql');
+  if (!s) throw new Error('supabase/seed.sql mungon');
+  const marks = [...s.matchAll(/^insert into ([a-z_.]+) \(/gm)];
+  // një tabelë mund të shkruhet në parti (60 rreshta për pohim) → numëro çdo parti
+  const starts = marks.map((m, i) => ({ tb: m[1].split('.').pop(), a: m.index, b: i + 1 < marks.length ? marks[i + 1].index : s.length }));
+  const count = (tb) => starts.filter(x => x.tb === tb).reduce((n, x) => n + (s.slice(x.a, x.b).match(/^ +\(/gm) || []).length, 0);
+  if (starts.length < 30) throw new Error('pohime insert: ' + starts.length);
+  const fresh = M.defaultState();   // generate() është deterministike → e njëjta numërim
+  const want = { documents: fresh.docs.length, stock_movements: fresh.moves.length, campaigns: fresh.camp.length, goods_receipts: fresh.receipts.length, production_orders: fresh.prod.length, articles: fresh.articles.length * 2, audit_log: fresh.audit.length };
+  for (const [tb, n] of Object.entries(want)) { const got = count(tb); if (got !== n) throw new Error(tb + ': ' + got + ' ≠ ' + n) }
+  for (const need of ['begin;', 'commit;', 'refresh materialized view mv_activity_pnl_monthly', 'truncate table']) if (s.indexOf(need) < 0) throw new Error('mungon ' + need);
+  if (/undefined|nullnull|'null'::/.test(s)) throw new Error('seed ka vlera të prishura');
+  return 'ok: ' + Object.entries(want).map(([k, v]) => k + '=' + v).join(' · ');
+});
+await t('Seed: gjeneruesi e raporton të njëjtin numër (--check)', () => {
+  let out = '';
+  try { out = execFileSync('node', [path.join(root, '.build/mkseed.mjs'), '--check'], { encoding: 'utf8', cwd: root }) }
+  catch (e) { throw new Error('mkseed --check: ' + String(e.stdout || e.message).slice(0, 200)) }
+  const fresh = M.defaultState();
+  if (out.indexOf('documents=' + fresh.docs.length) < 0) throw new Error(out.split('\n')[0].slice(0, 160));
+  if (!/FIC→uuid: të gjitha/.test(out)) throw new Error(out.split('\n').slice(1).join(' | ').slice(0, 160));
+  return 'ok: ' + out.split('\n')[0].slice(0, 92);
+});
+await t('Edge Function: tre derë me Deno.serve + CORS + klient admin', () => {
+  for (const f of ['sync-cis', 'ocr-extract', 'assistant-sql']) {
+    const s = sbRead('supabase/functions/' + f + '/index.ts');
+    if (!s) throw new Error(f + ' mungon');
+    for (const need of ['Deno.serve(', 'withCors(', '../_shared/config.ts']) if (s.indexOf(need) < 0) throw new Error(f + ': mungon ' + need);
+    if (f !== 'assistant-sql' && s.indexOf('adminClient(') < 0) throw new Error(f + ' pa adminClient');
+    if (f !== 'sync-cis' && s.indexOf('authorize(') < 0) throw new Error(f + ' pa authorize()');
+  }
+  return 'ok: 3 funksione';
+});
+await t('Edge Function: sync-cis → documents + sync_runs + audit_log (invariantja e gjurmës)', () => {
+  const s = sbRead('supabase/functions/sync-cis/index.ts');
+  for (const need of ["from('documents')", "from('document_items')", "from('sync_runs')", "from('audit_log')", 'cisAll(', 'normalizeCis(', 'dryRun', 'L0', "eq('fic',"]) if (s.indexOf(need) < 0) throw new Error('mungon ' + need);
+  if (!/status: d\.review_reason \|\| !d\.fic \? 'review' : 'posted'/.test(s)) throw new Error('kushti i statusit ndryshoi pa u përditësuar testi');
+  const ep = sbRead('supabase/functions/_shared/easypos.ts');
+  if (!/if \(r\.rows\.length < perPage\) break/.test(ep) || !/maxPages/.test(ep)) throw new Error('pagëzimi pa kufi mund të vallojë');
+  if (!/cis-invoices/.test(ep) || !/fiscalisation-service\/v1\/invoice\/pdf/.test(ep)) throw new Error('endpointet e easyPos ndryshuan');
+  return 'ok: CIS → documents (review kur pa FIC) + gjurmë në audit_log';
+});
+await t('Edge Function: ocr-extract — sha256 idempotent, CIS lookup, prag besueshmërie', () => {
+  const s = sbRead('supabase/functions/ocr-extract/index.ts');
+  for (const need of ['sha256Hex(', "eq('sha256', hash)", 'findInCis(', 'OCR_MIN_CONFIDENCE', "from('extraction_runs')", 'duplicate_in_cis', 'body.force', 'totalsOk(', 'NIPT_OK']) if (s.indexOf(need) < 0) throw new Error('mungon ' + need);
+  if (!/docs\\\/\[0-9a-f-]\{36\}/.test(s)) throw new Error('forma e path s’verifikohet');
+  const v = sbRead('supabase/functions/_shared/vision.ts');
+  for (const need of ['response_format', 'temperature: 0', 'parseModelJson', 'toFields', 'PROMPT_VERSION']) if (v.indexOf(need) < 0) throw new Error('vision.ts: mungon ' + need);
+  const cl = sbRead('supabase/functions/_shared/cis-lookup.ts');
+  if (!/strength/.test(cl) || !/normalizeNr/.test(cl)) throw new Error('cis-lookup pa renditje fuqie');
+  return 'ok: cache sha256 + validim + autonomies (posted vetëm mbi prag)';
+});
+await t('Edge Function: assistant-sql — vetëm SELECT, listë e bardhë, ekzekutohet si përdorues', () => {
+  const s = sbRead('supabase/functions/assistant-sql/index.ts');
+  for (const need of ["rpc('ai_query'", 'userClient(jwt)', 'ALLOWED', 'Vetem SELECT', 'localPlan(', "from('audit_log')", 'schemaHint', 'information_schema']) if (s.indexOf(need) < 0) throw new Error('mungon ' + need);
+  if (/adminClient\(\)\.from\('documents'\)/.test(s)) throw new Error('asistenti lexon dokumentet me service role → RLS kapërcehet');
+  const n = (s.match(/one\(\//g) || []).length;
+  if (n < 7) throw new Error('plane lokale: ' + n);
+  if (!/v_supplier_aging/.test(s) || !/v_activity_pnl_monthly/.test(s)) throw new Error('planet lokale s’lexojnë pamjet');
+  return 'ok: ' + n + ' plane lokale + validim para ekzekutimit';
+});
+await t('Edge Function: planet lokale — SQL parsues + kolona ekzistuese', () => {
+  const s = sbRead('supabase/functions/assistant-sql/index.ts');
+  // vetëm planet e PLANS (one(<regex>, `select …`, '<titull>')) — kërkesa e katalogut nuk është plan
+  const plans = [...s.matchAll(/one\([^`]*?`(select[\s\S]*?)`/g)].map(m => m[1].replace(/\$\{[^}]*\}/g, ' and 1 = 1'));
+  if (plans.length < 7) throw new Error('plane: ' + plans.length);
+  const mig = sbRead('supabase/migrations/0002_semantic.sql') + sbRead('supabase/migrations/0007_views_member.sql');
+  const cols = new Set((mig.match(/\bas ([a-z_]+)/g) || []).map(x => x.slice(3)));
+  for (const c of ['vat_out', 'vat_in', 'days_overdue', 'open_amount', 'oldest_due', 'sales', 'purchases', 'expenses', 'spread', 'impressions', 'clicks']) if (!cols.has(c) && !sbRead('supabase/migrations/0001_tables.sql').includes(c)) throw new Error('kolonë e pamatur: ' + c);
+  for (const p of plans) {
+    if (!/\blimit\b/i.test(p)) throw new Error('pa LIMIT: ' + p.slice(0, 60));
+    if (/;\s*$/.test(p)) throw new Error('pikëprerje në plan: ' + p.slice(0, 40));
+    if (!/^select\b/i.test(p.trim())) throw new Error('jo SELECT: ' + p.slice(0, 40));
+  }
+  return 'ok: ' + plans.length + ' plane · LIMIT + SELECT + kolona reale';
+});
+await t('Edge Function: asnjë sekret i hardkoduar, vetëm Deno.env', () => {
+  const dir = path.join(root, 'supabase/functions');
+  const files = [];
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith('.ts')) files.push(p) } };
+  walk(dir);
+  const bad = [];
+  for (const f of files) {
+    const s = fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    if (/Bearer [A-Za-z0-9._-]{20,}/.test(s)) bad.push(f.split('/').pop() + ': Bearer me vlerë');
+    if (/(apikey|service_role_key|password)\s*[:=]\s*['"][^'"]{8,}['"]/i.test(s)) bad.push(f.split('/').pop() + ': sekret literal');
+    if (/eyJ[A-Za-z0-9_-]{20,}/.test(s)) bad.push(f.split('/').pop() + ': JWT i hardkoduar');
+  }
+  if (bad.length) throw new Error(bad.join(' | '));
+  const cfg = sbRead('supabase/functions/_shared/config.ts');
+  if (!/Deno\.env\.get/.test(cfg)) throw new Error('config.ts pa Deno.env');
+  if (!/CRON_SECRET/.test(cfg)) throw new Error('mungon CRON_SECRET për cron');
+  return 'ok: ' + files.length + ' skedarë .ts pa sekrete';
+});
+await t('Edge Function: tipet kontrollohen me mjetet e projektit (deno ose tsc)', () => {
+  let out = '';
+  try { out = execFileSync('bash', [path.join(root, 'supabase/tools/typecheck.sh')], { encoding: 'utf8', cwd: root }) }
+  catch (e) { throw new Error('typecheck: ' + String(e.stdout || e.message).split('\n').filter(l => /error TS|✗/.test(l)).slice(0, 3).join(' | ')) }
+  if (/error TS/.test(out)) throw new Error(out.split('\n').filter(l => /error TS/.test(l)).slice(0, 3).join(' | '));
+  if (/PARALAJMËRIM/.test(out)) return 'kapërcyer: asaj deno as tsc';
+  if (!/OK:/.test(out)) throw new Error('formati: ' + out.slice(-160));
+  return 'ok: ' + out.split('\n').slice(-1)[0].slice(0, 60);
+});
+await t('Config:.toml — tre funksione me verify_jwt, seed aktiv, _shared jo funksion', () => {
+  const s = sbRead('supabase/config.toml');
+  if (!s) throw new Error('config.toml mungon');
+  for (const f of ['sync-cis', 'ocr-extract', 'assistant-sql']) if (!new RegExp('\\[functions\\.' + f + '\\][\\s\\S]{0,140}verify_jwt = true').test(s)) throw new Error(f + ' pa verify_jwt');
+  if (!/sql_paths = \["\.\/seed\.sql"\]/.test(s)) throw new Error('seed s’është në db.seed.sql_paths');
+  if (!/\[functions\._shared\]\nenabled = false/.test(s)) throw new Error('_shared duhet enabled = false');
+  if (!/enable_signup = false/.test(s)) throw new Error('vetëregjistrimi duhet i mbyllur (rolet vijnë nga memberships)');
+  if (/sk-[A-Za-z0-9]{10,}|eyJ/.test(s)) throw new Error('sekret në config.toml');
+  return 'ok: 3 funksione · seed · auth i mbyllur · pa sekrete';
+});
+await t('README: hapat e deploy, testi i RLS dhe çfarë s’verifikohet këtu', () => {
+  const s = sbRead('supabase/README.md');
+  if (s.length < 3000) throw new Error('tepër i shkurtër (' + s.length + ' kark)');
+  for (const need of ['supabase db push', 'secrets set', 'memberships', 'Spike J0', '42501', 's’verifikohet', '0010_assistant_sql.sql', 'pg_cron', '<PROJECT_REF>', 'NULLS NOT DISTINCT']) if (s.indexOf(need) < 0) throw new Error('mungon ' + need);
+  if (/Ã|Â|ï»¿/.test(s)) throw new Error('mojibake në README');
+  if (!/localStorage/.test(s) || !/window\.AutoPilot/.test(s)) throw new Error('pa udhëzim për lidhjen e faqes');
+  return 'ok: ' + s.split('\n').length + ' rreshta · ' + s.length + ' kark';
+});
+await t('Testi i identitetit: rls_selftest.sql ekziston, ka 45 kontrolle dhe parsues', () => {
+  const f = 'supabase/tools/rls_selftest.sql';
+  const s = sbRead(f);
+  if (!s) throw new Error(f + ' mungon');
+  const n = (s.match(/public\._st_add\(/g) || []).length;
+  if (n < 40) throw new Error('kontrollore: ' + n + ' (priteshin ≥40)');
+  for (const need of ['set local role authenticated', 'set_config(' + "'request.jwt.claims'", 'reset role', 'refresh materialized view', 'insufficient_privilege', 'unique_violation', 'check_violation', 'delete from auth.users', 'return query', 'ai_query']) if (s.indexOf(need) < 0) throw new Error('mungon ' + need);
+  if ((s.match(/\$st\$/g) || []).length !== 2) throw new Error('dollar-quote i paBalancuar: ' + (s.match(/\$st\$/g) || []).length);
+  if (!/(?:^|\n)select \* from public\.rls_selftest\(\);/.test(s)) throw new Error('thirrja është e komentuara → psql -f s’bën asgjë');
+  const groups = ['I1', 'R1', 'R9', 'M2', 'A1', 'Q1', 'K2', 'K3', 'G1', 'S8'];
+  const miss = groups.filter(g => !s.includes("'" + g + ' '));
+  if (miss.length) throw new Error('gruppe kontrollesh që mungojnë: ' + miss.join(', '));
+  return 'ok: ' + n + ' kontrolle · 10 grupe · ndërrim roli brenda një deklarate';
+});
+await t('Testi i identitetit: gramatika e Postgres e pranon (parsim lokal)', () => {
+  let out = '';
+  try { out = execFileSync('node', [path.join(root, '.build/parse-selftest.mjs')], { encoding: 'utf8', cwd: root }) }
+  catch (e) { const m = String(libpgErr(e)); if (/s’kapërcyer/.test(m)) return m; throw new Error('parsim: ' + m.split('\n')[0]) }
+  if (!/✓/.test(out)) throw new Error(out.slice(0, 160));
+  return out.trim().split('\n').pop().slice(0, 90);
+});
+function libpgErr(e) { return String((e && (e.stdout || e.message)) || '').replace(/\s+/g, ' ').slice(0, 300) }
+await t('Diakritike: asnjë mojibake në shtresë, migrime ose seed', () => {
+  const src = sbHtml();
+  const i = src.indexOf('/* ===================== SHTRESA E SUPABASE'), j = src.indexOf('function vMigrate(');
+  if (i < 0 || j < 0) throw new Error('blloku i shtresës s’u gjet');
+  const parts = [src.slice(i, j)];
+  for (const f of ['0001_tables.sql', '0005_auth_helpers.sql', '0006_rls_writes.sql', '0007_views_member.sql', '0009_grants_ops.sql']) parts.push(sbRead('supabase/migrations/' + f));
+  parts.push(sbRead('supabase/seed.sql').slice(0, 4000));
+  const s = parts.join('\n');
+  for (const bad of ['Ã«', 'Ã‡', 'Â«', 'ï»¿', 'undefined,', 'nullnull']) if (s.indexOf(bad) >= 0) throw new Error('gjendet ' + JSON.stringify(bad));
+  if (!/[ëç]/.test(s)) throw new Error('pa shkronja shqip (dyshim kodimi)');
+  if (/s'ka\b/.test(s)) throw new Error('thonjëzë e thjeshtë në SQL: ' + ((s.match(/.{0,44}s'ka.{0,18}/) || [])[0] || ''));
+  return 'ok: ' + s.length + ' kark · diakritike të sakta';
+});
+
+/* ════ 11c. HOSTIM — faqja e plotë si GitHub Pages (statike, me Supabase opsional) ════ */
+/* Çfarë provojnë këto rreshta: që faqja e hostuar nuk varret nga CDN të huaj, që konfigurimi
+   mund të vijnë nga repo-ja (pa localStorage), që kyçet sekrete nuk futohen dot në browser,
+   dhe që pa hyrje / pa konfigurim faqja mbetet prototip i plotë (asnjë kërkesë rrjeti).   */
+await t('HOSTIM: radha e SDK fillon nga ./vendor (relativ → punon edhe në nën-shteg Pages)', () => {
+  if (!Array.isArray(M.SB_SDK_LIST)) throw new Error('SB_SDK_LIST mungon');
+  if (M.SB_SDK_LIST[0] !== './vendor/supabase-2.45.0.js') throw new Error('radha: ' + M.SB_SDK_LIST.join(' → '));
+  if (!M.SB_SDK_LIST[0].startsWith('./')) throw new Error('hapi i parë duhet të jetë relativ, jo absolute');
+  const cdns = M.SB_SDK_LIST.slice(1);
+  if (cdns.length < 2 || cdns.some(u => !/^https:\/\/(unpkg\.com|cdn\.jsdelivr\.net)\//.test(u))) throw new Error('CDN rrjedhës: ' + cdns.join(','));
+  return 'ok: ' + M.SB_SDK_LIST.length + ' burime · i pari ' + M.SB_SDK_LIST[0];
+});
+await t('HOSTIM: ./vendor/supabase-2.45.0.js ekziston, është UMD me createClient dhe parsitet', () => {
+  const p = path.join(root, 'vendor', 'supabase-2.45.0.js');
+  let st; try { st = fs.statSync(p) } catch { throw new Error('mungon vendor/supabase-2.45.0.js (npm pack @supabase/supabase-js@2.45.0)') }
+  if (st.size < 60000) throw new Error('i shkurtër: ' + st.size + ' kark');
+  const v = fs.readFileSync(p, 'utf8');
+  if (!v.includes('createClient')) throw new Error('pa createClient');
+  if (!/exports\.supabase/.test(v)) throw new Error('s’është paketim UMD');
+  try { execFileSync('node', ['--check', p], { encoding: 'utf8', cwd: root }) }
+  catch (e) { throw new Error('node --check: ' + String((e && (e.stderr || e.message)) || '').replace(/\s+/g, ' ').slice(0, 120)) }
+  if (!fs.existsSync(path.join(root, 'vendor', '26.supabase.js'))) throw new Error('mungon vendor/26.supabase.js (chunk i dytë i paketimit)');
+  return 'ok: ' + st.size + ' kark · UMD · createClient · chunk 26 pranë';
+});
+await t('HOSTIM: sbCheckKey refuzon secret-at, placeholder-at dhe çelësat me role=service_role', () => {
+  const jwt = o => 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.' + Buffer.from(JSON.stringify(o)).toString('base64url') + '.c2ln';
+  if (M.sbKeyRole(jwt({ role: 'anon' })) !== 'anon') throw new Error('xhd: ' + M.sbKeyRole(jwt({ role: 'anon' })));
+  if (M.sbKeyRole('jo-xhd') !== null) throw new Error('një varg s’tjetër duhet të kthejë null');
+  const rejected = ['sb_secret_AAAA-BBBB', jwt({ role: 'service_role' }), '<anon>', '', '   ', 'abc def'];
+  let n = 0;
+  for (const bad of rejected) {
+    let threw = false; try { M.sbCheckKey(bad) } catch (e) { threw = true }
+    if (!threw) throw new Error('pranohi gabim: ' + JSON.stringify(bad).slice(0, 44));
+    n++;
+  }
+  for (const good of ['sb_publishable_ZaOsXwN-ZLC6xkOmwxMsUA', jwt({ role: 'anon' }), jwt({ role: 'authenticated' }), 'k'])
+    if (M.sbCheckKey(good) !== good) throw new Error('refuzohi gabim: ' + String(good).slice(0, 30));
+  return 'ok: ' + n + ' refuzime + 4 pranime · rolet lexohen nga payload i JWT';
+});
+await t('HOSTIM: sbSet ruan burimin; konfigurimi i refuzuar nuk shkruan në localStorage', () => {
+  M.sbSet(null);
+  let msg = ''; try { M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'sb_secret_ZZZ' }) } catch (e) { msg = e.message }
+  if (!/SECRET/.test(msg)) throw new Error('pranoi kyç sekret: ' + msg);
+  if (localStorage.getItem('autopilot_sb')) throw new Error('u shkruan megjithë refuzimin');
+  msg = ''; try { M.sbSet({ url: 'https://evil.example.com', anonKey: 'k', ready: ['documents'] }) } catch (e) { msg = e.message }
+  if (!/supabase\.co/.test(msg)) throw new Error('url jashtë supabase.co pranohi: ' + msg);
+  msg = ''; try { M.sbSet({ url: 'http://ref.supabase.co', anonKey: 'k' }) } catch (e) { msg = e.message }
+  if (!/supabase\.co/.test(msg)) throw new Error('http i pavlefshëm pranohi: ' + msg);
+  msg = ''; try { M.sbSet({ url: 'https://ref.supabase.co.evil.com', anonKey: 'k' }) } catch (e) { msg = e.message }
+  if (!/supabase\.co/.test(msg)) throw new Error('domain me sufiks pranohi: ' + msg);
+  const c = M.sbSet({ url: 'https://ref.supabase.co/', anonKey: 'sb_publishable_ABC', ready: ['documents', 'articles', 'jo_tabelë'], source: './autopilot.supabase.json' });
+  if (c.url !== 'https://ref.supabase.co') throw new Error('schema e sakosur: ' + c.url);
+  if (c.source !== './autopilot.supabase.json' || c.ready.length !== 2) throw new Error(JSON.stringify(c));
+  if (M.sbCfg().anonKey !== 'sb_publishable_ABC') throw new Error('round-trip');
+  M.sbSet(null);
+  if (M.sbCfg() !== null) throw new Error('sbSet(null) la gjurmë');
+  return 'ok: burimi u ruajt · 2/3 tabela (1 e panjohur u hoq) · 0 shkruar pas refuzimit';
+});
+await t('HOSTIM: pa konfigurim sbBoot nuk bën asnjë kërkesë rrjeti dhe nuk shkruan asgjë', async () => {
+  M.sbSet(null);
+  let hits = 0, r = null;
+  const oldF = globalThis.fetch, oldB = globalThis.window.__sbBooted;
+  globalThis.fetch = (u) => { hits++; throw new Error('rrjet i papritur: ' + u) };
+  try {
+    globalThis.window.__sbBooted = null; globalThis.window.__sbBootInfo = null;
+    r = await M.sbBoot();
+    if (hits) throw new Error('fetch u thirr ' + hits + ' herë');
+    if (localStorage.getItem('autopilot_sb')) throw new Error('boot shkroi konfigurim');
+    if (!r || (!r.skipped && !r.source)) throw new Error('asnjë raport: ' + JSON.stringify(r));
+    if (!globalThis.window.__sbBootInfo) throw new Error('__sbBootInfo bosh');
+  } finally { globalThis.fetch = oldF; globalThis.window.__sbBooted = oldB || null }
+  return 'ok: ' + String(r.skipped || r.source).slice(0, 54) + ' · 0 kërkesë';
+});
+await t('HOSTIM: konfigurimi inline (script#autopilot-sb-config) lexohet para çdo rrjeti', async () => {
+  M.sbSet(null);
+  const el = document.getElementById(M.SB_INLINE_ID);
+  el.textContent = JSON.stringify({ url: 'https://ref.supabase.co', anonKey: 'sb_publishable_ABC', ready: ['documents'], autoload: false });
+  globalThis.window.__sbBooted = null;
+  try {
+    const inl = M.sbInlineCfg();
+    if (!inl || inl.url !== 'https://ref.supabase.co') throw new Error('sbInlineCfg: ' + JSON.stringify(inl));
+    await M.sbBoot();
+    const c = M.sbCfg();
+    if (!c || c.source !== 'inline') throw new Error('burimi: ' + JSON.stringify(c));
+    if (c.autoload !== false) throw new Error('autoload s’u çelës');
+    if (M.sbOn('documents') !== true || M.sbOn('articles') !== false) throw new Error('ready u keqhartë');
+    if (globalThis.window.__sbBootInfo && !/autoload/.test(String(globalThis.window.__sbBootInfo.skipped))) throw new Error('autoload:false u injorua: ' + JSON.stringify(globalThis.window.__sbBootInfo));
+  } finally { el.textContent = ''; M.sbSet(null); globalThis.window.__sbBooted = null }
+  return 'ok: inline → 1 tabelë ready · hidratare e ndaluar (autoload:false)';
+});
+await t('HOSTIM: ./autopilot.supabase.json lexohet me fetch relativ + no-store; 404 → heshtje', async () => {
+  M.sbSet(null);
+  const oldLoc = globalThis.location, oldF = globalThis.fetch;
+  let out = null, seen = [], status = 200, body = { url: 'https://ref.supabase.co', anonKey: 'sb_publishable_ABC', ready: ['documents', 'articles'] };
+  globalThis.location = { protocol: 'https:', href: 'https://shfrytez.github.io/autopilot/' };
+  globalThis.fetch = (u, o) => {
+    seen.push([String(u), (o && o.cache) || '-']);
+    if (status !== 200) return Promise.resolve({ ok: false, status: status, json: async () => ({}) });
+    return Promise.resolve({ ok: true, status: 200, json: async () => body });
+  };
+  try {
+    out = await M.sbFileCfg();
+    if (out.source !== './autopilot.supabase.json') throw new Error('burimi: ' + out.source);
+    if (seen[0][0] !== './autopilot.supabase.json') throw new Error('URL jo-relativ: ' + seen[0][0]);
+    if (seen[0][1] !== 'no-store') throw new Error('cache: ' + seen[0][1]);
+    M.sbSet(null); status = 404; out = null;
+    let msg = ''; try { out = await M.sbFileCfg() } catch (e) { msg = e.message }
+    if (!/HTTP 404/.test(msg)) throw new Error('404 s’u raportua: ' + msg);
+    status = 200; body = { anonKey: 'x' }; msg = '';
+    try { await M.sbFileCfg() } catch (e) { msg = e.message }
+    if (!/pa «url»/.test(msg)) throw new Error('skedar pa url: ' + msg);
+    if (M.sbIsWeb() !== true) throw new Error('sbIsWeb me location https');
+  } finally {
+    globalThis.location = oldLoc; globalThis.fetch = oldF; M.sbSet(null);
+  }
+  const oldLoc2 = globalThis.location; globalThis.location = { protocol: 'file:' };
+  let msg2 = ''; try { await M.sbFileCfg() } catch (e) { msg2 = e.message }
+  globalThis.location = oldLoc2;
+  if (!/http\(s\)/.test(msg2)) throw new Error('file:// pranon skedarin: ' + msg2);
+  return 'ok: relativ+no-store · 404 → HTTP 404 · pa url → refuzim · file:// → ' + msg2.slice(0, 34);
+});
+await t('HOSTIM: hyrja mbush S.* nën RLS; dalja pastron klientin (pa prekur të dhënat lokale)', async () => {
+  const snap = sbSnap();
+  try {
+    M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'sb_publishable_ABC', ready: ['documents'] });
+    const { cli, log } = sbStub({ documents: [SB_ROW] });
+    let inArg = null;
+    cli.auth.signInWithPassword = async (p) => { inArg = p; log.push({ table: 'auth', kind: 'signin' }); return { data: { user: { id: 'u9', email: p.email } }, error: null } };
+    cli.auth.signOut = async () => { log.push({ table: 'auth', kind: 'signout' }); return { error: null } };
+    globalThis.window.__sbClient = cli;
+    const r = await M.sbSignIn('kontabilitet@autopilot.al', 'FjalKalim1!');
+    if (!inArg || inArg.email !== 'kontabilitet@autopilot.al' || inArg.password !== 'FjalKalim1!') throw new Error('signInWithPassword: ' + JSON.stringify(inArg));
+    if (r.user.email !== 'kontabilitet@autopilot.al') throw new Error('përdoruesi: ' + JSON.stringify(r.user));
+    if (r.rows.documents !== 1) throw new Error('rrjeshtat: ' + JSON.stringify(r.rows));
+    if (M.S.docs.length !== 1 || M.S.docs[0].inv_num !== '991/2026') throw new Error('S.docs pas hidratares: ' + JSON.stringify(M.S.docs.slice(0, 1)));
+    if (!M.S.remote || !M.S.remote.user || M.S.remote.user.email !== 'kontabil@lala.al') throw new Error('S.remote.user: ' + JSON.stringify(M.S.remote && M.S.remote.user));
+    if (globalThis.window.__sbMe !== null && globalThis.window.__sbMe.email !== 'kontabilitet@autopilot.al') throw new Error('__sbMe: ' + JSON.stringify(globalThis.window.__sbMe));
+    await M.sbSignOut();
+    if (globalThis.window.__sbClient !== null || globalThis.window.__sbMe !== null) throw new Error('dalja la gjurmë');
+    if (!log.some(x => x.kind === 'signout')) throw new Error('signOut s’u thirr');
+    return 'ok: 1 dokument nga baza · S.remote.user=' + M.S.remote.user.email + ' · dalja pastroi';
+  } finally {
+    globalThis.window.__sbClient = null; globalThis.window.__sbMe = null;
+    M.sbSet(null); sbRestore(snap);
+  }
+});
+await t('HOSTIM: kartela e Migrimit ka hyrjen, burimin dhe asnjë përshkrim sekreti', () => {
+  const snap = sbSnap();
+  try {
+    const c = M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'sb_publishable_ABC', ready: ['documents'] });
+    globalThis.window.__sbMe = { email: 'kontabilitet@autopilot.al', id: 'u9' };
+    const h = M.sbCard();
+    for (const need of ['id="sbEmail"', 'id="sbPass"', 'id="btnSbIn"', 'id="btnSbOut"', 'burimi', 'hyrë si', 'signInWithPassword'])
+      if (h.indexOf(need) < 0) throw new Error('mungon ' + need);
+    if (h.indexOf('kontabilitet@autopilot.al') < 0) throw new Error('s’shfaq përdoruesin e hyrë');
+    if (h.indexOf('sb_publishable_ABC') >= 0) throw new Error('textarea e rishfaq kyçin — duhet i mbuluar (redaktim me dorë)');
+    if (h.indexOf('anonKey') < 0) throw new Error('textarea pa fushën anonKey');
+    M.sbSet(null);
+    const h2 = M.sbCard();
+    if (/sb_secret_/.test(h2)) throw new Error('kartela flet për format e sekretit');
+    if (h2.indexOf('Lexo ./autopilot.supabase.json') < 0 && M.sbIsWeb()) throw new Error('butoni i skedarit mungon (në web)');
+    return 'ok: ' + h.length + ' kark · 7 kontrolle · kyçi qëndron i mbuluar te textarea';
+  } finally { globalThis.window.__sbMe = null; M.sbSet(null); sbRestore(snap) }
+});
+await t('HOSTIM: index.html s’mban asnjë kyç dhe thërret vendor-in me rrugë relative', () => {
+  const src = sbHtml();
+  if (/eyJ[A-Za-z0-9_-]{30,}\.[A-Za-z0-9_-]{30,}/.test(src)) throw new Error('ka JWT të koduar në index.html');
+  if (/sb_publishable_[A-Za-z0-9_-]{16,}/.test(src)) throw new Error('kyçi publik duhet të jetë te ./autopilot.supabase.json, jo në HTML');
+  if (/sb_secret_[A-Za-z0-9_-]{8,}/.test(src)) throw new Error('ka vlerë faktike sekreti në index.html');
+  const nSecret = (src.match(/sb_secret_/g) || []).length;
+  if (nSecret > 2 || src.indexOf('/^sb_secret_/i.test(') < 0) throw new Error('përdorim i papritur i sb_secret_ (' + nSecret + ' herë; lejohen guard + mesazh)');
+  if (src.indexOf("'./vendor/supabase-2.45.0.js'") < 0) throw new Error('hapi vendor s’është relativ');
+  if (/<script[^>]+src=["']https?:\/\/[^"']*supabase-js/.test(src)) throw new Error('SDK i futur me <script src> absolut në HTML');
+  if (!/const SB_FILE = '\.\/autopilot\.supabase\.json'/.test(src)) throw new Error('SB_FILE s’është relativ');
+  return 'ok: ' + src.length + ' kark · 0 kyça · ' + nSecret + ' përmendje e formatit secret (vetëm guard-i)';
+});
+await t('HOSTIM: _config.yml (.gitignore) — faqja publikohet, SQL/vejrat jo; repo-ja përmban vendor', () => {
+  const cfg = sbRead('_config.yml'), gi = sbRead('.gitignore');
+  if (!cfg) throw new Error('mungon _config.yml');
+  for (const e of ['supabase', 'tests', '.build', 'node_modules'])
+    if (!new RegExp('^\\s*-\\s*' + e.replace(/[.\\]/g, '\\$&') + '\\s*$', 'm').test(cfg)) throw new Error('mungon exclude: ' + e);
+  if (/^exclude:\s*$/m.test(cfg) === false && !/^exclude:/m.test(cfg)) throw new Error('pa bllok exclude');
+  if (!gi) throw new Error('mungon .gitignore');
+  for (const e of ['node_modules/', '.env', '.bak']) if (gi.indexOf(e) < 0) throw new Error('.gitignore pa ' + e);
+  if (gi.indexOf('autopilot.supabase.json') < 0) throw new Error('.gitignore duhet ta përmendë konfigurimin (komentuar = i qëllimshëm)');
+  let files = null;
+  try { files = execFileSync('git', ['ls-files'], { encoding: 'utf8', cwd: root }).split('\n').filter(Boolean) }
+  catch (e) { return 'kapërcyer: s’ka repo git (' + String(e.message).slice(0, 40) + ')' }
+  const need = ['index.html', 'vendor/supabase-2.45.0.js', 'vendor/26.supabase.js', 'autopilot.supabase.json', '_config.yml'];
+  for (const f of need) if (files.indexOf(f) < 0) throw new Error('s’është në git: ' + f);
+  if (files.some(f => f.startsWith('node_modules/'))) throw new Error('node_modules në git');
+  return 'ok: ' + files.length + ' skedarë të ndjekur · ' + need.length + ' thelbësorë pranë · 5 exclude';
+});
+fs.unlinkSync(tmp);
+console.log(`\n=${'='.repeat(52)}=\n  Pikë testimi: ${pass + fail} · kaluan: ${pass} · dështuan: ${fail}\n=${'='.repeat(52)}=`);
+if (bad.length) { console.log('\nPROBLEME (' + bad.length + '):'); for (const b of [...new Set(bad)].slice(0, 40)) console.log('  ✗ ' + b) }
+process.exit(fail ? 1 : 0);

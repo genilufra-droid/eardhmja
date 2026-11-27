@@ -1,0 +1,31 @@
+/** Nënnformatet e rreshtave (items / lines / inputs) — i duhen gjeneruesit të seed. */
+import fs from 'node:fs';
+const html = fs.readFileSync('/home/user/index.html', 'utf8');
+const code = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const els = new Map();
+const mk = (id) => ({ id, innerHTML: '', textContent: '', value: '', classList: { add() {}, remove() {}, contains: () => false }, files: [], style: {}, click() {}, appendChild() {}, querySelectorAll: () => [], addEventListener() {}, remove() {} });
+globalThis.document = { getElementById(id) { if (!els.has(id)) els.set(id, mk(id)); return els.get(id) }, createElement: mk, addEventListener() {}, querySelectorAll: () => [], body: { appendChild() {}, removeChild() {} } };
+globalThis.window = { addEventListener() {} }; globalThis.navigator = { userAgent: 'node' };
+const st = new Map();
+globalThis.localStorage = { getItem: (k) => (st.has(k) ? st.get(k) : null), setItem: (k, v) => st.set(k, String(v)), removeItem: (k) => st.delete(k) };
+globalThis.Blob = class { constructor(p) { this.parts = p } };
+globalThis.URL.createObjectURL = () => 'blob:x';
+fs.writeFileSync('/tmp/sub-eval.mjs', code + '\nexport { S };\n');
+const M = await import('file:///tmp/sub-eval.mjs');
+const S = M.S;
+const keys = (o) => (o && typeof o === 'object' ? Object.entries(o).map(([k, v]) => k + ':' + (v && typeof v === 'object' ? 'obj' : typeof v)).join(' ') : String(o));
+console.log('doc.items      →', keys(S.docs[0].items[0]));
+console.log('doc.counterpart→', keys(S.docs[0].counterparty));
+console.log('receipt.lines  →', keys(S.receipts[0].lines[0]));
+console.log('receipt.supplier→', keys(S.receipts[0].supplier));
+console.log('prod.inputs    →', keys(S.prod[0].inputs[0]));
+console.log('moves[0]       →', keys(S.moves[0]));
+console.log('batches[0]     →', keys(S.batches[0]));
+console.log('users[0]       →', keys(S.users[0]));
+// dokumentet që nuk kanë counterparty / që kanë fusha të rralla
+const noCp = S.docs.filter((d) => !d.counterparty).length;
+const nipts = new Set(S.docs.map((d) => d.counterparty && d.counterparty.nipt).filter(Boolean));
+console.log('docs pa counterparty:', noCp, '· NIPT unike:', nipts.size);
+console.log('fic shembuj:', S.docs.slice(0, 3).map((d) => d.fic).join(' | '));
+console.log('kinds:', [...new Set(S.docs.map((d) => d.kind))].join(','), '· sources:', [...new Set(S.docs.map((d) => d.source))].join(','), '· status:', [...new Set(S.docs.map((d) => d.status))].join(','));
+console.log('expense_cat vlera:', [...new Set(S.docs.map((d) => d.expense_cat))].slice(0, 6).join(','));

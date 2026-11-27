@@ -1,0 +1,8 @@
+  <div class="card" style="margin-top:14px"><h3>Kanali fiskal (easyPos Self Care) <span class="sub">skedari që shkon në WhatsApp vjen nga easyPos, nuk vizatohet këtu</span></h3>
+    <div class="flex" style="gap:14px;flex-wrap:wrap">
+      <label class="fl"><span>Base URL i Cloud API</span><input value="${esc(fiskCfg().base)}" placeholder="https://cloud.easypos.al" onchange="fiskSet('base',this.value)" style="min-width:220px;padding:6px 8px;border:1px solid var(--line);border-radius:7px;font-size:12.5px;font-family:var(--mono,monospace)"></label>
+      <label class="fl"><span>Token (Authorization: Bearer)</span><input value="${esc(fiskCfg().token)}" placeholder="pa token = dokumenti gjenerohet këtu" onchange="fiskSet('token',this.value)" style="min-width:190px;padding:6px 8px;border:1px solid var(--line);border-radius:7px;font-size:12.5px;font-family:var(--mono,monospace)"></label>
+      <label class="fl"><span>Formati i dokumentit</span><select onchange="fiskSet('pdfType',this.value)" style="padding:6px 8px;border:1px solid var(--line);border-radius:7px;font-size:12.5px">${FISK_TYPES.map(t=>`<option value="${t[0]}" ${fiskCfg().pdfType===t[0]?'selected':''}>${esc(t[1])}</option>`).join('')}</select></label>
+    </div>
+    <div class="mini muted" style="margin-top:8px">Kërkesa: <span class="mono">POST {base}/fiscalisation-service/v1/invoice/pdf</span> me trupin <span class="mono">{ iic, pdfType, lang }</span> → dokumenti base64 siç e lëshon easyPos. Pa token, pa rrjet ose pa IIC, fatura A4 gjenerohet këtu me elementët e detyrueshëm të DPT-së (NIVF/NSLF, normat e TVSH-së, QR verifikimi) — formati vjen nga standardi, jo nga shija.</div>
+  </div>

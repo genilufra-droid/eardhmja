@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noResolve": true,
+    "types": [],
+    "lib": ["es2022", "dom"],
+    "noUnusedLocals": true,
+    "baseUrl": "."
+  },
+  "include": ["**/*.ts"],
+  "exclude": []
+}

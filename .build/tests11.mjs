@@ -1,0 +1,737 @@
+/* ════ 11. §18 — SHTRESA SUPABASE (migrime + Edge Function + hidratare e mbrojtur) ════ */
+/* Filozofia e testeve: (a) shtresa duhet të jetë INERTE pa konfigurim (sjellje e njëjtë
+   offline si para saj); (b) hartimi rresht→S.* të jetë i saktë, sepse aty hyjnë të dhënat
+   reale; (c) artefaktet SQL/TS verifikohen me mjetet e vetë projektit (validuesi statik,
+   gramatika reale e Postgres, tsc) — jo me supozime.                                       */
+import { execFileSync } from 'node:child_process';
+const sbHtml = () => fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const sbRead = (p) => { try { return fs.readFileSync(path.join(root, p), 'utf8') } catch { return '' } };
+const sbSnap = () => ({ docs: M.S.docs, receipts: M.S.receipts, moves: M.S.moves, articles: M.S.articles, camp: M.S.camp, audit: M.S.audit, batches: M.S.batches, remote: M.S.remote, memberships: M.S.memberships, role: M.S.role, companyId: M.S.companyId, activityId: M.S.activityId,
+    filter: Object.assign({}, M.inboxFilter), adv: M.S.adv && M.S.adv.docs ? JSON.parse(JSON.stringify(M.S.adv.docs)) : null });
+const sbRestore = (o) => { for (const k in o) M.S[k] = o[k]; M.save(); };
+
+const SB_ROW = {
+  id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', company_id: 'c1', activity_id: 'a1', warehouse_id: 'w1',
+  kind: 'purchase', source: 'cis', status: 'posted', counterparty_id: 'p1', inv_num: '991/2026',
+  issue_date: '2026-10-05T00:00:00+00:00', total_wo_vat: '1000.0000', vat: '200.0000', total: '1200.0000',
+  currency_code: 'ALL', ex_rate: '1.000000', fic: '2fad4c2b-fe59-c3aa-d8ce-47eb1b41aafc', iic: 'ABC123',
+  type_of_inv: 'H', intercompany: false, confidence: null, description: 'CIS: i synkronizuar',
+  storage_path: null, sha256: null, is_paid: 't', paid_at: '2026-11-01', pay_deadline: '2026-11-04',
+  created_at: '2026-10-05T09:12:00Z',
+  document_items: [{ id: 1, name: 'Vaj luledielli 1L', qty: '4.000', unit_price: '250.0000', line_total: '1000.0000' }],
+  counterparties: { name: 'Agro Export Fier sh.p.k.', nipt: 'Z29911501K' },
+};
+/** Klient stub: mjafton për të provuar hidrataren/shkrimin pa rrjet (paradigma e suitës) */
+function sbStub(rows = {}) {
+  const log = [];
+  const mkQ = (table) => {
+    const q = {
+      select() { return q }, eq() { return q }, order() { return q }, limit() { return q },
+      upsert(row, opt) { log.push({ table, kind: 'upsert', row, opt }); return Promise.resolve({ data: row, error: null }) },
+      then(res, rej) { log.push({ table, kind: 'select' }); return Promise.resolve({ data: rows[table] || [], error: null }).then(res, rej) },
+    };
+    return q;
+  };
+  return {
+    cli: {
+      from: (t) => mkQ(t),
+      auth: {
+        getUser: async () => ({ data: { user: { id: 'u1', email: 'kontabil@lala.al' } }, error: null }),
+        getSession: async () => ({ data: { session: { access_token: 'JWT' } }, error: null }),
+      },
+      rpc: async () => ({ data: [], error: null }),
+    }, log,
+  };
+}
+
+await t('SB: pa konfigurim shtresa është krejtësisht inerte', () => {
+  localStorage.removeItem('autopilot_sb');
+  if (M.sbCfg() !== null) throw new Error('sbCfg duhet null');
+  for (const tb of M.SB_TABLES) if (M.sbOn(tb)) throw new Error('sbOn(' + tb + ') duhet false');
+  const st = M.sbStatus();
+  if (st.configured || st.hydrated) throw new Error('status: ' + JSON.stringify(st));
+  if (M.SB_TABLES.length < 12) throw new Error('SB_TABLES tepër i shkurtër');
+  return 'ok: ' + M.SB_TABLES.length + ' tabela të njohura · 0 në cloud';
+});
+await t('SB: sbSet refuzon URL jo-Supabase dhe anonKey bosh', () => {
+  const bad = [{ url: 'http://ref.supabase.co', anonKey: 'A' }, { url: 'https://evil.test', anonKey: 'A' }, { url: 'https://ref.supabase.co', anonKey: '' }];
+  let n = 0;
+  for (const b of bad) { try { M.sbSet(b); throw new Error('u pranua ' + JSON.stringify(b)) } catch (e) { if (/u pranua/.test(e.message)) throw e; n++ } }
+  return 'ok: ' + n + ' konfigurime të pavlefshme refuzohen';
+});
+await t('SB: sbSet pranon konfigurim të saktë · sbOn aktivizon vetëm tabelat e lista', () => {
+  const c = M.sbSet({ url: 'https://ref.supabase.co/', anonKey: 'ANON', ready: ['documents', 'tabelë_jo'] });
+  if (!c || c.url !== 'https://ref.supabase.co') throw new Error('normalize: ' + JSON.stringify(c));
+  if (c.ready.length !== 1 || c.ready[0] !== 'documents') throw new Error('ready: ' + JSON.stringify(c.ready));
+  if (!M.sbOn('documents')) throw new Error('documents duhet true');
+  if (M.sbOn('articles')) throw new Error('articles duhet false (mbetet lokale)');
+  const st = M.sbStatus();
+  if (!st.configured || st.local.length !== M.SB_TABLES.length - 1) throw new Error('status: ' + JSON.stringify(st));
+  return 'ok: url u normalizua · ' + st.local.length + ' tabela mbeten lokale';
+});
+await t('SB: sbNum pranon formën shqipe, numerike dhe stringjet e Postgres', () => {
+  const cases = [['1000.0000', 1000], ['1.234,56', 1234.56], ['1200,00', 1200], [42.5, 42.5], [null, 0], ['', 0], ['abc', 0], [NaN, 0], ['1 234,5', 1234.5]];
+  for (const [inp, want] of cases) { const got = M.sbNum(inp); if (got !== want) throw new Error(JSON.stringify(inp) + ' → ' + got + ' ≠ ' + want) }
+  return 'ok: ' + cases.length + ' raste (numeric(18,4) → numër i vërtetë)';
+});
+await t('SB: sbDay + sbBool për data/boole të PostgREST', () => {
+  if (M.sbDay('2026-10-05T00:00:00+00:00') !== '2026-10-05') throw new Error('ISO');
+  if (M.sbDay('2026-11-04') !== '2026-11-04') throw new Error('datë e pastër');
+  if (M.sbDay(null) !== null || M.sbDay('') !== null) throw new Error('null');
+  if (M.sbDay(new Date('2026-01-02T03:04:05Z').toISOString()) !== '2026-01-02') throw new Error('Date ISO');
+  for (const t of ['t', 'true', 1, '1', true]) if (!M.sbBool(t)) throw new Error('sbBool(' + t + ')');
+  for (const f of ['f', 'false', 0, '0', null, undefined]) if (M.sbBool(f)) throw new Error('sbBool(' + f + ') duhet false');
+  return 'ok: 4 data + 10 boole';
+});
+await t('SB: sbMapDoc — harta e plotë e rreshtit Postgres në formën e app-it', () => {
+  const d = M.sbMapDoc(SB_ROW);
+  const want = { id: SB_ROW.id, kind: 'purchase', source: 'cis', status: 'posted', date: '2026-10-05', inv_num: '991/2026', total_wo_vat: 1000, vat: 200, total: 1200, paid: true, paid_at: '2026-11-01', pay_deadline: '2026-11-04', confidence: 1, note: 'CIS: i synkronizuar', company_id: 'c1', activity_id: 'a1', warehouse_id: 'w1' };
+  for (const [k, v] of Object.entries(want)) if (d[k] !== v) throw new Error(k + ': ' + JSON.stringify(d[k]) + ' ≠ ' + JSON.stringify(v));
+  if (d.counterparty.name !== 'Agro Export Fier sh.p.k.' || d.counterparty.nipt !== 'Z29911501K') throw new Error('palë: ' + JSON.stringify(d.counterparty));
+  if (d.items.length !== 1 || d.items[0].qty !== 4 || d.items[0].line_total !== 1000) throw new Error('items: ' + JSON.stringify(d.items));
+  if (d.fic !== SB_ROW.fic) throw new Error('fic u humb');
+  if (Math.abs(d.total_wo_vat + d.vat - d.total) >= 1) throw new Error('check-i i skemës do refuzonte: ∑ ≠ totali');
+  return 'ok: ' + Object.keys(want).length + ' fusha + 1 rresht + palë · ∑ ' + (d.total_wo_vat + d.vat) + ' = ' + d.total;
+});
+await t('SB: sbMapDoc kalon nga docNorm (operator/koha/qytet) — pamjet s’mbinë undefined', () => {
+  const d = M.sbMapDoc(Object.assign({}, SB_ROW, { source: 'ocr', confidence: '0.810', is_paid: 'f', description: null }));
+  for (const k of ['operator', 'time', 'hour', 'city', 'segment']) if (d[k] === undefined || d[k] === null || d[k] === '') throw new Error('mungon ' + k);
+  if (d.confidence !== 0.81) throw new Error('confidence: ' + d.confidence);
+  if (d.paid !== false) throw new Error('is_paid false u bë ' + d.paid);
+  if (d.note !== null) throw new Error('description null u bë ' + d.note);
+  return 'ok: ' + d.operator + ' · ' + d.time + ' · ' + d.city;
+});
+await t('SB: sbMapReceipt heq prefixin “Marrë nga:” nga shënimi', () => {
+  const r = M.sbMapReceipt({ id: 'g1', company_id: 'c1', warehouse_id: 'w1', activity_id: 'a1', document_id: 'd1', received_at: '2026-09-08', match: 'diff', note: 'Marrë nga: Gazmend', counterparties: { name: 'Agro-Import Durrës sh.p.k.', nipt: 'L41220905B' }, goods_receipt_lines: [{ name: 'Vaj luledielli 1L', qty_received: '71.000', qty_invoiced: '70.000' }] });
+  if (r.received_by !== 'Gazmend') throw new Error('received_by: ' + r.received_by);
+  if (r.supplier.nipt !== 'L41220905B' || r.lines[0].qty_received !== 71) throw new Error(JSON.stringify(r));
+  if (r.match !== 'diff' || r.date !== '2026-09-08') throw new Error('match/date: ' + r.match + ' ' + r.date);
+  return 'ok: ' + r.lines.length + ' rresht · diferencë ' + (r.lines[0].qty_received - r.lines[0].qty_invoiced);
+});
+await t('SB: sbMapArticle preferon legacy_code (që lëvizjet të gjejnë master-in)', () => {
+  const a = M.sbMapArticle({ id: 'au1', company_id: 'c1', name: 'Coca-Cola 1.5L (pako 6)', unit: 'pakë', category: 'Pije', std_cost: '520.0000', shelf_life_days: 221, barcode: null, legacy_code: 'ar1', reorder_qty: '8.000' });
+  if (a.id !== 'ar1' || a.uuid !== 'au1') throw new Error(JSON.stringify(a));
+  if (a.std !== 520 || a.shelf !== 221 || a.barcode !== '') throw new Error('numra: ' + a.std + '/' + a.shelf + '/' + a.barcode);
+  const b = M.sbMapArticle({ id: 'au2', name: 'X', std_cost: 1, legacy_code: null });
+  if (b.id !== 'au2') throw new Error('pa legacy_code duhet uuid');
+  return 'ok: legacy ar1 + uuid i ruajtur';
+});
+await t('SB: sbMapMove mban 8 fushat që lexon v_rpt_stock', () => {
+  const m = M.sbMapMove({ id: 41, company_id: 'c1', warehouse_id: 'w1', activity_id: 'a1', article_id: 'ar7', article_name: 'Vaj luledielli 1L', move: 'in', qty: '71.000', unit_cost: '185.0000', doc_id: 'd8', occurred_on: '2026-09-08' });
+  if (m.move !== 'in' || m.qty !== 71 || m.unit_cost !== 185 || m.article_id !== 'ar7') throw new Error(JSON.stringify(m));
+  if (m.occurred_on !== '2026-09-08' || m.doc_id !== 'd8') throw new Error('datë/doc: ' + m.occurred_on + ' ' + m.doc_id);
+  return 'ok: lëvizje ' + m.move + ' ' + m.qty + ' × ' + m.unit_cost + ' L';
+});
+await t('SB: hidratare me klient stub — S.* mbushet nga baza', async () => {
+  const snap = sbSnap();
+  try {
+    M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'ANON', ready: ['documents', 'goods_receipts', 'articles', 'stock_movements', 'stock_batches', 'campaigns', 'audit_log'] });
+    const { cli, log } = sbStub({ documents: [SB_ROW], memberships: [{ company_id: 'c1', role: 'accountant', activity_id: null, warehouse_id: null }] });
+    globalThis.window.__sbClient = cli;
+    const r = await M.sbLoad();
+    if (!r.ok) throw new Error('ok false: ' + JSON.stringify(r));
+    if (M.S.docs.length !== 1 || M.S.docs[0].inv_num !== '991/2026') throw new Error('docs: ' + M.S.docs.length);
+    if (!M.S.remote || !M.S.remote.rows.documents) throw new Error('M.S.remote: ' + JSON.stringify(M.S.remote));
+    if (!M.S.memberships || M.S.memberships[0].role !== 'accountant') throw new Error('memberships: ' + JSON.stringify(M.S.memberships));
+    if (M.S.role !== 'accountant') throw new Error('S.role: ' + M.S.role);
+    if (log.length < 7) throw new Error('lexime: ' + log.length);
+    if (!r.user || r.user.email !== 'kontabil@lala.al') throw new Error('përdoruesi: ' + JSON.stringify(r.user));
+    return 'ok: ' + log.length + ' lexime · ' + M.S.docs.length + ' dokument nën RLS · përdorues ' + r.user.email;
+  } finally { globalThis.window.__sbClient = null; M.sbSet(null); sbRestore(snap) }
+});
+await t('SB: pas hidratare, engine-i ekzistues llogarit dhe shfaq (scopeDocs + sums + vInbox)', async () => {
+  const snap = sbSnap();
+  try {
+    M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'ANON', ready: ['documents'] });
+    // filtrat e përdoruesit janë pjesë e gjendjes: pa i zero, shkrimi i bazës mbetet jashtë scope
+    M.S.companyId = 'all'; M.S.activityId = 'all';
+    // filtrat e listës janë gjendje e përbashkët: një kërkim i mbetur nga testet paraardhëse
+    // do ta përjashtonte dokumentin → pastrohen (dhe kthehen në fund)
+    M.inboxFilter.kind = 'all'; M.inboxFilter.source = 'all'; M.inboxFilter.q = '';
+    if (!M.S.adv) M.S.adv = { docs: M.ADV0(), rep: M.ADV0() };
+    M.S.adv.docs = M.ADV0();
+    globalThis.window.__sbClient = sbStub({ documents: [SB_ROW] }).cli;
+    await M.sbLoad(['documents']);
+    const scoped = M.scopeDocs({ companyId: 'c1', activityId: 'all' });
+    if (!scoped.some(d => d.inv_num === '991/2026')) throw new Error('dokumenti s’hyn në scope (' + scoped.length + ')');
+    const sm = M.sums(scoped.filter(d => d.inv_num === '991/2026'));
+    // forma e sums: bllogaritet vetëm status 'posted' → dokumenti ynë hyn i plotë
+    if (sm.n !== 1 || Math.round(sm.purchases) !== 1000 || Math.round(sm.vat_in) !== 200) throw new Error('shumat: ' + JSON.stringify(sm));
+    if (sm.expenses !== 0 || sm.sales !== 0) throw new Error('klassifikim: ' + JSON.stringify(sm));
+    const rows = M.inboxRows();
+    if (!rows.some(d => d.inv_num === '991/2026')) throw new Error('inboxRows (' + rows.length + ') pa dokumentin e bazës');
+    // vCash filtruar sipas moshës (vetëm të papaguar) → provohet me listën e inbox-it
+    const html = M.vInbox();
+    if (!/991\/2026/.test(html)) throw new Error('vInbox s’e shfaq dokumentin nga baza');
+    if (M.S.docs[0].total !== 1200) throw new Error('totali u humb: ' + M.S.docs[0].total);
+    return 'ok: ' + scoped.length + ' dokumente në shtrim · blerje ' + sm.purchases + ' L · TVSH hyrëse ' + sm.vat_in + ' L · rresht në vInbox';
+  } finally {
+    globalThis.window.__sbClient = null; M.sbSet(null);
+    M.inboxFilter.kind = snap.filter.kind; M.inboxFilter.source = snap.filter.source; M.inboxFilter.q = snap.filter.q;
+    if (snap.adv && M.S.adv) M.S.adv.docs = snap.adv;
+    sbRestore(snap)
+  }
+});
+await t('SB: sbWrite bllokon tabelat që nuk janë në ready (migrim hap pas hapi)', async () => {
+  M.sbSet(null);
+  const r = await M.sbWrite('documents', { id: 'x' });
+  if (r.ok !== false || !/ready/.test(r.reason)) throw new Error(JSON.stringify(r));
+  return 'ok: ' + r.reason.slice(0, 64);
+});
+await t('SB: sbWrite bën upsert me onConflict id (rigjenerimi s’dyfishon)', async () => {
+  const snap = sbSnap();
+  try {
+    M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'ANON', ready: ['documents'] });
+    const { cli, log } = sbStub({ documents: [] });
+    globalThis.window.__sbClient = cli;
+    const r = await M.sbWrite('documents', { id: 'd1', total: 5 });
+    const up = log.find(x => x.kind === 'upsert');
+    if (!r.ok || !up || !up.opt || up.opt.onConflict !== 'id') throw new Error(JSON.stringify(log));
+    return 'ok: upsert documents · onConflict=id';
+  } finally { globalThis.window.__sbClient = null; M.sbSet(null); sbRestore(snap) }
+});
+await t('SB: sbCall pa konfigurim nuk prek rrjetin', async () => {
+  M.sbSet(null);
+  let hits = 0;
+  const old = globalThis.fetch;
+  globalThis.fetch = () => { hits++; return Promise.reject(new Error('s’duhet thirrur')) };
+  try {
+    const r = await M.sbCall('sync-cis', {});
+    if (r.ok !== false) throw new Error('duhet {ok:false}: ' + JSON.stringify(r));
+    if (hits) throw new Error('fetch u thirr pa konfigurim');
+    return 'ok: ' + r.reason;
+  } finally { globalThis.fetch = old }
+});
+await t('SB: sbCall — POST te Edge Function me Bearer të sesionit + JSON', async () => {
+  const snap = sbSnap();
+  const seen = [];
+  const old = globalThis.fetch;
+  globalThis.fetch = (url, opt) => { seen.push({ url, opt }); return Promise.resolve({ ok: true, status: 200, json: async () => ({ inserted: 3, updated: 1, review: 2, errors: [] }) }) };
+  try {
+    M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'ANON', ready: ['documents'] });
+    globalThis.window.__sbClient = sbStub({}).cli;
+    const j = await M.sbCall('sync-cis', { scope: 'last_30d', company_id: 'c1' });
+    if (!j.ok || j.inserted !== 3) throw new Error('përgjigjja: ' + JSON.stringify(j));
+    const s = seen[0];
+    if (!/\/functions\/v1\/sync-cis$/.test(s.url)) throw new Error('url: ' + s.url);
+    if (s.opt.method !== 'POST') throw new Error('method: ' + s.opt.method);
+    if (s.opt.headers.authorization !== 'Bearer JWT') throw new Error('auth: ' + s.opt.headers.authorization);
+    if (JSON.parse(s.opt.body).scope !== 'last_30d') throw new Error('trupi: ' + s.opt.body);
+    return 'ok: ' + s.url + ' · Bearer nga sesioni · ' + s.opt.body.length + ' kark';
+  } finally { globalThis.fetch = old; globalThis.window.__sbClient = null; M.sbSet(null); sbRestore(snap) }
+});
+await t('SB: sbCall refuzon emra funksionesh jashtë modelit (path traversal)', async () => {
+  M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'ANON', ready: ['documents'] });
+  globalThis.window.__sbClient = sbStub({}).cli;
+  try {
+    for (const evil of ['../sql', 'a b', 'SYNC', '']) {
+      let threw = false;
+      try { await M.sbCall(evil, {}) } catch (e) { threw = /i pavlefshëm/.test(e.message) }
+      if (!threw) throw new Error('u pranua: ' + JSON.stringify(evil));
+    }
+    return 'ok: 4 emra të dëmshëm ndalohen para fetch';
+  } finally { globalThis.window.__sbClient = null; M.sbSet(null) }
+});
+await t('SB: kolonat e select-eve të shtresës ekzistojnë në skemë (kontrata SQL↔JS)', () => {
+  const mig = sbRead('supabase/migrations/0001_tables.sql') + sbRead('supabase/migrations/0002_semantic.sql') + sbRead('supabase/migrations/0006_rls_writes.sql');
+  const colsBy = {};
+  for (const m of mig.matchAll(/create table (?:if not exists )?([a-z_]+) \(/g)) {
+    const tb = m[1];
+    let i = m.index + m[0].length, d = 1, cur = '', parts = [];
+    while (i < mig.length && d > 0) {
+      const ch = mig[i];
+      if (ch === "'") { const j = mig.indexOf("'", i + 1); cur += mig.slice(i, j + 1); i = j + 1; continue }
+      if (ch === '-' && mig[i + 1] === '-') { const j = mig.indexOf('\n', i); i = j < 0 ? mig.length : j; continue }
+      if (ch === '(') d++; else if (ch === ')') { d--; if (d === 0) break }
+      if (ch === ',' && d === 1) { parts.push(cur); cur = ''; i++; continue }
+      cur += ch; i++;
+    }
+    parts.push(cur);
+    colsBy[tb] = new Set(parts.map(p => ((String(p).replace(/\s+/g, ' ').trim().match(/^([a-z_][a-z0-9_]*)/) || [])[1])).filter(Boolean));
+  }
+  if (Object.keys(colsBy).length < 15) throw new Error('parseri gjeti ' + Object.keys(colsBy).length + ' tabela (priteshin ≥21)');
+  const src = sbHtml();
+  let n = 0; const miss = [];
+  for (const m of src.matchAll(/sbQ\(cl,\s*'([a-z_]+)',\s*'([^']+)'/g)) {
+    n++;
+    const tb = m[1];
+    const list = m[2].replace(/[a-z_]+\([^)]*\)/g, '').split(',').map(x => x.trim()).filter(x => x && x.indexOf('*') < 0);
+    if (!colsBy[tb]) { miss.push(tb + ' (tabelë e panjohur)'); continue }
+    for (const c of list) if (!colsBy[tb].has(c)) miss.push(tb + '.' + c);
+  }
+  if (n < 6) throw new Error('u gjetën vetëm ' + n + ' thirrje sbQ — parseri u prish');
+  if (miss.length) throw new Error('kolona fantazmë: ' + Array.from(new Set(miss)).join(', '));
+  return 'ok: ' + n + ' select-e · çdo kolonë ekziston (përveç rel(*) të fikuara)';
+});
+await t('SB: kartela e shtresës është te Migrimi, me butonat e vet', () => {
+  const h = M.vMigrate();
+  for (const need of ['Shtresa e të dhënave', 'btnSbLoad', 'btnSbCis', 'btnSbTest', 'btnSbSave', 'sbCfgTxt']) if (h.indexOf(need) < 0) throw new Error('mungon ' + need);
+  if (/undefined|NaN|\[object Object\]/.test(h)) throw new Error('kartela ka ' + (h.match(/.{0,40}(undefined|NaN).{0,30}/) || [''])[0]);
+  if (h.indexOf('lokale') < 0) throw new Error('pa tregimin e tabelave lokale');
+  if (!/if\(S\.view==='migrate'\)sbWire\(\)/.test(sbHtml().replace(/\s+/g, ''))) throw new Error('sbWire s’lidhet nga render-i');
+  return 'ok: 6 elemente + lidhja në render (vetëm pamja migrate)';
+});
+await t('SB: dera publike window.AutoPilot.supabase (kontrata e 13 metodave)', () => {
+  const src = sbHtml();
+  const i = src.indexOf('window.AutoPilot = Object.assign');
+  if (i < 0) throw new Error('faqja s’e ekspozon window.AutoPilot');
+  const blk = src.slice(i, src.indexOf('} });', i) + 4);
+  const need = ['cfg:', 'set:', 'on:', 'load:', 'write:', 'call:', 'status:', 'snippets:', 'mapDoc:', 'mapReceipt:', 'mapMove:', 'mapArticle:', 'tables:'];
+  const miss = need.filter(k => blk.indexOf(k) < 0);
+  if (miss.length) throw new Error('mungon: ' + miss.join(' '));
+  for (const k of need) {
+    const sym = (blk.match(new RegExp(k + '\\s*([A-Za-z_][A-Za-z0-9_]*)')) || [])[1];
+    if (!sym || typeof M[sym] !== 'function' && sym !== 'SB_TABLES') throw new Error(k.replace(':', '') + ' → ' + sym + ' (simbol i panjohur)');
+  }
+  // kontroll funksional kur globale është ende e virgjër (testet e fiskalit e zëvendësojnë window)
+  const api = globalThis.window.AutoPilot && globalThis.window.AutoPilot.supabase;
+  if (api && !api.load) throw new Error('derja ekziston por pa load');
+  return 'ok: ' + need.length + ' metoda · çdo simbol ekziston në modul' + (api ? ' · globale e gjallë' : ' (window u rishkrua nga testi paraprak)');
+});
+await t('Migrime: 10 skedarë, numerim rreshtas unik, kokë + mbyllje për secilin', () => {
+  const files = fs.readdirSync(path.join(root, 'supabase', 'migrations')).filter(f => f.endsWith('.sql')).sort();
+  if (files.length !== 10) throw new Error('numri i skedarëve: ' + files.length);
+  const nums = files.map(f => Number(f.split('_')[0]));
+  if (nums.some((x, i) => x !== i + 1)) throw new Error('renditja: ' + nums.join(','));
+  for (const f of files) {
+    const s = sbRead('supabase/migrations/' + f);
+    if (!new RegExp('^-- 0' + String(nums[files.indexOf(f)]).padStart(3, '0')).test(s)) throw new Error(f + ' pa kokë përkatëse');
+    if (!s.trimEnd().endsWith(';')) throw new Error(f + ' mbaron pa ;');
+  }
+  return 'ok: ' + files[0] + ' … ' + files[files.length - 1];
+});
+await t('Migrime: çdo pamje filtër me is_member_of (pamja kalon RLS-në e tabelës)', () => {
+  const s = sbRead('supabase/migrations/0007_views_member.sql');
+  const chunks = s.split(/create or replace view/).slice(1);
+  if (chunks.length < 8) throw new Error('pamje: ' + chunks.length);
+  const bad = chunks.filter(c => !/is_member_of|is_service/.test(c.split(';')[0]));
+  if (bad.length) throw new Error(bad.length + ' pamje pa filtër: ' + ((bad[0].match(/\s*([a-z_.]+)/) || [])[1] || '?'));
+  if (!/revoke all on mv_activity_pnl_monthly/.test(s)) throw new Error('matview s’është mbyllur për klientët');
+  if (!/grant select on mv_activity_pnl_monthly to service_role/.test(s)) throw new Error('wrapper-i pa grant për service_role');
+  return 'ok: ' + chunks.length + ' pamje të gjitha me filtër anësie';
+});
+await t('Migrime: çdo tabelë e shkruar ka update/deletë ose është append-only me arsye', () => {
+  const all = ['0004_rls.sql', '0006_rls_writes.sql'].map(f => sbRead('supabase/migrations/' + f)).join('\n');
+  const c = (re) => (all.match(re) || []).length;
+  const sel = c(/for select/g), ins = c(/for insert/g), up = c(/for update/g), del = c(/for delete/g);
+  if (sel < 20 || ins < 10 || up < 5 || del < 2) throw new Error('politicë: select=' + sel + ' insert=' + ins + ' update=' + up + ' delete=' + del);
+  // append-only = regjistrat s'ndryshojnë (gjurmë, sinkronizime, eksporte, lëvizje të mbyllura)
+  const APPEND_ONLY = ['audit_log', 'sync_runs', 'extraction_runs', 'export_log', 'document_items', 'goods_receipt_lines', 'production_inputs', 'stock_movements', 'stock_batches', 'wa_messages'];
+  const tables = Array.from(new Set((all.match(/on ([a-z_]+) for insert/g) || []).map(x => x.match(/on ([a-z_]+)/)[1])));
+  const bad = [];
+  for (const tb of tables) {
+    const hasUpd = new RegExp('on ' + tb + ' for update').test(all) || new RegExp('on ' + tb + ' for all').test(all);
+    const hasDel = new RegExp('on ' + tb + ' for delete').test(all) || new RegExp('on ' + tb + ' for all').test(all);
+    if (!hasUpd && !hasDel && APPEND_ONLY.indexOf(tb) < 0) bad.push(tb);
+  }
+  if (bad.length) throw new Error('insert pa update/delete dhe pa arsye: ' + bad.join(', '));
+  for (const tb of ['documents', 'articles', 'goods_receipts', 'stock_movements', 'campaigns']) {
+    if (!new RegExp('on ' + tb + ' for (insert|all)\\b').test(all)) throw new Error(tb + ' pa politikë inserti');
+  }
+  if (!/with check/.test(all)) throw new Error('asnjë WITH CHECK → shkrimet pa kufi');
+  if (!/for delete[\s\S]{0,160}array\['owner'\]/.test(all) && !/role = 'owner'/.test(all)) throw new Error('fshirjet pa kufizim owner');
+  return 'ok: ' + sel + ' lexim · ' + ins + ' insert · ' + up + ' update · ' + del + ' delete · ' + tables.length + ' tabela me insert (' + APPEND_ONLY.length + ' append-only)';
+});
+await t('Migrime: rolet e shkrimit ndahen sipas fushës (magazinieri ≠ fatura)', () => {
+  const h = sbRead('supabase/migrations/0005_auth_helpers.sql');
+  const w6 = sbRead('supabase/migrations/0006_rls_writes.sql');
+  for (const fn of ['writable_roles', 'stock_writable', 'marketing_writable', 'production_writable']) {
+    if (!new RegExp('create or replace function public\\.' + fn).test(h)) throw new Error('mungon public.' + fn + '()');
+  }
+  if (!/public\.stock_writable\(\)/.test(w6)) throw new Error('stoku s’përdor stock_writable()');
+  const docsIns = (w6.match(/create policy documents_insert[\s\S]{0,220}/) || [''])[0];
+  if (!/writable_roles/.test(docsIns)) throw new Error('documents_insert pa writable_roles()');
+  if (/stock_writable/.test(docsIns)) throw new Error('dokumentet i lejon magazinierin!');
+  return 'ok: 4 bashkësi rolesh · documents pa magazinier';
+});
+await t('Migrime: Storage kufizon kompaninë e path-it (0008)', () => {
+  const s = sbRead('supabase/migrations/0008_storage.sql');
+  for (const need of ['insert into storage.buckets', "'docs'", 'storage_company_of(name)', 'for insert', 'for delete', '8388608', 'image/jpeg']) if (s.indexOf(need) < 0) throw new Error('mungon ' + need);
+  if ((s.match(/create policy/g) || []).length < 4) throw new Error('më pak se 4 politika');
+  if (!/array\['owner'\]/.test(s)) throw new Error('fshirja duhet vetëm owner');
+  if (!/drop policy if exists/.test(s)) throw new Error('pa drop policy → rierdhja dështon (42712)');
+  return 'ok: 4 politika · kufi 8 MiB · fshirje vetëm owner · idempotente';
+});
+await t('Migrime: ai_query është vetëm SELECT, INVOKER, me kufi rreshtash (0010)', () => {
+  const s = sbRead('supabase/migrations/0010_assistant_sql.sql');
+  for (const need of ['create or replace function public.ai_query', 'language plpgsql stable', 'Vetëm SELECT lejohet', 'position(' + "';'" + ' in v)', 'limit', 'row_to_json', "coalesce(r, '[]'::jsonb)"]) if (s.indexOf(need) < 0) throw new Error('mungon ' + need);
+  if (/security definer/.test(s)) throw new Error('ai_query duhet SECURITY INVOKER që RLS të zbatohet');
+  if (!/grant execute on function public\.ai_query/.test(s)) throw new Error('pa grant execute');
+  if (/grant[^;]*to anon/.test(s)) throw new Error('anon ka execute te ai_query!');
+  if (!/least\(coalesce\(p_limit/.test(s)) throw new Error('LIMIT pa kuvertë');
+  return 'ok: SELECT-only · LIMIT i detyrueshëm · pa anon';
+});
+await t('Migrime: validuesi statik i projektit del me 0 gabime', () => {
+  let out;
+  try { out = execFileSync('python3', [path.join(root, 'supabase/tools/check_migrations.py')], { encoding: 'utf8', cwd: root }) }
+  catch (e) { throw new Error('validuesi dështoi: ' + String(e.stdout || e.message).split('\n').filter(l => /✗/.test(l)).slice(0, 3).join(' | ')) }
+  const m = /Pohime gjithsej: (\d+) \| gabime: (\d+)/.exec(out);
+  if (!m) throw new Error('formati i raportit: ' + out.slice(-180));
+  if (m[2] !== '0') throw new Error(m[2] + ' gabime: ' + out.split('\n').filter(l => /✗/.test(l)).slice(0, 3).join(' | '));
+  if (Number(m[1]) < 150) throw new Error('pohime tepër pak: ' + m[1]);
+  if (!/1:1/.test(out)) throw new Error('validuesi s’kontron më 1:1 me SQL_SCHEMA');
+  return 'ok: ' + m[1] + ' pohime · 0 gabime · 1:1 me SQL_SCHEMA (7 FIX)';
+});
+await t('Migrime: gramatika reale e Postgres i pranon 10 skedarët + trupa PL/pgSQL', () => {
+  let out = '';
+  try { out = execFileSync('node', [path.join(root, '.build/pgparse.mjs')], { encoding: 'utf8', cwd: root }) }
+  catch (e) { throw new Error('parser: ' + String(e.stdout || e.message).split('\n').filter(l => /✗/.test(l)).slice(0, 3).join(' | ')) }
+  if (/PARALAJMËRIM/.test(out)) return 'kapërcyer: libpg-query s’është i instaluar (npm i libpg-query)';
+  const m = /gabime: (\d+)/.exec(out);
+  if (!m || m[1] !== '0') throw new Error(out.split('\n').filter(l => /✗/.test(l)).slice(0, 3).join(' | '));
+  const n = Number((/Pohime të parsa: (\d+)/.exec(out) || [])[1] || 0);
+  const b = Number((/trupa PL\/pgSQL: (\d+)/.exec(out) || [])[1] || 0);
+  if (n < 150 || b < 5) throw new Error('pohime=' + n + ' trupa=' + b);
+  return 'ok: ' + n + ' pohime + ' + b + ' trupa plpgsql të parsa';
+});
+await t('Seed: rreshtat përputhen me gjendjen reale të prototipit (pa kopjim manual)', () => {
+  const s = sbRead('supabase/seed.sql');
+  if (!s) throw new Error('supabase/seed.sql mungon');
+  const marks = [...s.matchAll(/^insert into ([a-z_.]+) \(/gm)];
+  // një tabelë mund të shkruhet në parti (60 rreshta për pohim) → numëro çdo parti
+  const starts = marks.map((m, i) => ({ tb: m[1].split('.').pop(), a: m.index, b: i + 1 < marks.length ? marks[i + 1].index : s.length }));
+  const count = (tb) => starts.filter(x => x.tb === tb).reduce((n, x) => n + (s.slice(x.a, x.b).match(/^ +\(/gm) || []).length, 0);
+  if (starts.length < 30) throw new Error('pohime insert: ' + starts.length);
+  const fresh = M.defaultState();   // generate() është deterministike → e njëjta numërim
+  const want = { documents: fresh.docs.length, stock_movements: fresh.moves.length, campaigns: fresh.camp.length, goods_receipts: fresh.receipts.length, production_orders: fresh.prod.length, articles: fresh.articles.length * 2, audit_log: fresh.audit.length };
+  for (const [tb, n] of Object.entries(want)) { const got = count(tb); if (got !== n) throw new Error(tb + ': ' + got + ' ≠ ' + n) }
+  for (const need of ['begin;', 'commit;', 'refresh materialized view mv_activity_pnl_monthly', 'truncate table']) if (s.indexOf(need) < 0) throw new Error('mungon ' + need);
+  if (/undefined|nullnull|'null'::/.test(s)) throw new Error('seed ka vlera të prishura');
+  return 'ok: ' + Object.entries(want).map(([k, v]) => k + '=' + v).join(' · ');
+});
+await t('Seed: gjeneruesi e raporton të njëjtin numër (--check)', () => {
+  let out = '';
+  try { out = execFileSync('node', [path.join(root, '.build/mkseed.mjs'), '--check'], { encoding: 'utf8', cwd: root }) }
+  catch (e) { throw new Error('mkseed --check: ' + String(e.stdout || e.message).slice(0, 200)) }
+  const fresh = M.defaultState();
+  if (out.indexOf('documents=' + fresh.docs.length) < 0) throw new Error(out.split('\n')[0].slice(0, 160));
+  if (!/FIC→uuid: të gjitha/.test(out)) throw new Error(out.split('\n').slice(1).join(' | ').slice(0, 160));
+  return 'ok: ' + out.split('\n')[0].slice(0, 92);
+});
+await t('Edge Function: tre derë me Deno.serve + CORS + klient admin', () => {
+  for (const f of ['sync-cis', 'ocr-extract', 'assistant-sql']) {
+    const s = sbRead('supabase/functions/' + f + '/index.ts');
+    if (!s) throw new Error(f + ' mungon');
+    for (const need of ['Deno.serve(', 'withCors(', '../_shared/config.ts']) if (s.indexOf(need) < 0) throw new Error(f + ': mungon ' + need);
+    if (f !== 'assistant-sql' && s.indexOf('adminClient(') < 0) throw new Error(f + ' pa adminClient');
+    if (f !== 'sync-cis' && s.indexOf('authorize(') < 0) throw new Error(f + ' pa authorize()');
+  }
+  return 'ok: 3 funksione';
+});
+await t('Edge Function: sync-cis → documents + sync_runs + audit_log (invariantja e gjurmës)', () => {
+  const s = sbRead('supabase/functions/sync-cis/index.ts');
+  for (const need of ["from('documents')", "from('document_items')", "from('sync_runs')", "from('audit_log')", 'cisAll(', 'normalizeCis(', 'dryRun', 'L0', "eq('fic',"]) if (s.indexOf(need) < 0) throw new Error('mungon ' + need);
+  if (!/status: d\.review_reason \|\| !d\.fic \? 'review' : 'posted'/.test(s)) throw new Error('kushti i statusit ndryshoi pa u përditësuar testi');
+  const ep = sbRead('supabase/functions/_shared/easypos.ts');
+  if (!/if \(r\.rows\.length < perPage\) break/.test(ep) || !/maxPages/.test(ep)) throw new Error('pagëzimi pa kufi mund të vallojë');
+  if (!/cis-invoices/.test(ep) || !/fiscalisation-service\/v1\/invoice\/pdf/.test(ep)) throw new Error('endpointet e easyPos ndryshuan');
+  return 'ok: CIS → documents (review kur pa FIC) + gjurmë në audit_log';
+});
+await t('Edge Function: ocr-extract — sha256 idempotent, CIS lookup, prag besueshmërie', () => {
+  const s = sbRead('supabase/functions/ocr-extract/index.ts');
+  for (const need of ['sha256Hex(', "eq('sha256', hash)", 'findInCis(', 'OCR_MIN_CONFIDENCE', "from('extraction_runs')", 'duplicate_in_cis', 'body.force', 'totalsOk(', 'NIPT_OK']) if (s.indexOf(need) < 0) throw new Error('mungon ' + need);
+  if (!/docs\\\/\[0-9a-f-]\{36\}/.test(s)) throw new Error('forma e path s’verifikohet');
+  const v = sbRead('supabase/functions/_shared/vision.ts');
+  for (const need of ['response_format', 'temperature: 0', 'parseModelJson', 'toFields', 'PROMPT_VERSION']) if (v.indexOf(need) < 0) throw new Error('vision.ts: mungon ' + need);
+  const cl = sbRead('supabase/functions/_shared/cis-lookup.ts');
+  if (!/strength/.test(cl) || !/normalizeNr/.test(cl)) throw new Error('cis-lookup pa renditje fuqie');
+  return 'ok: cache sha256 + validim + autonomies (posted vetëm mbi prag)';
+});
+await t('Edge Function: assistant-sql — vetëm SELECT, listë e bardhë, ekzekutohet si përdorues', () => {
+  const s = sbRead('supabase/functions/assistant-sql/index.ts');
+  for (const need of ["rpc('ai_query'", 'userClient(jwt)', 'ALLOWED', 'Vetem SELECT', 'localPlan(', "from('audit_log')", 'schemaHint', 'information_schema']) if (s.indexOf(need) < 0) throw new Error('mungon ' + need);
+  if (/adminClient\(\)\.from\('documents'\)/.test(s)) throw new Error('asistenti lexon dokumentet me service role → RLS kapërcehet');
+  const n = (s.match(/one\(\//g) || []).length;
+  if (n < 7) throw new Error('plane lokale: ' + n);
+  if (!/v_supplier_aging/.test(s) || !/v_activity_pnl_monthly/.test(s)) throw new Error('planet lokale s’lexojnë pamjet');
+  return 'ok: ' + n + ' plane lokale + validim para ekzekutimit';
+});
+await t('Edge Function: planet lokale — SQL parsues + kolona ekzistuese', () => {
+  const s = sbRead('supabase/functions/assistant-sql/index.ts');
+  // vetëm planet e PLANS (one(<regex>, `select …`, '<titull>')) — kërkesa e katalogut nuk është plan
+  const plans = [...s.matchAll(/one\([^`]*?`(select[\s\S]*?)`/g)].map(m => m[1].replace(/\$\{[^}]*\}/g, ' and 1 = 1'));
+  if (plans.length < 7) throw new Error('plane: ' + plans.length);
+  const mig = sbRead('supabase/migrations/0002_semantic.sql') + sbRead('supabase/migrations/0007_views_member.sql');
+  const cols = new Set((mig.match(/\bas ([a-z_]+)/g) || []).map(x => x.slice(3)));
+  for (const c of ['vat_out', 'vat_in', 'days_overdue', 'open_amount', 'oldest_due', 'sales', 'purchases', 'expenses', 'spread', 'impressions', 'clicks']) if (!cols.has(c) && !sbRead('supabase/migrations/0001_tables.sql').includes(c)) throw new Error('kolonë e pamatur: ' + c);
+  for (const p of plans) {
+    if (!/\blimit\b/i.test(p)) throw new Error('pa LIMIT: ' + p.slice(0, 60));
+    if (/;\s*$/.test(p)) throw new Error('pikëprerje në plan: ' + p.slice(0, 40));
+    if (!/^select\b/i.test(p.trim())) throw new Error('jo SELECT: ' + p.slice(0, 40));
+  }
+  return 'ok: ' + plans.length + ' plane · LIMIT + SELECT + kolona reale';
+});
+await t('Edge Function: asnjë sekret i hardkoduar, vetëm Deno.env', () => {
+  const dir = path.join(root, 'supabase/functions');
+  const files = [];
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith('.ts')) files.push(p) } };
+  walk(dir);
+  const bad = [];
+  for (const f of files) {
+    const s = fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    if (/Bearer [A-Za-z0-9._-]{20,}/.test(s)) bad.push(f.split('/').pop() + ': Bearer me vlerë');
+    if (/(apikey|service_role_key|password)\s*[:=]\s*['"][^'"]{8,}['"]/i.test(s)) bad.push(f.split('/').pop() + ': sekret literal');
+    if (/eyJ[A-Za-z0-9_-]{20,}/.test(s)) bad.push(f.split('/').pop() + ': JWT i hardkoduar');
+  }
+  if (bad.length) throw new Error(bad.join(' | '));
+  const cfg = sbRead('supabase/functions/_shared/config.ts');
+  if (!/Deno\.env\.get/.test(cfg)) throw new Error('config.ts pa Deno.env');
+  if (!/CRON_SECRET/.test(cfg)) throw new Error('mungon CRON_SECRET për cron');
+  return 'ok: ' + files.length + ' skedarë .ts pa sekrete';
+});
+await t('Edge Function: tipet kontrollohen me mjetet e projektit (deno ose tsc)', () => {
+  let out = '';
+  try { out = execFileSync('bash', [path.join(root, 'supabase/tools/typecheck.sh')], { encoding: 'utf8', cwd: root }) }
+  catch (e) { throw new Error('typecheck: ' + String(e.stdout || e.message).split('\n').filter(l => /error TS|✗/.test(l)).slice(0, 3).join(' | ')) }
+  if (/error TS/.test(out)) throw new Error(out.split('\n').filter(l => /error TS/.test(l)).slice(0, 3).join(' | '));
+  if (/PARALAJMËRIM/.test(out)) return 'kapërcyer: asaj deno as tsc';
+  if (!/OK:/.test(out)) throw new Error('formati: ' + out.slice(-160));
+  return 'ok: ' + out.split('\n').slice(-1)[0].slice(0, 60);
+});
+await t('Config:.toml — tre funksione me verify_jwt, seed aktiv, _shared jo funksion', () => {
+  const s = sbRead('supabase/config.toml');
+  if (!s) throw new Error('config.toml mungon');
+  for (const f of ['sync-cis', 'ocr-extract', 'assistant-sql']) if (!new RegExp('\\[functions\\.' + f + '\\][\\s\\S]{0,140}verify_jwt = true').test(s)) throw new Error(f + ' pa verify_jwt');
+  if (!/sql_paths = \["\.\/seed\.sql"\]/.test(s)) throw new Error('seed s’është në db.seed.sql_paths');
+  if (!/\[functions\._shared\]\nenabled = false/.test(s)) throw new Error('_shared duhet enabled = false');
+  if (!/enable_signup = false/.test(s)) throw new Error('vetëregjistrimi duhet i mbyllur (rolet vijnë nga memberships)');
+  if (/sk-[A-Za-z0-9]{10,}|eyJ/.test(s)) throw new Error('sekret në config.toml');
+  return 'ok: 3 funksione · seed · auth i mbyllur · pa sekrete';
+});
+await t('README: hapat e deploy, testi i RLS dhe çfarë s’verifikohet këtu', () => {
+  const s = sbRead('supabase/README.md');
+  if (s.length < 3000) throw new Error('tepër i shkurtër (' + s.length + ' kark)');
+  for (const need of ['supabase db push', 'secrets set', 'memberships', 'Spike J0', '42501', 's’verifikohet', '0010_assistant_sql.sql', 'pg_cron', '<PROJECT_REF>', 'NULLS NOT DISTINCT']) if (s.indexOf(need) < 0) throw new Error('mungon ' + need);
+  if (/Ã|Â|ï»¿/.test(s)) throw new Error('mojibake në README');
+  if (!/localStorage/.test(s) || !/window\.AutoPilot/.test(s)) throw new Error('pa udhëzim për lidhjen e faqes');
+  return 'ok: ' + s.split('\n').length + ' rreshta · ' + s.length + ' kark';
+});
+await t('Testi i identitetit: rls_selftest.sql ekziston, ka 45 kontrolle dhe parsues', () => {
+  const f = 'supabase/tools/rls_selftest.sql';
+  const s = sbRead(f);
+  if (!s) throw new Error(f + ' mungon');
+  const n = (s.match(/public\._st_add\(/g) || []).length;
+  if (n < 40) throw new Error('kontrollore: ' + n + ' (priteshin ≥40)');
+  for (const need of ['set local role authenticated', 'set_config(' + "'request.jwt.claims'", 'reset role', 'refresh materialized view', 'insufficient_privilege', 'unique_violation', 'check_violation', 'delete from auth.users', 'return query', 'ai_query']) if (s.indexOf(need) < 0) throw new Error('mungon ' + need);
+  if ((s.match(/\$st\$/g) || []).length !== 2) throw new Error('dollar-quote i paBalancuar: ' + (s.match(/\$st\$/g) || []).length);
+  if (!/(?:^|\n)select \* from public\.rls_selftest\(\);/.test(s)) throw new Error('thirrja është e komentuara → psql -f s’bën asgjë');
+  const groups = ['I1', 'R1', 'R9', 'M2', 'A1', 'Q1', 'K2', 'K3', 'G1', 'S8'];
+  const miss = groups.filter(g => !s.includes("'" + g + ' '));
+  if (miss.length) throw new Error('gruppe kontrollesh që mungojnë: ' + miss.join(', '));
+  return 'ok: ' + n + ' kontrolle · 10 grupe · ndërrim roli brenda një deklarate';
+});
+await t('Testi i identitetit: gramatika e Postgres e pranon (parsim lokal)', () => {
+  let out = '';
+  try { out = execFileSync('node', [path.join(root, '.build/parse-selftest.mjs')], { encoding: 'utf8', cwd: root }) }
+  catch (e) { const m = String(libpgErr(e)); if (/s’kapërcyer/.test(m)) return m; throw new Error('parsim: ' + m.split('\n')[0]) }
+  if (!/✓/.test(out)) throw new Error(out.slice(0, 160));
+  return out.trim().split('\n').pop().slice(0, 90);
+});
+function libpgErr(e) { return String((e && (e.stdout || e.message)) || '').replace(/\s+/g, ' ').slice(0, 300) }
+await t('Diakritike: asnjë mojibake në shtresë, migrime ose seed', () => {
+  const src = sbHtml();
+  const i = src.indexOf('/* ===================== SHTRESA E SUPABASE'), j = src.indexOf('function vMigrate(');
+  if (i < 0 || j < 0) throw new Error('blloku i shtresës s’u gjet');
+  const parts = [src.slice(i, j)];
+  for (const f of ['0001_tables.sql', '0005_auth_helpers.sql', '0006_rls_writes.sql', '0007_views_member.sql', '0009_grants_ops.sql']) parts.push(sbRead('supabase/migrations/' + f));
+  parts.push(sbRead('supabase/seed.sql').slice(0, 4000));
+  const s = parts.join('\n');
+  for (const bad of ['Ã«', 'Ã‡', 'Â«', 'ï»¿', 'undefined,', 'nullnull']) if (s.indexOf(bad) >= 0) throw new Error('gjendet ' + JSON.stringify(bad));
+  if (!/[ëç]/.test(s)) throw new Error('pa shkronja shqip (dyshim kodimi)');
+  if (/s'ka\b/.test(s)) throw new Error('thonjëzë e thjeshtë në SQL: ' + ((s.match(/.{0,44}s'ka.{0,18}/) || [])[0] || ''));
+  return 'ok: ' + s.length + ' kark · diakritike të sakta';
+});
+
+/* ════ 11c. HOSTIM — faqja e plotë si GitHub Pages (statike, me Supabase opsional) ════ */
+/* Çfarë provojnë këto rreshta: që faqja e hostuar nuk varret nga CDN të huaj, që konfigurimi
+   mund të vijnë nga repo-ja (pa localStorage), që kyçet sekrete nuk futohen dot në browser,
+   dhe që pa hyrje / pa konfigurim faqja mbetet prototip i plotë (asnjë kërkesë rrjeti).   */
+await t('HOSTIM: radha e SDK fillon nga ./vendor (relativ → punon edhe në nën-shteg Pages)', () => {
+  if (!Array.isArray(M.SB_SDK_LIST)) throw new Error('SB_SDK_LIST mungon');
+  if (M.SB_SDK_LIST[0] !== './vendor/supabase-2.45.0.js') throw new Error('radha: ' + M.SB_SDK_LIST.join(' → '));
+  if (!M.SB_SDK_LIST[0].startsWith('./')) throw new Error('hapi i parë duhet të jetë relativ, jo absolute');
+  const cdns = M.SB_SDK_LIST.slice(1);
+  if (cdns.length < 2 || cdns.some(u => !/^https:\/\/(unpkg\.com|cdn\.jsdelivr\.net)\//.test(u))) throw new Error('CDN rrjedhës: ' + cdns.join(','));
+  return 'ok: ' + M.SB_SDK_LIST.length + ' burime · i pari ' + M.SB_SDK_LIST[0];
+});
+await t('HOSTIM: ./vendor/supabase-2.45.0.js ekziston, është UMD me createClient dhe parsitet', () => {
+  const p = path.join(root, 'vendor', 'supabase-2.45.0.js');
+  let st; try { st = fs.statSync(p) } catch { throw new Error('mungon vendor/supabase-2.45.0.js (npm pack @supabase/supabase-js@2.45.0)') }
+  if (st.size < 60000) throw new Error('i shkurtër: ' + st.size + ' kark');
+  const v = fs.readFileSync(p, 'utf8');
+  if (!v.includes('createClient')) throw new Error('pa createClient');
+  if (!/exports\.supabase/.test(v)) throw new Error('s’është paketim UMD');
+  try { execFileSync('node', ['--check', p], { encoding: 'utf8', cwd: root }) }
+  catch (e) { throw new Error('node --check: ' + String((e && (e.stderr || e.message)) || '').replace(/\s+/g, ' ').slice(0, 120)) }
+  if (!fs.existsSync(path.join(root, 'vendor', '26.supabase.js'))) throw new Error('mungon vendor/26.supabase.js (chunk i dytë i paketimit)');
+  return 'ok: ' + st.size + ' kark · UMD · createClient · chunk 26 pranë';
+});
+await t('HOSTIM: sbCheckKey refuzon secret-at, placeholder-at dhe çelësat me role=service_role', () => {
+  const jwt = o => 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.' + Buffer.from(JSON.stringify(o)).toString('base64url') + '.c2ln';
+  if (M.sbKeyRole(jwt({ role: 'anon' })) !== 'anon') throw new Error('xhd: ' + M.sbKeyRole(jwt({ role: 'anon' })));
+  if (M.sbKeyRole('jo-xhd') !== null) throw new Error('një varg s’tjetër duhet të kthejë null');
+  const rejected = ['sb_secret_AAAA-BBBB', jwt({ role: 'service_role' }), '<anon>', '', '   ', 'abc def'];
+  let n = 0;
+  for (const bad of rejected) {
+    let threw = false; try { M.sbCheckKey(bad) } catch (e) { threw = true }
+    if (!threw) throw new Error('pranohi gabim: ' + JSON.stringify(bad).slice(0, 44));
+    n++;
+  }
+  for (const good of ['sb_publishable_ZaOsXwN-ZLC6xkOmwxMsUA', jwt({ role: 'anon' }), jwt({ role: 'authenticated' }), 'k'])
+    if (M.sbCheckKey(good) !== good) throw new Error('refuzohi gabim: ' + String(good).slice(0, 30));
+  return 'ok: ' + n + ' refuzime + 4 pranime · rolet lexohen nga payload i JWT';
+});
+await t('HOSTIM: sbSet ruan burimin; konfigurimi i refuzuar nuk shkruan në localStorage', () => {
+  M.sbSet(null);
+  let msg = ''; try { M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'sb_secret_ZZZ' }) } catch (e) { msg = e.message }
+  if (!/SECRET/.test(msg)) throw new Error('pranoi kyç sekret: ' + msg);
+  if (localStorage.getItem('autopilot_sb')) throw new Error('u shkruan megjithë refuzimin');
+  msg = ''; try { M.sbSet({ url: 'https://evil.example.com', anonKey: 'k', ready: ['documents'] }) } catch (e) { msg = e.message }
+  if (!/supabase\.co/.test(msg)) throw new Error('url jashtë supabase.co pranohi: ' + msg);
+  msg = ''; try { M.sbSet({ url: 'http://ref.supabase.co', anonKey: 'k' }) } catch (e) { msg = e.message }
+  if (!/supabase\.co/.test(msg)) throw new Error('http i pavlefshëm pranohi: ' + msg);
+  msg = ''; try { M.sbSet({ url: 'https://ref.supabase.co.evil.com', anonKey: 'k' }) } catch (e) { msg = e.message }
+  if (!/supabase\.co/.test(msg)) throw new Error('domain me sufiks pranohi: ' + msg);
+  const c = M.sbSet({ url: 'https://ref.supabase.co/', anonKey: 'sb_publishable_ABC', ready: ['documents', 'articles', 'jo_tabelë'], source: './autopilot.supabase.json' });
+  if (c.url !== 'https://ref.supabase.co') throw new Error('schema e sakosur: ' + c.url);
+  if (c.source !== './autopilot.supabase.json' || c.ready.length !== 2) throw new Error(JSON.stringify(c));
+  if (M.sbCfg().anonKey !== 'sb_publishable_ABC') throw new Error('round-trip');
+  M.sbSet(null);
+  if (M.sbCfg() !== null) throw new Error('sbSet(null) la gjurmë');
+  return 'ok: burimi u ruajt · 2/3 tabela (1 e panjohur u hoq) · 0 shkruar pas refuzimit';
+});
+await t('HOSTIM: pa konfigurim sbBoot nuk bën asnjë kërkesë rrjeti dhe nuk shkruan asgjë', async () => {
+  M.sbSet(null);
+  let hits = 0, r = null;
+  const oldF = globalThis.fetch, oldB = globalThis.window.__sbBooted;
+  globalThis.fetch = (u) => { hits++; throw new Error('rrjet i papritur: ' + u) };
+  try {
+    globalThis.window.__sbBooted = null; globalThis.window.__sbBootInfo = null;
+    r = await M.sbBoot();
+    if (hits) throw new Error('fetch u thirr ' + hits + ' herë');
+    if (localStorage.getItem('autopilot_sb')) throw new Error('boot shkroi konfigurim');
+    if (!r || (!r.skipped && !r.source)) throw new Error('asnjë raport: ' + JSON.stringify(r));
+    if (!globalThis.window.__sbBootInfo) throw new Error('__sbBootInfo bosh');
+  } finally { globalThis.fetch = oldF; globalThis.window.__sbBooted = oldB || null }
+  return 'ok: ' + String(r.skipped || r.source).slice(0, 54) + ' · 0 kërkesë';
+});
+await t('HOSTIM: konfigurimi inline (script#autopilot-sb-config) lexohet para çdo rrjeti', async () => {
+  M.sbSet(null);
+  const el = document.getElementById(M.SB_INLINE_ID);
+  el.textContent = JSON.stringify({ url: 'https://ref.supabase.co', anonKey: 'sb_publishable_ABC', ready: ['documents'], autoload: false });
+  globalThis.window.__sbBooted = null;
+  try {
+    const inl = M.sbInlineCfg();
+    if (!inl || inl.url !== 'https://ref.supabase.co') throw new Error('sbInlineCfg: ' + JSON.stringify(inl));
+    await M.sbBoot();
+    const c = M.sbCfg();
+    if (!c || c.source !== 'inline') throw new Error('burimi: ' + JSON.stringify(c));
+    if (c.autoload !== false) throw new Error('autoload s’u çelës');
+    if (M.sbOn('documents') !== true || M.sbOn('articles') !== false) throw new Error('ready u keqhartë');
+    if (globalThis.window.__sbBootInfo && !/autoload/.test(String(globalThis.window.__sbBootInfo.skipped))) throw new Error('autoload:false u injorua: ' + JSON.stringify(globalThis.window.__sbBootInfo));
+  } finally { el.textContent = ''; M.sbSet(null); globalThis.window.__sbBooted = null }
+  return 'ok: inline → 1 tabelë ready · hidratare e ndaluar (autoload:false)';
+});
+await t('HOSTIM: ./autopilot.supabase.json lexohet me fetch relativ + no-store; 404 → heshtje', async () => {
+  M.sbSet(null);
+  const oldLoc = globalThis.location, oldF = globalThis.fetch;
+  let out = null, seen = [], status = 200, body = { url: 'https://ref.supabase.co', anonKey: 'sb_publishable_ABC', ready: ['documents', 'articles'] };
+  globalThis.location = { protocol: 'https:', href: 'https://shfrytez.github.io/autopilot/' };
+  globalThis.fetch = (u, o) => {
+    seen.push([String(u), (o && o.cache) || '-']);
+    if (status !== 200) return Promise.resolve({ ok: false, status: status, json: async () => ({}) });
+    return Promise.resolve({ ok: true, status: 200, json: async () => body });
+  };
+  try {
+    out = await M.sbFileCfg();
+    if (out.source !== './autopilot.supabase.json') throw new Error('burimi: ' + out.source);
+    if (seen[0][0] !== './autopilot.supabase.json') throw new Error('URL jo-relativ: ' + seen[0][0]);
+    if (seen[0][1] !== 'no-store') throw new Error('cache: ' + seen[0][1]);
+    M.sbSet(null); status = 404; out = null;
+    let msg = ''; try { out = await M.sbFileCfg() } catch (e) { msg = e.message }
+    if (!/HTTP 404/.test(msg)) throw new Error('404 s’u raportua: ' + msg);
+    status = 200; body = { anonKey: 'x' }; msg = '';
+    try { await M.sbFileCfg() } catch (e) { msg = e.message }
+    if (!/pa «url»/.test(msg)) throw new Error('skedar pa url: ' + msg);
+    if (M.sbIsWeb() !== true) throw new Error('sbIsWeb me location https');
+  } finally {
+    globalThis.location = oldLoc; globalThis.fetch = oldF; M.sbSet(null);
+  }
+  const oldLoc2 = globalThis.location; globalThis.location = { protocol: 'file:' };
+  let msg2 = ''; try { await M.sbFileCfg() } catch (e) { msg2 = e.message }
+  globalThis.location = oldLoc2;
+  if (!/http\(s\)/.test(msg2)) throw new Error('file:// pranon skedarin: ' + msg2);
+  return 'ok: relativ+no-store · 404 → HTTP 404 · pa url → refuzim · file:// → ' + msg2.slice(0, 34);
+});
+await t('HOSTIM: hyrja mbush S.* nën RLS; dalja pastron klientin (pa prekur të dhënat lokale)', async () => {
+  const snap = sbSnap();
+  try {
+    M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'sb_publishable_ABC', ready: ['documents'] });
+    const { cli, log } = sbStub({ documents: [SB_ROW] });
+    let inArg = null;
+    cli.auth.signInWithPassword = async (p) => { inArg = p; log.push({ table: 'auth', kind: 'signin' }); return { data: { user: { id: 'u9', email: p.email } }, error: null } };
+    cli.auth.signOut = async () => { log.push({ table: 'auth', kind: 'signout' }); return { error: null } };
+    globalThis.window.__sbClient = cli;
+    const r = await M.sbSignIn('kontabilitet@autopilot.al', 'FjalKalim1!');
+    if (!inArg || inArg.email !== 'kontabilitet@autopilot.al' || inArg.password !== 'FjalKalim1!') throw new Error('signInWithPassword: ' + JSON.stringify(inArg));
+    if (r.user.email !== 'kontabilitet@autopilot.al') throw new Error('përdoruesi: ' + JSON.stringify(r.user));
+    if (r.rows.documents !== 1) throw new Error('rrjeshtat: ' + JSON.stringify(r.rows));
+    if (M.S.docs.length !== 1 || M.S.docs[0].inv_num !== '991/2026') throw new Error('S.docs pas hidratares: ' + JSON.stringify(M.S.docs.slice(0, 1)));
+    if (!M.S.remote || !M.S.remote.user || M.S.remote.user.email !== 'kontabil@lala.al') throw new Error('S.remote.user: ' + JSON.stringify(M.S.remote && M.S.remote.user));
+    if (globalThis.window.__sbMe !== null && globalThis.window.__sbMe.email !== 'kontabilitet@autopilot.al') throw new Error('__sbMe: ' + JSON.stringify(globalThis.window.__sbMe));
+    await M.sbSignOut();
+    if (globalThis.window.__sbClient !== null || globalThis.window.__sbMe !== null) throw new Error('dalja la gjurmë');
+    if (!log.some(x => x.kind === 'signout')) throw new Error('signOut s’u thirr');
+    return 'ok: 1 dokument nga baza · S.remote.user=' + M.S.remote.user.email + ' · dalja pastroi';
+  } finally {
+    globalThis.window.__sbClient = null; globalThis.window.__sbMe = null;
+    M.sbSet(null); sbRestore(snap);
+  }
+});
+await t('HOSTIM: kartela e Migrimit ka hyrjen, burimin dhe asnjë përshkrim sekreti', () => {
+  const snap = sbSnap();
+  try {
+    const c = M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'sb_publishable_ABC', ready: ['documents'] });
+    globalThis.window.__sbMe = { email: 'kontabilitet@autopilot.al', id: 'u9' };
+    const h = M.sbCard();
+    for (const need of ['id="sbEmail"', 'id="sbPass"', 'id="btnSbIn"', 'id="btnSbOut"', 'burimi', 'hyrë si', 'signInWithPassword'])
+      if (h.indexOf(need) < 0) throw new Error('mungon ' + need);
+    if (h.indexOf('kontabilitet@autopilot.al') < 0) throw new Error('s’shfaq përdoruesin e hyrë');
+    if (h.indexOf('sb_publishable_ABC') >= 0) throw new Error('textarea e rishfaq kyçin — duhet i mbuluar (redaktim me dorë)');
+    if (h.indexOf('anonKey') < 0) throw new Error('textarea pa fushën anonKey');
+    M.sbSet(null);
+    const h2 = M.sbCard();
+    if (/sb_secret_/.test(h2)) throw new Error('kartela flet për format e sekretit');
+    if (h2.indexOf('Lexo ./autopilot.supabase.json') < 0 && M.sbIsWeb()) throw new Error('butoni i skedarit mungon (në web)');
+    return 'ok: ' + h.length + ' kark · 7 kontrolle · kyçi qëndron i mbuluar te textarea';
+  } finally { globalThis.window.__sbMe = null; M.sbSet(null); sbRestore(snap) }
+});
+await t('HOSTIM: index.html s’mban asnjë kyç dhe thërret vendor-in me rrugë relative', () => {
+  const src = sbHtml();
+  if (/eyJ[A-Za-z0-9_-]{30,}\.[A-Za-z0-9_-]{30,}/.test(src)) throw new Error('ka JWT të koduar në index.html');
+  if (/sb_publishable_[A-Za-z0-9_-]{16,}/.test(src)) throw new Error('kyçi publik duhet të jetë te ./autopilot.supabase.json, jo në HTML');
+  if (/sb_secret_[A-Za-z0-9_-]{8,}/.test(src)) throw new Error('ka vlerë faktike sekreti në index.html');
+  const nSecret = (src.match(/sb_secret_/g) || []).length;
+  if (nSecret > 2 || src.indexOf('/^sb_secret_/i.test(') < 0) throw new Error('përdorim i papritur i sb_secret_ (' + nSecret + ' herë; lejohen guard + mesazh)');
+  if (src.indexOf("'./vendor/supabase-2.45.0.js'") < 0) throw new Error('hapi vendor s’është relativ');
+  if (/<script[^>]+src=["']https?:\/\/[^"']*supabase-js/.test(src)) throw new Error('SDK i futur me <script src> absolut në HTML');
+  if (!/const SB_FILE = '\.\/autopilot\.supabase\.json'/.test(src)) throw new Error('SB_FILE s’është relativ');
+  return 'ok: ' + src.length + ' kark · 0 kyça · ' + nSecret + ' përmendje e formatit secret (vetëm guard-i)';
+});
+await t('HOSTIM: _config.yml (.gitignore) — faqja publikohet, SQL/vejrat jo; repo-ja përmban vendor', () => {
+  const cfg = sbRead('_config.yml'), gi = sbRead('.gitignore');
+  if (!cfg) throw new Error('mungon _config.yml');
+  for (const e of ['supabase', 'tests', '.build', 'node_modules'])
+    if (!new RegExp('^\\s*-\\s*' + e.replace(/[.\\]/g, '\\$&') + '\\s*$', 'm').test(cfg)) throw new Error('mungon exclude: ' + e);
+  if (/^exclude:\s*$/m.test(cfg) === false && !/^exclude:/m.test(cfg)) throw new Error('pa bllok exclude');
+  if (!gi) throw new Error('mungon .gitignore');
+  for (const e of ['node_modules/', '.env', '.bak']) if (gi.indexOf(e) < 0) throw new Error('.gitignore pa ' + e);
+  if (gi.indexOf('autopilot.supabase.json') < 0) throw new Error('.gitignore duhet ta përmendë konfigurimin (komentuar = i qëllimshëm)');
+  let files = null;
+  try { files = execFileSync('git', ['ls-files'], { encoding: 'utf8', cwd: root }).split('\n').filter(Boolean) }
+  catch (e) { return 'kapërcyer: s’ka repo git (' + String(e.message).slice(0, 40) + ')' }
+  const need = ['index.html', 'vendor/supabase-2.45.0.js', 'vendor/26.supabase.js', 'autopilot.supabase.json', '_config.yml'];
+  for (const f of need) if (files.indexOf(f) < 0) throw new Error('s’është në git: ' + f);
+  if (files.some(f => f.startsWith('node_modules/'))) throw new Error('node_modules në git');
+  return 'ok: ' + files.length + ' skedarë të ndjekur · ' + need.length + ' thelbësorë pranë · 5 exclude';
+});

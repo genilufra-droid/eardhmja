@@ -1,0 +1,82 @@
+# supabase/config.toml — AutoPilot Faturash
+#
+# Krijohet me:  supabase init          (pastaj kopjo këtë skedar)
+# Deploy i plotë: supabase db push && supabase functions deploy && supabase db reset --local (test)
+#
+# Parimi: asnjë kyç në skedarë. Çelësat jetojnë vetëm si sekrete Edge Functions.
+
+project_id = "autopilot-faturash"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "storage", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 2000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 15
+
+[db.pooler]
+enabled = false
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[db.migrations]
+enabled = true
+
+[studio]
+enabled = false
+
+[storage]
+enabled = true
+file_size_limit = "8MiB"
+# bucket-et: 'docs' (fotot/skanimet për OCR) — privat, politikat te 0008
+animated_icons_enabled = false
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["https://autopilot-faturash.vercel.app"]
+enable_signup = false
+# Anësitë shtohen nga pronari i kompanisë (memberships) — nuk ka vetëregjistrim
+enable_confirmations = true
+minimum_password_length = 12
+
+[auth.email]
+enable_signup = false
+double_confirm_changes = true
+
+[analytics]
+enabled = false
+
+[edge_runtime]
+enabled = true
+policy = "per_worker"
+inspector_port = 8083
+
+# ---- Funksionet ----
+# verify_jwt = true: Gateway-i i Supabase refuzon kërkesat pa JWT të vlefshëm.
+# Autorizimi i brendshëm (rolet nga memberships) bëhet në _shared/auth.ts.
+
+[functions.sync-cis]
+enabled = true
+verify_jwt = true
+import_map = "./functions/deno.json"
+
+[functions.ocr-extract]
+enabled = true
+verify_jwt = true
+import_map = "./functions/deno.json"
+
+[functions.assistant-sql]
+enabled = true
+verify_jwt = true
+import_map = "./functions/deno.json"
+
+[functions._shared]
+enabled = false

@@ -1,0 +1,41 @@
+# ── 17. §11 ZËRI + NYJET TE FATURAT (asistenti që flet + nyje te faturat) ──
+# Rregulli: ankorët janë pa ' dhe pa backslash; zëvendësimet shtojnë vetëm tekste
+# me ", të cilat shkruhen \" (si kodi ekzistues i p4.py).
+rep_in("const msgs=S.chat[key]||[];", "const msgs=S.chat[key]||[];",
+       "const msgs=S.chat[key]||[];const vbar=voiceBar();")
+rep_in("<input name=\"q\" placeholder=\"Shkruaj pyetjen shqip", "<input name=\"q\" placeholder=\"Shkruaj pyetjen shqip",
+       "<button class=\"btn sm ghost\" title=\"Dikto me zë (sq-AL)\" onclick=\"micAsk(this.form)\">🎤</button><input name=\"q\" placeholder=\"Shkruaj pyetjen shqip")
+rep_in("</form></div>", "</form></div>", "</form>${vbar}</div>")
+rep_in("?esc(m.t):m.t}</div>", "?esc(m.t):m.t}</div>",
+       "?esc(m.t):docLinks(m.t)}${msgSpeak(m,mi)}</div>")
+rep_in("msgs.map(m=>", "msgs.map(m=>", "msgs.map((m,mi)=>")
+rep_in("t:answer(q)}", "t:answer(q)}", "t:answerEx(q),s:sayFor(q)}")
+rep_in("splice(0,2);save();render();", "splice(0,2);save();render();",
+       "splice(0,2);save();render();voiceAfter(chatKey());")
+rep_in("<span class=\"sub\">renditur sipas rrezikut</span></h3>", "<span class=\"sub\">renditur sipas rrezikut</span></h3>",
+       "<span class=\"sub\">renditur sipas rrezikut</span></h3> <button class=\"btn sm ghost\" title=\"Asistenti: listë me nyje për secilën faturë\" onclick=\"ask('cilat fatura nuk janë paguar')\">🧾 Nga asistenti</button> <button class=\"btn sm ghost\" title=\"Excel i të papaguarave për kontabilistin\" onclick=\"xlsxLate()\">⬇ Excel</button> <button class=\"btn sm ghost\" title=\"Përmbledhje PDF + WhatsApp + lexohet me zë\" onclick=\"latePackSend()\">📄 Dërgo përmbledhjen</button> <button class=\"btn sm ghost\" title=\"Lexo gjendjen e aging-ut me zë\" onclick=\"speak(agingSay(),{raw:true})\">🔊 Lexo</button>")
+rep_in(">✓ Paguar</button>", "<button class=\"btn sm\" onclick=\"event.stopPropagation();markPaid('${d.id}')\">✓ Paguar</button>",
+       "<button class=\"icob\" title=\"Hap faturën dhe lexo përmbledhjen me zë\" onclick=\"openDocRef('${d.id}')\">🧾</button><button class=\"btn sm\" onclick=\"event.stopPropagation();markPaid('${d.id}')\">✓ Paguar</button>")
+
+# 17b. modalokapi i dokumentit: 🔗 Kopjo linkun, para butonit 🖨 Printo
+_old = "<button class=\"btn sm ghost\" onclick=\"printNow('modal')\">"
+_new = ("<button class=\"btn sm ghost\" title=\"Kopjo linkun e këtij dokumenti (hap faturën me nyjën #doc=ID)\" "
+        "onclick=\"copyDocLink('${d.id}')\">\U0001F517 Kopjo linkun</button>") + _old
+_n = sum(l.count(_old) for l in L if l)
+if _n != 1:
+    log.append('MODAL(%d)' % _n)
+else:
+    for _k in range(len(L)):
+        if L[_k] and _old in L[_k]:
+            L[_k] = L[_k].replace(_old, _new, 1)
+            log.append('OK(modal link)')
+
+# 17c. fillimi nga nyja e thellë: index.html#doc=ID hap faturën dhe e lexon
+_ri = [k for k, l in enumerate(L) if (l or '').strip() == 'render();']
+if len(_ri) != 1:
+    log.append('FIND(render=%d)' % len(_ri))
+else:
+    L[_ri[0]] = ("render();\n"
+                 "if (typeof window !== 'undefined') { try { openDocHash() } catch (e) { }\n"
+                 "  window.addEventListener('hashchange', () => { try { openDocHash() } catch (e) { } }); }")
+    log.append('OK(hash boot)')

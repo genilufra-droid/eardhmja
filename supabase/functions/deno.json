@@ -1,0 +1,7 @@
+{
+  "//": "Import map për Edge Function-et. Kodet e skedarëve përdorin URL-në e plotë (që `tsc --noResolve` të japë paraleleshme); këtu vendoset nëse preferoni emër të shkurtër.",
+  "imports": {
+    "@supabase/supabase-js": "https://esm.sh/@supabase/supabase-js@2.45.0",
+    "zod": "https://esm.sh/zod@3.23.8"
+  }
+}

@@ -1,0 +1,21 @@
+# GitHub Pages: faqja shërbehet nga rrënja e repo-s (index.html), por repo-ja mban gjithashtu
+# migrimet SQL, Edge Functions, testet dhe gjeneruesit. Pa këtë skedar, Jekyll do t'i kopizonte
+# të gjitha → ./supabase/migrations/*.sql dhe ./supabase/seed.sql do të shkarkoheshin nga kushdo.
+# Me exclude: publikohet vetëm faqja (+ ./vendor dhe ./assets).
+title: AutoPilot · Back-office me TVSH, stok dhe marketing
+description: Prototip i plotë (një skedar HTML) + shtresë Supabase me RLS
+theme: null
+plugins: []
+exclude:
+  - supabase
+  - tests
+  - arkiva
+  - node_modules
+  - package.json
+  - package-lock.json
+  - README.md
+  - DEPLOY-LOG.md
+  - .build
+  - .gitignore
+keep_files:
+  - vendor
