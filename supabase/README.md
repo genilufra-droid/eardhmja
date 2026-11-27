@@ -208,7 +208,7 @@ dhe tri kufizimet `NULLS NOT DISTINCT` (§2).
 ### Deploy i bërë (26-11-2026)
 
 Projekti `autopilot` (`uqwcccvhihwzegntoikj`, eu-central-1, **Postgres 17.12**):
-**10/10 migrimet u aplikuan** pa asnjë redaktim manual dhe u regjistruan në
+**11/11 migrimet u aplikuan** pa asnjë redaktim manual (i fundi: 0011 · kohë-real) dhe u regjistruan në
 `supabase_migrations.schema_migrations` (`select count(*) …` = 10). Struktura live
 përputhet me skedarët: 21 tabela · 8 pamje · 1 matview · 47 politika publike ·
 4 politika Storage · 10 funksione · **21/21 tabela me RLS** · indeksi unik
@@ -222,7 +222,7 @@ përputhet me skedarët: 21 tabela · 8 pamje · 1 matview · 47 politika publik
    0004 krijon `prod_write` për `update`; 0006 krijonte `prod_write` për `insert`.
    Emri i politikës është unik **për tabelë**, jo për komandë — ndryshe nga
    indekset, ku emrat e përsëritur janë rutinë. Rregulli 5c i validuesit tani
-   kontrollon çdo çift (tabelë, emër) nëpër të 10 skedarët.
+   kontrollon çdo çift (tabelë, emër) nëpër të 11 skedarët.
 2. **`goods_receipt_lines` kishte 2 politika pa `enable row level security`.** RLS
    aktivizohet për tabelë, jo për politikë: pa të, politikat ishin kod i vdekur
    dhe linjat e pranimeve të c1 lexoheshin nga klienti c2. Rregulli 5b kërkon tani
@@ -265,6 +265,15 @@ Kufizimet e njohura (të ndershme): `stock_movements.article_id` është `text`
 `v_stock_legacy_orphans`; për t'a ngritur: `alter table stock_movements
 alter column article_id type uuid using (…)`. `assistant_readonly` (0009)
 krijohet pa fjalëkalim dhe pa `login`.
+
+## 7b. Realtime (0011) — kanali është çelës, jo tabelat
+
+- Publikimi `supabase_realtime` mban 13 tabela (menaxhohet nga 0011, idempotent).
+- Hyrja në kanal mbyllet/hapet nga dy politika mbi `realtime.messages`; tema duhet të jetë
+  `autopilot:<company uuid>`. Klienti: `client.channel('autopilot:' + companyId, { config: { private: true } })`.
+- `record`-i dërgohet vetëm për rreshtat që RLS u jep të njëjtit përdorues; filtri sipas
+  kompanisë bëhet në klient (`sbRtEvent`) sepse një anëtar i shumë kompanive i she të gjitha.
+- Testi i mbi instancën: `DEMO_PW='…' node .build/realtime-tenant.mjs` → 14/14 (Detajet: `DEPLOY-LOG.md` §43).
 
 ## 8. Hostimi: GitHub Pages — **online**
 

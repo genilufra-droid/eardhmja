@@ -413,3 +413,86 @@ Gjendja e instancës pas §42: 1 dokument (`187/2026`) · 1 resht · 2 pranime �
 pranimi · 4 lëvizje · 2 magazinë · **6 `memberships`** (manager, accountant, cashier, warehouse,
 marketing, **owner**) · **6 user** (`pronare@autopilot.al` u shtua).
 
+## 43. Kohë-real i aktivizuar + 0011 · dy tenantë demo (27-11-2026, mbrapsht i matura)
+
+**Pse u hap.** Kërkesa e re: cloud multi-përdorues me sinkronizim në kohë real. Struktura
+për multi-company ekzistonte (çdo tabelë me `company_id` + `is_member_of`), por Realtime s'punonte:
+
+```sql
+select count(*) from pg_publication_tables where pubname='supabase_realtime';        → 0
+select relrowsecurity, pg_get_userbyid(relowner) from pg_class where ... 'messages'; → true · supabase_realtime_admin
+select count(*) from pg_policies where schemaname='realtime' and tablename='messages';→ 0
+```
+
+Dy arsye, të dyja reale: (1) asnjë tabelë në publikim → konnektori nuk lexon WAL-in
+(simptoma `MissingPartition`); (2) për kanale `private:true` Realtime autorizon hyrjen me një
+SELECT në `realtime.messages` — RLS aktive + **0 politika** = çdo `phx_join` refuzohet me
+`Unauthorized: You do not have permissions to read from this Channel topic`.
+Prandaj shtresa u ndërtua me matje, jo me hamendësim: katër varianta protokolli u provuan
+(`.build/realtime-variants.mjs`: pa-private / token te join / `access_token` event /
+`requires_first_message`) dhe testi me 40 s pritje tregoi se **edhe në kanal jo-private
+ngjarjet vijnë, por `record` bosh me `errors:["Error 401: Unauthorized"]`** — pra pa
+politikat e reja s'ka payload.
+
+**Migrimi 0011** (`0011_realtime.sql`) i zbatuar në instancë: 13 tabela në publikim
+(`do $$ … alter publication supabase_realtime add table public.%I … $$`, idempotent me
+`duplicate_object`) dhe dy politika mbi `realtime.messages`:
+
+```sql
+create policy autopilot_channel_subscribe on realtime.messages for select to authenticated
+  using (topic ~ '^autopilot:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+         and public.is_member_of(split_part(topic, ':', 2)::uuid));
+create policy autopilot_channel_publish on realtime.messages for insert to authenticated
+  with check ( … i njëjti predikat … );   -- pa të, presence track() dëgjohet "ok" por humbet
+```
+
+Konventa: **një kanal për kompani** = `autopilot:<company uuid>`.
+
+**Dy tenantë demo** (që kërkesa „multi company" të jetë e matshme):
+`Demo Retail sh.p.k.` (`8c2c3165…` · NIPT `L81450239R`) me aktivitetin e vet
+(`Shitje me pakicë`, NACE 4711), magazinën `Magazina Tiranë Retail` dhe dokumentin
+`B-100/2026` (25 000 + 5 000 = 30 000 L). Anëtaresit: `marketing@` u **vendos** në B
+(roli `manager`, pra nuk i përket më A), `menaxhere@` dhe `pronare@` janë në **të dyja**
+(kjo është rasti i ndërrimit të kompanisë në UI). Gjendja pas §43: documents 2 ·
+receipts 2 · rlines 2 · moves 4 · wh 3 · activities 2 · memberships 8 · users 6.
+
+**Prova përfundimtare** — `.build/realtime-tenant.mjs`, **14/14 kaluan** (dalja 0):
+
+```
+menaxhere → kanali A pritet                        ok (postgres_changes i regjistruar)
+INSERT vjen mbi kanal me record                    INSERT · record PLOTË · company_id 5417530c
+UPDATE vjen mbi kanal                              PATCH 204 · 1 ngjarje
+marketing (B) → kanali A REFUZOHET                 Unauthorized: You do not have permissions…
+marketing → kanali B pritet · INSERT te B dëgjohet  ok · 201 · 1 ngjarje
+A-vetëm (kontabilitet) → asnjë lajm për B          0 ngjarje · PO dëgjon brenda A (1 ngjarje)
+anon (pa JWT) → refuzohet                          error · Unauthorized
+broadcast / presence track në kanalin private      test-ping u mor · presence_state me 1 anëtar
+pastrimi RTEN*                                     1+1+1+1 rreshta · mbetën 187/2026, B-100/2026
+```
+
+Dy gjetje që ndryshojnë dizajnin e klientit (të vendosura te shtresa, jo të lëna hapur):
+1. **Delivery i rreshtit filtrohet nga RLS e tabelës, jo nga tema e kanalit** — një përdorues
+   me anëtaresit në A dhe B dëgjon të dyja në çdo kanal ku ndodhet; prandaj `sbRtEvent`
+   përjashton ngjarjet me `record.company_id` të ndryshme nga kompania e zgjedhur (`skipped`).
+2. **`204`/`ok` nuk janë provë**: `dirty` numëron vetëm rifreskimet që u bënë (`sbOn(table)`),
+   dhe pastrimi numëron rreshtat me `return=representation` — si te §39, kur `rows()` i
+   ngatërroi GET me POST. Edhe këtu u kap me matje, jo me fat.
+
+**Në klient** (`.build/sbseam.js`, `reinstall-seam.py` → `index.html` 412 627 kark):
+`sbRtStart/Stop/Status/Companies/Event`, `SB_RT_TABLES` (7 tabela), debounce 350 ms,
+watcher 3 s për ndërrimin e kompanisë (vetëm kur dokumenta është `visible`, që testet të
+mos lërë timerë), `sbLiveBadge()` („● live · N brenda"), dhe **porta e hyrjes** me markë SVG
+(`sbGateHtml`/`sbGateShow`/`sbGateHide`, `sbMark`, CSS pa `!important`, dalja „Vazhdo pa u
+identifikuar" që nuk e bllokon prototipin). Dera publike u zgjerua: `window.AutoPilot.supabase.rt`
+(`badge/mark/gateHtml/gate/gateHide/start/stop/status/companies/event/tables/topic`) —
+hapi 4 i instaluesit e lidh aty, prandaj guard-i `window.AutoPilot` i seam-it u hoq
+(përndryshe bridge-i kapej si „ekziston").
+
+**Suite**: `node tests/proto-test.mjs` → **504 · 504 · 0** (dy testet e reja: logjika e
+kohë-realit + marka/porta); `check_migrations` → 184 pohime · 0 gabime · 2 paralajmërime
+placeholder (para §43: 177); `pages-sim` → 4 skedarë · asnjë rrjedhje. `pgparse` numëron
+184 pohime dhe 10 rreshta „trup $$ PL/pgSQL: parsePlPgSQLSync is not a function" — kjo
+është kufizim i `libpg-query` 16.8.3/17.8.3 (metoda nuk ekziston aty, si te §40), jo i
+gramatikës: trupa u pranuan nga Postgres 17.12 real në instancë ( ekzekutimi i 0011-s
+kthehu 13 tabela në publikim + 2 politika).
+

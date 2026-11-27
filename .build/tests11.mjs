@@ -276,21 +276,21 @@ await t('SB: dera publike window.AutoPilot.supabase (kontrata e 13 metodave)', (
   const i = src.indexOf('window.AutoPilot = Object.assign');
   if (i < 0) throw new Error('faqja s’e ekspozon window.AutoPilot');
   const blk = src.slice(i, src.indexOf('} });', i) + 4);
-  const need = ['cfg:', 'set:', 'on:', 'load:', 'write:', 'call:', 'status:', 'snippets:', 'mapDoc:', 'mapReceipt:', 'mapMove:', 'mapArticle:', 'tables:'];
+  const need = ['cfg:', 'set:', 'on:', 'load:', 'write:', 'call:', 'status:', 'snippets:', 'mapDoc:', 'mapReceipt:', 'mapMove:', 'mapArticle:', 'tables:', 'rt:'];
   const miss = need.filter(k => blk.indexOf(k) < 0);
   if (miss.length) throw new Error('mungon: ' + miss.join(' '));
   for (const k of need) {
     const sym = (blk.match(new RegExp(k + '\\s*([A-Za-z_][A-Za-z0-9_]*)')) || [])[1];
-    if (!sym || typeof M[sym] !== 'function' && sym !== 'SB_TABLES') throw new Error(k.replace(':', '') + ' → ' + sym + ' (simbol i panjohur)');
+    if (!sym || typeof M[sym] !== 'function' && sym !== 'SB_TABLES' && sym !== '__sbRtApi') throw new Error(k.replace(':', '') + ' → ' + sym + ' (simbol i panjohur)');
   }
   // kontroll funksional kur globale është ende e virgjër (testet e fiskalit e zëvendësojnë window)
   const api = globalThis.window.AutoPilot && globalThis.window.AutoPilot.supabase;
   if (api && !api.load) throw new Error('derja ekziston por pa load');
   return 'ok: ' + need.length + ' metoda · çdo simbol ekziston në modul' + (api ? ' · globale e gjallë' : ' (window u rishkrua nga testi paraprak)');
 });
-await t('Migrime: 10 skedarë, numerim rreshtas unik, kokë + mbyllje për secilin', () => {
+await t('Migrime: numerim rreshtas unik, kokë + mbyllje për secilin (≥ 10 skedarë)', () => {
   const files = fs.readdirSync(path.join(root, 'supabase', 'migrations')).filter(f => f.endsWith('.sql')).sort();
-  if (files.length !== 10) throw new Error('numri i skedarëve: ' + files.length);
+  if (files.length < 10) throw new Error('më pak se 10 skedarë: ' + files.length);
   const nums = files.map(f => Number(f.split('_')[0]));
   if (nums.some((x, i) => x !== i + 1)) throw new Error('renditja: ' + nums.join(','));
   for (const f of files) {
@@ -372,7 +372,7 @@ await t('Migrime: validuesi statik i projektit del me 0 gabime', () => {
   if (!/1:1/.test(out)) throw new Error('validuesi s’kontron më 1:1 me SQL_SCHEMA');
   return 'ok: ' + m[1] + ' pohime · 0 gabime · 1:1 me SQL_SCHEMA (7 FIX)';
 });
-await t('Migrime: gramatika reale e Postgres i pranon 10 skedarët + trupa PL/pgSQL', () => {
+await t('Migrime: gramatika reale e Postgres i pranon të gjithë skedarët + trupa PL/pgSQL', () => {
   let out = '';
   try { out = execFileSync('node', [path.join(root, '.build/pgparse.mjs')], { encoding: 'utf8', cwd: root }) }
   catch (e) { throw new Error('parser: ' + String(e.stdout || e.message).split('\n').filter(l => /✗/.test(l)).slice(0, 3).join(' | ')) }
@@ -524,6 +524,8 @@ await t('Testi i identitetit: gramatika e Postgres e pranon (parsim lokal)', () 
   let out = '';
   try { out = execFileSync('node', [path.join(root, '.build/parse-selftest.mjs')], { encoding: 'utf8', cwd: root }) }
   catch (e) { const m = String(libpgErr(e)); if (/s’kapërcyer/.test(m)) return m; throw new Error('parsim: ' + m.split('\n')[0]) }
+  // mjedisi pa paketën (ose me paketë pa parsues PL/pgSQL) → kontrolli s’mund të bëhet këtu
+  if (/PARALAJMËRIM/.test(out)) return 'kapërcyer: ' + out.trim().split('\n')[0].slice(0, 96);
   if (!/✓/.test(out)) throw new Error(out.slice(0, 160));
   return out.trim().split('\n').pop().slice(0, 90);
 });
@@ -791,4 +793,91 @@ await t('HOSTIM: hidratare me 2 tabela (documents + goods_receipts) → të 16 p
     globalThis.window.__sbClient = null; M.sbSet(null);
     M.S.companyId = snap.companyId; M.S.activityId = snap.activityId; sbRestore(snap);
   }
+});
+await t('HOSTIM: shtresa kohë-real — tema, izolimi sipas kompanisë, debounce', async () => {
+  const snap = sbSnap();
+  const C1 = '11111111-1111-4111-8111-111111111111', C2 = '22222222-2222-4222-8222-222222222222';
+  try {
+    M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'sb_publishable_ABC', ready: ['documents', 'goods_receipts'] });
+    M.S.memberships = [{ company_id: C1, role: 'manager' }, { company_id: C2, role: 'manager' }];
+    M.S.companyId = C1;
+    if (M.sbRtCompanies().join(',') !== C1) throw new Error('kompanitë (e zgjedhur): ' + M.sbRtCompanies().join(','));
+    M.S.companyId = 'all';
+    if (M.sbRtCompanies().join(',') !== C1 + ',' + C2) throw new Error('kompanitë (all): ' + M.sbRtCompanies().join(','));
+    M.S.companyId = C1;
+    if (M.sbRtTopic(C2) !== 'autopilot:' + C2) throw new Error('tema: ' + M.sbRtTopic(C2));
+    // klient i rremë që numëron kanalet + pranon ngjarje
+    const made = [];
+    const cli = {
+      channel: (name, opts) => { const ch = { name, opts, handlers: [], subs: [], on(kind, sel, cb) { this.handlers.push([kind, sel, cb]); return this }, subscribe(cb) { this.subs.push(cb); if (cb) setTimeout(() => cb('SUBSCRIBED'), 0); return this }, track: () => { }, presenceState: () => ({}) }; made.push(ch); return ch },
+      removeChannel: async (ch) => { const i = made.indexOf(ch); if (i >= 0) made.splice(i, 1) },
+      getChannels: () => made,
+      from: () => ({ select: () => ({ then: (r) => r({ data: [], error: null }) }) }),
+      auth: { getUser: async () => ({ data: { user: { id: 'u1', email: 'x@y.al' } } }) },
+    };
+    globalThis.window.__sbClient = cli;
+    globalThis.window.__sbMe = { email: 'menaxhere@autopilot.al', id: 'u1' };
+    M.S.memberships = [{ company_id: C1, role: 'manager' }, { company_id: C2, role: 'manager' }];
+    const R = await M.sbRtStart();
+    if (R.channels.length !== 1) throw new Error('kanale për kompaninë e zgjedhur: ' + R.channels.length);
+    if (made[0].name !== 'autopilot:' + C1) throw new Error('tema e kanalit: ' + (made[0] && made[0].name));
+    if (made[0].opts.config.private !== true) throw new Error('kanali duhet private:true (RLS)');
+    const kinds = made[0].handlers.map(h => h[0]);
+    if (kinds.indexOf('postgres_changes') < 0) throw new Error('pa porosi postgres_changes: ' + kinds.join(','));
+    if (M.sbRtStatus().topic !== 'autopilot:' + C1) throw new Error('statusi: ' + JSON.stringify(M.sbRtStatus()));
+    // ngjarja e kompanisë aktuale → radha e rifreskimit; e kompanisë tjetër → përjashtohet
+    const before = M.sbRtStatus().dirty;
+    if (M.sbRtEvent(C1, 'documents', { eventType: 'INSERT', new: { id: 'd1', company_id: C1 } }) !== 'queued') throw new Error('ngjarja brenda tenantit s’u radhit');
+    if (M.sbRtEvent(C1, 'documents', { eventType: 'INSERT', new: { id: 'd2', company_id: C2 } }) !== 'skipped') throw new Error('ngjarja jashtë tenantit u pranoa');
+    if (M.sbRtEvent(C1, 'stock_movements', { eventType: 'INSERT', new: { id: 'm1', company_id: C1 } }) !== 'ignored') throw new Error('tabela lokale u trajtua si cloud');
+    if (M.sbRtStatus().dirty !== before + 1) throw new Error('numërimi i ndryshimeve: ' + M.sbRtStatus().dirty + ' (para ' + before + ')');
+    if (M.sbRtStatus().last.type !== 'INSERT' || M.sbRtStatus().last.table !== 'documents') throw new Error('ngjarja e fundit: ' + JSON.stringify(M.sbRtStatus().last));
+    // Watcher-i ndizet vetëm kur dokumenta është e dukshme (në tester stub-i e ka 'visible')
+    const vis = (typeof document !== 'undefined' && document && document.visibilityState === 'visible');
+    const w = (globalThis.window.__sbRt || {}).watch || 0;
+    if (vis && !w) throw new Error('watcher s’u ndiz me dokumentë të dukshëm');
+    if (!vis && w) throw new Error('watcher u ndiz me dokumentë të fshehur');
+    // kalimi i kompanisë → kanali rihapet mbi temën e re
+    M.S.companyId = C2;
+    const R2 = await M.sbRtStart();
+    if (R2.companies.join(',') !== C2) throw new Error('rihapja pas ndërrimit: ' + R2.companies.join(','));
+    // kanali i vjetër mbyllet (removeChannel), nuk mbetet i dyfishtë: një kanal = një kompani
+    if (made.length !== 1 || made[0].name !== 'autopilot:' + C2) throw new Error('kanalet pas ndërrimit: ' + made.map(c => c.name).join(','));
+    if (R2.channels.length !== 1) throw new Error('kanale të regjistruara: ' + R2.channels.length);
+    await M.sbRtStop();
+    if (M.sbRtStatus().channels !== 0) throw new Error('ndalja la ' + M.sbRtStatus().channels + ' kanale');
+    if (globalThis.window.__sbRt.timer !== 0 || globalThis.window.__sbRt.watch !== 0) throw new Error('timerë të mbetur');
+  } finally {
+    M.S.companyId = snap.companyId; M.S.activityId = snap.activityId;
+    globalThis.window.__sbClient = null; globalThis.window.__sbMe = null; globalThis.window.__sbRt = undefined;
+    M.sbSet(null); sbRestore(snap);
+  }
+});
+await t('HOSTIM: porta e hyrjes (markë + fusha + gjendje gabimi) dhe shenja live', () => {
+  const h = M.sbGateHtml();
+  if (!/^<form/.test(h) || h.length < 800) throw new Error('garanci e shkurtër: ' + h.length);
+  if (h.indexOf('<svg') < 0 || h.indexOf('</svg>') < 0) throw new Error('pa markë SVG');
+  for (const need of ['sbgEmail', 'sbgPass', 'sbgGo', 'sbgErr', 'sbgLocal', 'type=\"email\"', 'type=\"password\"', 'autocomplete=\"username\"', 'autocomplete=\"current-password\"']) {
+    if (h.indexOf(need) < 0) throw new Error('mungon: ' + need);
+  }
+  if (/undefined|NaN|\[object Object\]/.test(h)) throw new Error('garanci ka: ' + (h.match(/.{0,40}(undefined|NaN).{0,16}/) || [''])[0]);
+  // asnjë sekret, asnjë URL absolute e instancës në markup
+  if (/supabase\.co|eyJ|fjalëkalimi i demo/.test(h)) throw new Error(' Markup-u tërheq sekret ose URL të fiksuar');
+  if (!/aria-label=\"AutoPilot\"/.test(h)) throw new Error('marka pa emër për lexuesit e ekranit');
+  // CSS-ja e portës: një rregull për klasën, pa !important
+  M.sbGateCss();
+  const st = (globalThis.document.getElementById && globalThis.document.getElementById('sbGateCss')) || null;
+  if (st && /!important/.test(st.textContent || '')) throw new Error('CSS me !important');
+  // shenja live: dy gjendjet
+  const off = M.sbLiveBadge();
+  if (off.indexOf('class="off"') < 0 || off.indexOf('pa rrjedhë') < 0) throw new Error('badge pa kanal: ' + off);
+  // forma e gjendjes është ajo që shkruan vetë shtresa: kanale/objekte, jo numra
+  globalThis.window.__sbRt = { channels: [{ n: 1 }, { n: 2 }], companies: ['c1', 'c2'], peers: ['a@x.al', 'b@x.al', 'c@x.al'], dirty: 1, last: { at: '2026-11-27T10:00:00.000Z', company: 'c1', table: 'documents', type: 'INSERT' }, errs: [], timer: 0, watch: 0 };
+  const on = M.sbLiveBadge();
+  if (on.indexOf('class=""') < 0 || on.indexOf('live · 3 brenda') < 0) throw new Error('badge me kanale: ' + on);
+  globalThis.window.__sbRt = undefined;
+  // ikona e brendshme: madhësi e ndryshueshme, pa referencë të jashtme
+  const svg = M.sbMark(28);
+  if (svg.indexOf('width="28"') < 0 || svg.indexOf('href=') >= 0 || svg.indexOf('xlink') >= 0) throw new Error('marka: ' + svg.slice(0, 60));
+  return 'markë ' + svg.length + ' kark · garanci ' + h.length + ' kark · badge ' + off.length + '/' + on.length;
 });

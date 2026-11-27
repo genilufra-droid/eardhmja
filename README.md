@@ -7,14 +7,15 @@ pranimeve, Bordi, eksportet xlsx/PDF, regjistrimi fiskal, zëri dhe thellimi i U
 
 | Sa | Vlera (e matur, jo e supozuar) |
 |---|---|
-| `index.html` | 403 421 kark · 4 310 rreshta · i vetmi skedar që kërkon shfletuesi për të punuar |
+| `index.html` | 412627 kark · 4499 rreshta · i vetmi skedar që kërkon shfletuesi për të punuar |
 | `vendor/supabase-2.45.0.js` | 108 678 kark · UMD, `createClient` — SDK i vinçuar në repo, pa detyrim CDN |
-| `supabase/migrations/` | 10 skedarë, **të 10 zbatuar** në instancën `uqwcccvhihwzegntoikj` |
+| `supabase/migrations/` | **11 skedarë**, të 11 zbatuar në instancën `uqwcccvhihwzegntoikj` (0011 = kohë-real) |
 | Struktura live | 21 tabela · 8 pamje · 1 matview · 47 politika · RLS aktive 21/21 · Postgres 17.12 |
 | Prova e identitetit | `select * from public.rls_selftest()` → **45 kontrolle · 45 kaluan · 0 dështuan** |
 | Demo live | 6 role (`manager`, `accountant`, `cashier`, `warehouse`, `marketing`, **`owner`**) · tabela e matur te §3 |
-| Suite e faqes | `node tests/proto-test.mjs` → **502 pika · 502 kaluan · 0 dështuan** (13 për hostimin) |
-| Faqja live | <https://genilufra-droid.github.io/eardhmja/> · sha256 identike me `index.html` (403 421 kark) |
+| Suite e faqes | `node tests/proto-test.mjs` → **504 pika · 504 kaluan · 0 dështuan** (15 për hostimin) |
+| Kohë-real | kanale private `autopilot:<companyId>` · **14/14** pohime mbi REST+WebSocket (`node .build/realtime-tenant.mjs`) · 2 kompani demo |
+| Faqja live | <https://genilufra-droid.github.io/eardhmja/> (built nga `286055b`; `f3539ed` + shtresa kohë-real s’janë shtytur ende — duhet token) |
 
 ---
 
@@ -124,17 +125,42 @@ Krijuar me `POST /auth/v1/signup` (jo me insert manual — shih `supabase/DEPLOY
 §42 për pronarin); `disable_signup` u kthye në `true` dhe `mailer_autoconfirm` në `false` pas
 provës (konfigurimi tregon edhe `site_url = https://genilufra-droid.github.io/eardhmja/`).
 
+## 3b. Sinkronizim kohë-real (multi-user) — si punon
+
+- **Kanal nga kompania:** `autopilot:<uuid i kompanisë>`, `private: true`. Hyrja autorizohet
+  nga politika `autopilot_channel_subscribe` te `realtime.messages` (migrimi **0011**): jo-anëtarët
+  dhe `anon` merr `Unauthorized`, prandaj kanali s'është rrugë dalëse përtej RLS-së.
+- **Çfarë dëgjohet:** `postgres_changes` për `documents`, `goods_receipts`, `goods_receipt_lines`,
+  `stock_movements`, `campaigns`, `wa_messages`, `memberships` → debounce 350 ms → `sbLoad([tabelë])`
+  → `render()`. Të dhënat e tabelave lokale (`!sbOn`) përjashtohen me `ignored`; ngjarjet e një
+  kompanie tjetër me `skipped` (filtër sipas `record.company_id`, sepse dërgesa e rreshtit
+  filtrohet nga RLS e *tabelës*, jo nga tema).
+- **Prania:** `ch.track({email, company, at})` + `presence` → ndisha „● live · N brenda"
+  (`window.AutoPilot.supabase.rt.badge()`); politika `autopilot_channel_publish` e bën `track()`
+  të lejuar vetëm për anëtarët.
+- **Porta e hyrjes:** kur ka konfigurim por s'ka sesion, `sbGateShow()` hap një ekran të vetëm
+  me markën SVG, email/fjalëkalim, gabim të lexueshëm dhe daljen „Vazhdo pa u identifikuar"
+  (prototipi lokal nuk bllokohet kurrë). Pas `signInWithPassword` porta mbytet vetë, hidrataret
+  dhe nisen kanalet.
+- **Rrotullimi i kompanisë** nuk kërkon kod në aplikacion: një watcher 3 s në `sbRtStart()`
+  e rifillon kanalin kur `S.companyId` ndryshon (vetëm kur dokumenta është e dukshme).
+
+Prova e mbi instancën (të 14 pohimet): `DEMO_PW='…' node .build/realtime-tenant.mjs` —
+INSERT/UPDATE mbërrijnë me `record` të plotë (me `company_id`); përdorues i vetëm në A
+s'merr lajm për B; `anon` refuzohet; broadcast + presence kalojnë; ndalja lë 0 kanale/timerë.
+
 ## 4. Kontrolli (para çdo shtytjeje)
 
 ```bash
-node tests/proto-test.mjs                     # 502 pika (13 për hostimin)
-python3 supabase/tools/check_migrations.py    # 177 pohime · 0 gabime · 2 paralajmërime placeholder
+node tests/proto-test.mjs                     # 504 pika (15 për hostimin)
+DEMO_PW='…' node .build/realtime-tenant.mjs  # 14 pohime kohë-real (kanale + izolim tenantësh)
+python3 supabase/tools/check_migrations.py    # 184 pohime · 0 gabime · 2 paralajmërime placeholder
 node .build/pgparse.mjs                       # gramatika reale e Postgres për 177 deklarata
 node .build/parse-selftest.mjs && node .build/check-plans.mjs
 ./supabase/tools/typecheck.sh                 # Edge Functions (Deno)
 node .build/mkseed.mjs --check                # seed ↔ skema
 python3 .build/reinstall-seam.py              # ripërsërit .build/sbseam.js → index.html
-python3 .build/pages-sim.py                   # ç'do të botojë Pages (4 skedarë · 512 486 kark)
+python3 .build/pages-sim.py                   # ç'do të botojë Pages (4 skedarë · pa rrjedhje)
 ```
 
 Ndryshimet logjike bëhen te `.build/sbseam.js` (burimi i shtresës), jo te `index.html`;

@@ -43,7 +43,8 @@ if a4 in src:
 else:
     tail = ("\nwindow.AutoPilot = Object.assign(window.AutoPilot || {}, { supabase: { cfg: sbCfg, set: sbSet, on: sbOn, load: sbLoad,\n"
             "  write: sbWrite, call: sbCall, status: sbStatus, snippets: sbSnippets, mapDoc: sbMapDoc, mapReceipt: sbMapReceipt,\n"
-            "  mapMove: sbMapMove, mapArticle: sbMapArticle, tables: SB_TABLES } });\n")
+            "  mapMove: sbMapMove, mapArticle: sbMapArticle, tables: SB_TABLES,\n"
+            "  rt: __sbRtApi } });\n")
     i = src.index('function vMigrate(){')
     src = src[:i] + tail.lstrip('\n') + '\n' + src[i:]
     print('(4) window.AutoPilot.supabase u shtua')

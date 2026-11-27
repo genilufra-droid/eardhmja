@@ -13,6 +13,7 @@ for (const [tag, sig] of [['st', 'returns table (kontrolli text, kaloi boolean, 
     // $h$ = trup SQL i pastër → parsim si pohim SQL.
     const ddl = sig === null ? m[1].trim() : 'create function probe() ' + sig + ' as $body$' + m[1] + '$body$ language plpgsql;';
     try {
+      if (sig !== null && typeof lib.parsePlPgSQLSync !== 'function') { console.log('· trup $' + tag + '$ kapërcyer (packeta pa parsues PL/pgSQL)'); continue }
       if (sig === null) lib.parseSync(ddl); else lib.parsePlPgSQLSync(ddl);
       console.log('✓ trupi $' + tag + '$ (' + m[1].length + ' kark)');
     } catch (e) { console.log('✗ trup ' + tag + ':', String(lib.formatSqlError ? lib.formatSqlError(e) : e).split('\n')[0]); process.exit(1) }

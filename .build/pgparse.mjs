@@ -29,6 +29,11 @@ try {
 }
 if (typeof libpg.loadModule === 'function') await libpg.loadModule(); // WASM (build-i i paketës)
 const { parseSync, parsePlPgSQLSync, formatSqlError } = libpg;
+// Kapaciteti, jo versioni: disa nënversione nuk e eksportojnë parsuesin e PL/pgSQL.
+// Atëherë kontrolli thotë PARALAJMËRIM (dhe testet e kapërcejnë) — trupat maten nga
+// Postgres real: migrimet u ekzekutuan në instancë pa gabime.
+const PL_OK = typeof parsePlPgSQLSync === 'function';
+if (!PL_OK) console.log('PARALAJMËRIM: paketa libpg-query e instaluar nuk e ka parsePlPgSQLSync → trupat PL/pgSQL s’maten këtu.');
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIR = join(ROOT, 'supabase', 'migrations');
@@ -95,7 +100,7 @@ for (const f of list) {
     .map(([k, v]) => `${KIND[k] || k}:${v}`).join(' ');
   const details = [];
 
-  for (const { tag, body } of plpgsqlBodies(sql)) {
+  for (const { tag, body } of (PL_OK ? plpgsqlBodies(sql) : [])) {
     try {
       const t = parsePlPgSQLSync(body);
       const fn = t?.plpgsql_funcs?.[0]?.PLpgSQL_function;
