@@ -177,6 +177,104 @@ async function sbQ(cl, table, cols, opts) {
   return (r && r.data) || [];
 }
 
+/* ── 3d. STRUKTURA E ORGANIZIMIT — multi-kompani e vërtetë (nga bazat, jo nga lista lokale) ──
+   Dizajni: COMPANIES / ACTIVITIES / WAREHOUSES janë `const` array dhe lexohen në ~15 vende
+   të faqes (ndërruesi i tenantit, KPI-t, raportet, eksportet, asistenti). Që këto vende të
+   punojnë me kompanitë reale pa prekur logjikën, struktura ndërron NË VEND — splice mbi të
+   njëjtën referencë — kur ka sesion, dhe kthehet nga snapshot-i lokal kur përdoruesi del.
+   Rreshtat merren nën RLS: `companies` lexohen vetëm për anëtarët, prandaj lista e
+   ndërruesit = lista e tenantëve që ky përdorues mban me të vërtetë.                          */
+const SB_SCOPE = { at: null, source: 'lokale', companies: 0, activities: 0, warehouses: 0, hidden: 0, error: null };
+
+/** snapshot-i i listave lokale, marrë një herë (që dalja të kthejë gjendjen e para hyrjes) */
+function sbSnapLocal() {
+  if (window.__sbScopeSnap) return window.__sbScopeSnap;
+  window.__sbScopeSnap = {
+    companies: COMPANIES.slice(), activities: ACTIVITIES.slice(), warehouses: WAREHOUSES.slice(),
+    nipts: [...GROUP_NIPTS], companyId: S.companyId, activityId: S.activityId,
+  };
+  return window.__sbScopeSnap;
+}
+
+/** matriça e bazës → listat që lexon faqja. Refuzon ta prekë faqen nëse struktura nuk ka kuptim. */
+function sbApplyScope(companies, activities, warehouses, memberships) {
+  const co = Array.isArray(companies) ? companies : [];
+  const mem = Array.isArray(memberships) ? memberships : [];
+  if (!co.length) { SB_SCOPE.error = 's’ka rreshta në `companies` · struktura mbetet lokale'; return { ok: false, reason: SB_SCOPE.error } }
+  const mine = new Set(mem.map(m => String((m && m.company_id) || '')).filter(Boolean));
+  const vis = mine.size ? co.filter(c => mine.has(String(c && c.id))) : co.slice();
+  if (!vis.length) { SB_SCOPE.error = 'asnjë nga ' + co.length + ' kompani nuk lidhet me memberships e këtij përdoruesi'; return { ok: false, reason: SB_SCOPE.error } }
+  const snap = sbSnapLocal();
+  const ids = new Set(vis.map(c => String(c.id)));
+  const whs = (Array.isArray(warehouses) ? warehouses : []).filter(w => w && ids.has(String(w.company_id)));
+  const acts = (Array.isArray(activities) ? activities : []).filter(a => a && ids.has(String(a.company_id)));
+  COMPANIES.splice(0, COMPANIES.length, ...vis.map(c => ({
+    id: String(c.id), name: c.name || '—', nipt: c.nipt || '—', city: c.city || '—',
+    easypos_token: c.easypos_token_ref ? 'nga vault-ës (server-side)' : '—',
+  })));
+  WAREHOUSES.splice(0, WAREHOUSES.length, ...whs.map(w => ({ id: String(w.id), name: w.name || '—', company_id: String(w.company_id) })));
+  ACTIVITIES.splice(0, ACTIVITIES.length, ...acts.map(a => ({
+    id: String(a.id), company_id: String(a.company_id), name: a.name || '—', nace: a.nace || '—',
+    wh: WAREHOUSES.filter(w => w.company_id === String(a.company_id)).map(w => w.id),
+  })));
+  GROUP_NIPTS.clear(); for (const c of COMPANIES) GROUP_NIPTS.add(c.nipt);   // shitjet ndërmjet firmave rikuptohen
+  SB_SCOPE.at = new Date().toISOString(); SB_SCOPE.source = 'bazë';
+  SB_SCOPE.companies = COMPANIES.length; SB_SCOPE.activities = ACTIVITIES.length;
+  SB_SCOPE.warehouses = WAREHOUSES.length; SB_SCOPE.hidden = co.length - vis.length; SB_SCOPE.error = null;
+  // skopa lokale (c1/c2) s’ekziston më në listën reale → konsolidim, jo një UUID fantazmë
+  if (S.companyId !== 'all' && !COMPANIES.some(c => c.id === S.companyId)) { S.companyId = 'all'; S.activityId = 'all' }
+  else if (S.activityId !== 'all' && !ACTIVITIES.some(a => a.id === S.activityId)) S.activityId = 'all';
+  return { ok: true, companies: COMPANIES.length, activities: ACTIVITIES.length, warehouses: WAREHOUSES.length, hidden: SB_SCOPE.hidden, members: mem.length };
+}
+
+/** dalja / heqja e lidhjes → rifillo listat lokale, pa asnjë gjurmë tenantësh realë */
+function sbRestoreScope() {
+  const snap = window.__sbScopeSnap;
+  if (!snap) return { ok: false, reason: 'pa snapshot lokal (struktura s’ishte ndërruar)' };
+  COMPANIES.splice(0, COMPANIES.length, ...snap.companies);
+  ACTIVITIES.splice(0, ACTIVITIES.length, ...snap.activities);
+  WAREHOUSES.splice(0, WAREHOUSES.length, ...snap.warehouses);
+  GROUP_NIPTS.clear(); for (const n of snap.nipts) GROUP_NIPTS.add(n);
+  if (S.companyId !== 'all' && !COMPANIES.some(c => c.id === S.companyId)) S.companyId = snap.companyId;
+  if (S.activityId !== 'all' && !ACTIVITIES.some(a => a.id === S.activityId)) S.activityId = snap.activityId;
+  window.__sbScopeSnap = null;
+  SB_SCOPE.at = new Date().toISOString(); SB_SCOPE.source = 'lokale';
+  SB_SCOPE.companies = COMPANIES.length; SB_SCOPE.activities = ACTIVITIES.length;
+  SB_SCOPE.warehouses = WAREHOUSES.length; SB_SCOPE.hidden = 0; SB_SCOPE.error = null;
+  return { ok: true, companies: COMPANIES.length, activities: ACTIVITIES.length, warehouses: WAREHOUSES.length };
+}
+
+/** etiketa e opsionit «të gjitha»: tregon qartë nëse po konsolidohet cloud apo të dhënë lokale */
+function sbScopeLabel() {
+  if (SB_SCOPE.source !== 'bazë' || !COMPANIES.length) return 'Grupi (konsoliduar)';
+  return '☁ ' + COMPANIES.length + ' tenantë' + (SB_SCOPE.hidden ? ' (' + SB_SCOPE.hidden + ' jashtë RLS)' : '') + ' · konsoliduar';
+}
+/** dokumente për kompani → numërues pranë emrit në ndërrues */
+function sbScopeCounts() { const m = {}; for (const d of S.docs) m[d.company_id] = (m[d.company_id] || 0) + 1; return m }
+
+/** lexon strukturën nga baza (nën RLS) dhe e vendos në vend. Gabimi i një tabele nuk e ndalon faqen. */
+async function sbLoadScope(cl) {
+  const c = sbCfg();
+  if (!c) return { ok: false, reason: 'pa konfigurim' };
+  let cli;
+  try { cli = cl || (await sbCli()) } catch (e) { SB_SCOPE.error = String((e && e.message) || e).slice(0, 160); return { ok: false, reason: SB_SCOPE.error } }
+  try {
+    const mem = await sbQ(cli, 'memberships', 'company_id,role,activity_id,warehouse_id');
+    S.memberships = mem; if (mem.length) S.role = mem[0].role;
+    const co = await sbQ(cli, 'companies', 'id,name,nipt,easypos_token_ref');
+    let acts = [], whs = [];
+    try { acts = await sbQ(cli, 'activities', 'id,company_id,name,nace') } catch (e) { SB_SCOPE.error = 'activities: ' + String((e && e.message) || e).slice(0, 90) }
+    try { whs = await sbQ(cli, 'warehouses', 'id,company_id,name') } catch (e) { SB_SCOPE.error = 'warehouses: ' + String((e && e.message) || e).slice(0, 90) }
+    const r = sbApplyScope(co, acts, whs, mem);
+    return r.ok ? Object.assign(r, { memberships: mem.length }) : r;
+  } catch (e) {
+    SB_SCOPE.error = String((e && e.message) || e).slice(0, 160);
+    return { ok: false, reason: SB_SCOPE.error };
+  }
+}
+const __sbScopeApi = { apply: sbApplyScope, restore: sbRestoreScope, load: sbLoadScope, state: () => SB_SCOPE, snapshot: () => window.__sbScopeSnap || null };
+if (typeof window !== 'undefined') window.__sbScope = __sbScopeApi;
+
 /** Hydrate: S.* mbushet nga bazë (RLS zbatohet sepse thirrja shkon me JWT e përdoruesit) */
 async function sbLoad(only) {
   const c = sbCfg();
@@ -237,7 +335,7 @@ async function sbLoad(only) {
     }));
     out.rows.audit_log = rs.length;
   }
-  if (out.user) { const m = await sbQ(cl, 'memberships', 'company_id,role,activity_id,warehouse_id'); S.memberships = m; if (m.length) S.role = m[0].role }
+  if (out.user) { const sc = await sbLoadScope(cl); out.scope = sc && sc.ok ? { companies: sc.companies, activities: sc.activities, warehouses: sc.warehouses, hidden: sc.hidden || 0, memberships: sc.members } : { error: (sc && sc.reason) || 'pa strukturë' } }
   S.remote = { at: new Date().toISOString(), rows: out.rows, user: out.user };
   save();
   return out;
@@ -306,6 +404,7 @@ async function sbSignOut() {
   try { await sbRtStop() } catch (e) { }
   try { const cli = await sbCli(); if (cli.auth && cli.auth.signOut) await cli.auth.signOut() } catch (e) {}
   window.__sbClient = null; window.__sbMe = null;
+  try { sbRestoreScope() } catch (e) { }
   return null;
 }
 /** pas konfigurimit: ka sesion → S.* mbushet nga Postgres (nën RLS); s’ka → hesht, si prototip */
@@ -416,7 +515,7 @@ function sbRtStatus() {
 }
 /* Dera e shtresës kohë-real: instaluesi (hapi 4) e fut te `supabase.rt` i derës
    publike të aplikacionit. `const` + globale: testet e thërrasin nga M, hostët nga window. */
-const __sbRtApi = { badge: sbLiveBadge, mark: sbMark, logo: sbLogo, gateHtml: sbGateHtml, gate: sbGateShow, gateHide: sbGateHide, start: sbRtStart, stop: sbRtStop, status: sbRtStatus, companies: sbRtCompanies, event: sbRtEvent, tables: SB_RT_TABLES, topic: sbRtTopic };
+const __sbRtApi = { scope: () => SB_SCOPE, badge: sbLiveBadge, mark: sbMark, logo: sbLogo, gateHtml: sbGateHtml, gate: sbGateShow, gateHide: sbGateHide, start: sbRtStart, stop: sbRtStop, status: sbRtStatus, companies: sbRtCompanies, event: sbRtEvent, tables: SB_RT_TABLES, topic: sbRtTopic };
 window.__sbRtApi = __sbRtApi;
 
 /* ── porta e hyrjes: ekran i vetëm, me markë, kur instanca ka konfigurim por nuk ka sesion.
@@ -546,7 +645,7 @@ function sbStatus() {
     client: !!window.__sbClient, ready: c ? c.ready : [], local: SB_TABLES.filter(t => !sbOn(t)),
     hydrated: S.remote ? S.remote.rows : null, at: S.remote ? S.remote.at : null,
     source: c ? (c.source || 'dorë') : null, sdkFrom: window.__sbSdkFrom || null,
-    me: window.__sbMe || null, web: sbIsWeb(), boot: window.__sbBootInfo || null, realtime: sbRtStatus(),
+    me: window.__sbMe || null, web: sbIsWeb(), boot: window.__sbBootInfo || null, realtime: sbRtStatus(), scope: SB_SCOPE,
   };
 }
 function sbSnippets() {
@@ -570,6 +669,7 @@ function sbCard() {
   </div>
   <ul style="line-height:1.7;list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:2px 12px">${tables}</ul>
   <p class="muted" style="margin-top:4px">Kohë-real: ${st.realtime.channels ? `<span class="tag t-cis">● live</span> <b>${st.realtime.channels}</b> kanal(e) · <span class="mono">${esc(String(st.realtime.topic || ''))}</span> · ${st.realtime.tables.length} tabela ${st.realtime.peers ? ' · <b>' + st.realtime.peers + '</b> përdorues brenda' : ''}${st.realtime.last ? ' · i fundit <span class="mono">' + esc(st.realtime.last.type + ' ' + st.realtime.last.table) + '</span> ' + esc(st.realtime.last.at.slice(11, 19)) : ''}${st.realtime.errs && st.realtime.errs.length ? ' · <b>gabime:</b> ' + esc(st.realtime.errs.join(' | ')) : ''}` : '<span class="tag t-manual">◌ jo aktiv</span> — leximet vijin me kërkesa të thjeshta; ndizeni për sinkronizim midis përdoruesve'} <button class="btn sm ghost" id="btnSbRtOn">${st.realtime.channels ? '⟳ Rihyr' : '● Ndize'}</button>${st.realtime.channels ? '<button class="btn sm ghost" id="btnSbRtOff">◌ Ndalo</button>' : ''}</p>
+  <p class="muted">Struktura: ${st.scope.source === 'bazë' ? `<span class="tag t-cis">☁ cloud</span> <b>${st.scope.companies}</b> kompani · <b>${st.scope.activities}</b> aktivitete · <b>${st.scope.warehouses}</b> magazina${st.scope.hidden ? ' · ' + st.scope.hidden + ' të fshehura nga RLS' : ''} · ndërruesi sipër punon me tenantët realë` : `<span class="tag t-manual">lokale</span> ${st.scope.companies} kompani të modelit ${st.scope.activities ? '· ' + st.scope.activities + ' aktivitete' : ''}`}${st.scope.error ? ' · <b>' + esc(String(st.scope.error)) + '</b>' : ''} <button class="btn sm ghost" id="btnSbScope">⟳ Faro strukturën</button></p>
   <p class="muted">Gjendja e lexuar: ${sn.docs} dokumente · ${sn.receipts} prurje · ${sn.moves} lëvizje · ${sn.articles} artikuj${st.hydrated ? ' (nga baza)' : ' (lokal)'}</p>
   <div class="row" style="gap:8px;flex-wrap:wrap">
     <button class="btn sm primary" id="btnSbLoad">⟳ Faro nga Supabase</button>
@@ -586,6 +686,7 @@ function sbWire() {
   on('btnSbRtOn', async () => { const R = await sbRtStart(); toast(sbRtStatus().channels ? 'Kohë-real: ' + sbRtStatus().channels + ' kanal(e) · ' + sbRtStatus().tables.length + ' tabela' : 'S’ka kompani për të dëgjuar (kontrollo memberships)'); render() });
   on('btnSbRtOff', async () => { await sbRtStop(); toast('Kohë-real u ndal · leximet vazhdojnë normale'); render() });
   on('btnSbLoad', async () => { const r = await sbLoad(); toast('U morën ' + Object.keys(r.rows || {}).map(k => k + '=' + r.rows[k]).join(' · ') || 'asnjë tabelë'); render() });
+  on('btnSbScope', async () => { const r = await sbLoadScope(); if (r.ok) { try { await sbRtStart() } catch (e) { } toast('Strukturë reale: ' + r.companies + ' kompani · ' + r.activities + ' aktivitete · ' + r.warehouses + ' magazina'); render() } else toast('Struktura: ' + (r.reason || 'pa të dhëna')) });
   on('btnSbCis', async () => { const j = await sbCall('sync-cis', { scope: 'last_30d', company_id: S.companyId === 'all' ? null : S.companyId, autonomy: S.autonomy }); toast('CIS: ' + (j.inserted || 0) + ' të reja · ' + (j.updated || 0) + ' të përditësuara · ' + (j.review || 0) + ' në review'); if (sbOn('documents')) { await sbLoad(); render() } });
   on('btnSbTest', async () => {
     openModal(`<h3>Testi i identitetit (2 përdorues)</h3><ol class="muted" style="padding-left:18px;line-height:1.8">

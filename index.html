@@ -1600,7 +1600,7 @@ function vWa() {
 }
 function waStatementHref(name) {
   const docs = scopeDocs({}).filter(d => d.counterparty.name === name && !d.paid);
-  const cid = S.companyId === 'all' ? (docs[0] ? docs[0].company_id : 'c1') : S.companyId;
+  const cid = S.companyId === 'all' ? (docs[0] ? docs[0].company_id : defCo()) : S.companyId;
   const c = co(cid) || { name: '—', nipt: '' };
   const tot = docs.reduce((t, d) => t + d.total, 0);
   const L = [`Përshëndetje, ${name}!`, `Përmbledhje e faturave të paarkëtuara (${docs.length}):`];
@@ -2193,9 +2193,15 @@ const fmt=n=>{n=Math.round(n||0);const s=Math.abs(n).toString().replace(/\B(?=(\
 const fmtK=n=>{const a=Math.abs(n);if(a>=1e6)return (n/1e6).toFixed(2).replace('.',',')+' M L';if(a>=1e3)return Math.round(n/1e3)+' k L';return Math.round(n)+' L'};
 const pct=(a,b)=>b?Math.round((a/b)*100)+'%':'—';
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const co=id=>COMPANIES.find(c=>c.id===id);
-const act=id=>ACTIVITIES.find(a=>a.id===id);
-const wh=id=>WAREHOUSES.find(w=>w.id===id);
+/* rrëzim i sigurt: në cloud company_id është UUID real; nëse rreshti ka mbetur pa firmë (rrjedhje
+   e një sinkronizimi) faqja tregon «tenant …» dhe nuk bardhsohet — e njëjta parim me pamjen e panjohur */
+const ghost=(id,pre)=>({id:String(id==null?'':id),name:pre+' '+String(id==null?'—':id).slice(0,8),nipt:'—',city:'—',easypos_token:'—',wh:[],nace:'—',ghost:true});
+const co=id=>COMPANIES.find(c=>c.id===id)||ghost(id,'tenant');
+const act=id=>ACTIVITIES.find(a=>a.id===id)||ghost(id,'aktivitet');
+const wh=id=>WAREHOUSES.find(w=>w.id===id)||ghost(id,'magazinë');
+/* parazgjedhje e firmës për format: kur struktura vjen nga cloud-i tenantët janë UUID dhe
+   'c1' s’ekziston më → merret firma e parë e disponueshme (pa emër të fiksuar në kod) */
+const defCo=()=>S.companyId!=='all'?S.companyId:(COMPANIES.length?COMPANIES[0].id:'c1');
 const monthOf=d=>d.slice(0,7);
 function scopeDocs(opts={}){
   const cid=opts.companyId!==undefined?opts.companyId:S.companyId;const aid=opts.activityId!==undefined?opts.activityId:S.activityId;
@@ -2250,14 +2256,16 @@ function setCompany(v){S.companyId=v;S.activityId='all';save();render()}
 function setActivity(v){S.activityId=v;save();render()}
 function renderShell(){
   const sc=document.getElementById('selCompany');
-  sc.innerHTML=`<option value="all">🏢 Grupi (konsoliduar)</option>`+COMPANIES.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');sc.value=S.companyId;
+  const cnt=(typeof sbScopeCounts==='function')?sbScopeCounts():{};   // sa dokumente ka brenda çdo tenant
+  sc.innerHTML=`<option value="all">🏢 ${esc(typeof sbScopeLabel==='function'?sbScopeLabel():'Grupi (konsoliduar)')}</option>`+COMPANIES.map(c=>`<option value="${c.id}">${esc(c.name)}${cnt[c.id]?' · '+cnt[c.id]+' dok.':''}</option>`).join('');sc.value=S.companyId;
+  sc.title=(typeof SB_SCOPE!=='undefined'&&SB_SCOPE.source==='bazë')?'Tenantët vijnë nga tabela `companies` (RLS): ' + SB_SCOPE.companies + ' kompani'+(SB_SCOPE.hidden?' · '+SB_SCOPE.hidden+' të fshehura':''):'Kompanitë e modelit lokal';
   const sa=document.getElementById('selActivity');
   const acts=ACTIVITIES.filter(a=>S.companyId==='all'||a.company_id===S.companyId);
   sa.innerHTML=`<option value="all">Të gjitha aktivitetet</option>`+acts.map(a=>`<option value="${a.id}">${esc(a.name)}</option>`).join('');sa.value=S.activityId;
   document.getElementById('nav').innerHTML=VIEWS.map(v=>{const b=v.badge?v.badge():0;return `<button class="${S.view===v.id?'active':''}" onclick="go('${v.id}')"><span>${v.label}</span>${b?`<span class="cnt warn">${b}</span>`:''}</button>`}).join('');
   document.getElementById('autoLbl').textContent=['L0 · vetëm mbledh','L1 · propozon','L2 · auto-regjistron ≥97%','L3 · autonom + memo'][S.autonomy];
   document.getElementById('lastSync').textContent=S.lastSync||'asnjëherë';
-  const scopeName=S.companyId==='all'?'Grupi LALA (konsoliduar)':co(S.companyId).name;
+  const scopeName=S.companyId==='all'?(typeof sbScopeLabel==='function'?sbScopeLabel():'Grupi (konsoliduar)'):co(S.companyId).name;
   const cur=VIEWS.find(v=>v.id===S.view)||VIEWS[0];
   if(cur.id!==S.view)S.view=cur.id;   // pamje e panjohur (localStorage i dëmtuar) → kthehu te Paneli, mos bardhso faqen
   document.getElementById('title').textContent=cur.label.replace(/^\S+\s/,'');
@@ -2428,7 +2436,7 @@ Data: 20/11/2026   Pagamento: bonifico 30gg`,
 ];
 let ocr={step:0,sample:null,out:null,log:[]};
 function vOCR(){
-  const cid=S.companyId==='all'?'c1':S.companyId;
+  const cid=defCo();
   const acts=ACTIVITIES.filter(a=>a.company_id===cid);
   const left=`<div class="card"><h3>1 · Burimi i imazhit</h3>
     <div class="chips">${SAMPLES.map(s=>`<span class="chip ${ocr.sample&&ocr.sample.id===s.id?'on':''}" onclick="pickSample('${s.id}')">${s.label}</span>`).join('')}</div>
@@ -2464,7 +2472,7 @@ function runOCR(){
   const s=ocr.sample;ocr.step=1;ocr.log=[];render();
   const steps=[
     ['sha256 = '+uuid(rng(Date.now()%100000)).replace(/-/g,'')+'… → nuk ekziston (jo dublikatë)',300],
-    ['storage: originals/'+(S.companyId==='all'?'c1':S.companyId)+'/2026/11/'+s.id+'.jpg ✓',400],
+    ['storage: originals/'+(defCo())+'/2026/11/'+s.id+'.jpg ✓',400],
     ['vision-LLM (prompt v3) … 2.1s · 1 214 tokens',900],
     ['validim: pa_tvsh + tvsh = total → '+(Math.abs(s.out.total_wo_vat+s.out.vat-s.out.total)<1?'✓':'✗'),300],
     ['CIS lookup: POST /utilities/cis-invoices/purchases {FromDate, ToDate} filtrim seller.IDNum='+(s.out.counterparty.nipt||'null')+' → '+(s.out.cis_hit?'1 përputhje (FIC gjetur)':'0 përputhje'),700],
@@ -2474,7 +2482,7 @@ function runOCR(){
 }
 function saveOCR(auto){
   const g=id=>document.getElementById(id).value;const o=ocr.out;
-  const cid=S.companyId==='all'?'c1':S.companyId;
+  const cid=defCo();
   const d={id:'d'+Date.now(),company_id:cid,activity_id:g('f_act'),warehouse_id:g('f_wh'),kind:g('f_kind'),source:'ocr',date:g('f_date'),counterparty:{name:g('f_name'),nipt:g('f_nipt')||null,country:o.counterparty.country},inv_num:g('f_num'),
     total_wo_vat:+g('f_wo'),vat:+g('f_vat'),total:+g('f_tot'),fic:o.cis_hit?uuid(rng(7)):null,type_of_inv:'CASH',confidence:o.confidence,status:auto?'posted':'review',items:o.items||[],description:o.description,currency:o.currency,
     extraction:{model:'gpt-4.1-mini-vision',prompt_version:'v3',fields_low:o.fields_low,cis_hit:o.cis_hit,decided_by:auto?'autopilot L'+S.autonomy:'pending'},_new:true,created_at:nowStr()};
@@ -2536,7 +2544,7 @@ function remind(id){const r=S.receipts.find(x=>x.id===id);audit(`Kërkesë fatur
 function acceptDiff(id){const r=S.receipts.find(x=>x.id===id);r.match='ok';r.note='Diferenca u pranua nga admin';audit(`Pranoi diferencën e sasisë për ${r.id} (${r.supplier.name})`);save();render();toast('Diferenca u regjistrua si humbje/korrigjim stoku.')}
 function confirmReceipt(docId){const d=S.docs.find(x=>x.id===docId);S.receipts.unshift({id:'gr'+Date.now(),company_id:d.company_id,warehouse_id:d.warehouse_id,activity_id:d.activity_id,date:TODAY,supplier:d.counterparty,document_id:d.id,lines:d.items.map(i=>({name:i.name,qty_received:i.qty,qty_invoiced:i.qty})),match:'ok',received_by:'ti (admin)'});audit(`Konfirmoi pranimin e mallit për faturën ${d.inv_num}`);save();render();toast('Pranimi u regjistrua dhe u lidh me faturën.')}
 function newReceipt(){
-  const cid=S.companyId==='all'?'c1':S.companyId;const sups=[...new Map(Object.values(GOODS_SUPPLIERS).flat().map(s=>[s[1],s])).values()];
+  const cid=defCo();const sups=[...new Map(Object.values(GOODS_SUPPLIERS).flat().map(s=>[s[1],s])).values()];
   openModal(`<h2 style="margin:0 0 10px">Pranim malli (ekrani i magazinierit)</h2><p class="small muted">Në telefon: 3 prekje + foto e fletës shoqëruese. Këtu thjesht:</p>
   <div class="field"><b>Furnitori</b><select id="r_sup">${sups.map(s=>`<option value="${s[1]}">${esc(s[0])}</option>`).join('')}</select><span></span></div>
   <div class="field"><b>Magazina</b><select id="r_wh">${WAREHOUSES.filter(w=>w.company_id===cid).map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('')}</select><span></span></div>
@@ -2769,8 +2777,8 @@ function vGroup(){
 /* ---------- Telefoni i magazinierit ---------- */
 let mob={wh:'w1',lines:[]};
 function vMobile(){
-  const cid=S.companyId==='all'?'c1':S.companyId;
-  const whs=WAREHOUSES.filter(w=>w.company_id===cid);if(!whs.some(w=>w.id===mob.wh))mob.wh=whs[0].id;
+  const cid=defCo();
+  const whs=WAREHOUSES.filter(w=>w.company_id===cid);if(!whs.length)mob.wh=null;else if(!whs.some(w=>w.id===mob.wh))mob.wh=whs[0].id;
   const acts=ACTIVITIES.filter(a=>a.company_id===cid&&a.wh.includes(mob.wh));
   const pool=[...new Map(Object.values(GOODS_SUPPLIERS).flat().map(s=>[s[1],s])).values()];
   const today=S.receipts.filter(r=>r.warehouse_id===mob.wh&&r.date>=addDays(TODAY,-3));
@@ -2779,7 +2787,7 @@ function vMobile(){
     <p class="mini muted">Nëse ky ekran nuk përdoret çdo ditë, 3-way match është dekorativ. Prandaj: 3 prekje, pa formularë.</p>
     <div class="phone"><div class="screen">
       <div class="pbar"><span>Arkiva · magazinë</span><span>${TODAY} 14:32</span></div>
-      <div class="ph"><b>${esc(wh(mob.wh).name)}</b><small>Arben (magazinier) · ${today.length} pranime në 3 ditët e fundit</small></div>
+      <div class="ph"><b>${esc(mob.wh?wh(mob.wh).name:'pa magazinë në këtë tenant')}</b><small>Arben (magazinier) · ${today.length} pranime në 3 ditët e fundit</small></div>
       <div class="pbody">
         <div class="flex" style="gap:6px">${whs.map(w=>`<span class="chip ${mob.wh===w.id?'on':''}" onclick="mob.wh='${w.id}';mob.lines=[];render()" style="font-size:11px">${esc(w.name.replace('Magazina ',''))}</span>`).join('')}</div>
         <div class="pcard"><b>Pranim i ri</b>
@@ -2814,7 +2822,7 @@ function vMobile(){
 }
 function mobAdd(name){mob.lines.push({name,qty:10});render()}
 function mobSave(){
-  const cid=S.companyId==='all'?'c1':S.companyId;
+  const cid=defCo();
   const sup=Object.values(GOODS_SUPPLIERS).flat().find(s=>s[2].some(([n])=>mob.lines.some(l=>l.name===n)))||['Furnitor i panjohur',null,[]];
   const cand=S.docs.find(d=>d.kind==='purchase'&&d.company_id===cid&&d.counterparty.nipt===sup[1]&&d.status==='posted'&&!S.receipts.some(r=>r.document_id===d.id)&&daysAgo(d.date)<=10);
   const a=ACTIVITIES.find(x=>x.company_id===cid&&x.wh.includes(mob.wh))||ACTIVITIES.find(x=>x.company_id===cid);
@@ -2827,7 +2835,7 @@ function mobSave(){
 /* ---------- Faturë manuale / redaktim ---------- */
 function openManual(id){
   const d=id?S.docs.find(x=>x.id===id):null;
-  const cid=d?d.company_id:(S.companyId==='all'?'c1':S.companyId);
+  const cid=d?d.company_id:(defCo());
   const acts=ACTIVITIES.filter(a=>a.company_id===cid),whs=WAREHOUSES.filter(w=>w.company_id===cid);
   const o={kind:'purchase',name:'',nipt:'',inv_num:'',date:TODAY,wo:'',vat:'',total:'',act:acts[0]?.id,wh:whs[0]?.id,paid:false,items:''};
   if(d){Object.assign(o,{kind:d.kind,name:d.counterparty.name,nipt:d.counterparty.nipt||'',inv_num:d.inv_num,date:d.date,wo:d.total_wo_vat,vat:d.vat,total:d.total,act:d.activity_id,wh:d.warehouse_id,paid:!!d.paid,items:(d.items||[]).map(i=>`${i.name};${i.qty};${i.unit_price}`).join('\n')})}
@@ -2861,7 +2869,7 @@ function manualSave(id){
   if(!v('m_name')){toast('Vendos emrin e palës.');return}
   if(Math.abs(wo+vat-tot)>=1){if(!confirm(`Shuma nuk përputhet (${fmt(wo)} + ${fmt(vat)} ≠ ${fmt(tot)}). Të regjistroj megjithatë?`))return}
   const items=v('m_items').split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const [name,qty,price]=l.split(';').map(s=>s.trim());const q=+qty||0,p=+price||0;return{name:name||'artikull',qty:q,unit_price:p,line_total:Math.round(q*p*100)/100}});
-  const base={company_id:id?S.docs.find(x=>x.id===id).company_id:(S.companyId==='all'?'c1':S.companyId),activity_id:v('m_act'),warehouse_id:v('m_wh'),kind:v('m_kind'),source:'manual',
+  const base={company_id:id?S.docs.find(x=>x.id===id).company_id:(defCo()),activity_id:v('m_act'),warehouse_id:v('m_wh'),kind:v('m_kind'),source:'manual',
     date:v('m_date')||TODAY,counterparty:{name:v('m_name'),nipt:v('m_nipt')||null},inv_num:v('m_num')||('MAN-'+Date.now().toString().slice(-6)),
     total_wo_vat:wo,vat,total:tot,items,paid:!!g('m_paid').checked,pay_deadline:null,fic:null,confidence:1,status:'posted',created_at:nowStr(),note:'hyrje manuale'};
   if(id){const d=S.docs.find(x=>x.id===id);const before={name:d.counterparty.name,total:d.total,date:d.date};Object.assign(d,base);
@@ -3599,9 +3607,12 @@ function memo(cons){
   const cur=sums(scopeDocs({month:'2026-11'}),cons),prev=sums(scopeDocs({month:'2026-10'}),cons);
   const orphans=scopeReceipts().filter(r=>r.match==='missing_invoice');const review=S.docs.filter(d=>d.status==='review'&&(cons||d.company_id===S.companyId));
   const acts=ACTIVITIES.filter(a=>cons||a.company_id===S.companyId).map(a=>({a,s:sums(S.docs.filter(d=>d.activity_id===a.id&&monthOf(d.date)==='2026-11'),cons)})).sort((x,y)=>x.s.margin-y.s.margin);
-  return `<div style="line-height:1.7;font-size:13px"><b>E hënë, 30 nëntor 2026 · ${cons?'Grupi LALA':esc(co(S.companyId).name)}</b><ul style="padding-left:18px;margin:6px 0">
+  // tenant pa aktivitete (ose strukturë e re që s’i ka të plotësuara) → rresht shpjegues, jo pamje e bardhë
+  const weakLine=acts.length?`<li>Aktiviteti më i dobët: <b>${esc(acts[0].a.name)}</b> me marzh ${pct(acts[0].s.profit,acts[0].s.sales)}; më i forti: <b>${esc(acts[acts.length-1].a.name)}</b> (${pct(acts[acts.length-1].s.profit,acts[acts.length-1].s.sales)}).</li>`:`<li>Aktiviteti më i dobët: <b>—</b> · ${esc(S.companyId==='all'?'grupi':co(S.companyId).name)} nuk ka aktivitete në strukturë (tabela <span class="mono">activities</span>).</li>`;
+  const hdr=(d=>['e diel','e hënë','e martë','e mërkurë','e enjte','e premte','e shtunë'][d.getDay()]+', '+d.getDate()+' '+['janar','shkurt','mars','prill','maj','qershor','korrik','gusht','shtator','tetor','nëntor','dhjetor'][d.getMonth()]+' '+d.getFullYear())(new Date(TODAY+'T00:00:00'));
+  return `<div style="line-height:1.7;font-size:13px"><b>${hdr} · ${cons?(typeof sbScopeLabel==='function'?esc(sbScopeLabel()):'Grupi (konsoliduar)'):esc(co(S.companyId).name)}</b><ul style="padding-left:18px;margin:6px 0">
   <li>Nëntori mbyllet me shitje <b>${fmt(cur.sales)}</b> (${prev.sales?((cur.sales-prev.sales)/prev.sales*100).toFixed(0):0}% vs tetor) dhe rezultat operativ <b>${fmt(cur.profit)}</b>.</li>
-  <li>Aktiviteti më i dobët: <b>${esc(acts[0].a.name)}</b> me marzh ${pct(acts[0].s.profit,acts[0].s.sales)}; më i forti: <b>${esc(acts[acts.length-1].a.name)}</b> (${pct(acts[acts.length-1].s.profit,acts[acts.length-1].s.sales)}).</li>
+  ${weakLine}
   <li>${orphans.length?`<span style="color:var(--bad)">${orphans.length} pranime malli pa faturë</span> — më i vjetri ${Math.max(...orphans.map(r=>daysAgo(r.date)))} ditë. Kërkesat te furnitorët janë gati për dërgim.`:'Asnjë mall pa faturë ✓'}</li>
   <li>${review.length} dokumente presin konfirmim (të gjitha nën 2 minuta punë).</li>
   <li>TVSH e parashikuar për pagesë: <b>${fmt(cur.vat_due)}</b>.</li></ul>
@@ -4013,6 +4024,104 @@ async function sbQ(cl, table, cols, opts) {
   return (r && r.data) || [];
 }
 
+/* ── 3d. STRUKTURA E ORGANIZIMIT — multi-kompani e vërtetë (nga bazat, jo nga lista lokale) ──
+   Dizajni: COMPANIES / ACTIVITIES / WAREHOUSES janë `const` array dhe lexohen në ~15 vende
+   të faqes (ndërruesi i tenantit, KPI-t, raportet, eksportet, asistenti). Që këto vende të
+   punojnë me kompanitë reale pa prekur logjikën, struktura ndërron NË VEND — splice mbi të
+   njëjtën referencë — kur ka sesion, dhe kthehet nga snapshot-i lokal kur përdoruesi del.
+   Rreshtat merren nën RLS: `companies` lexohen vetëm për anëtarët, prandaj lista e
+   ndërruesit = lista e tenantëve që ky përdorues mban me të vërtetë.                          */
+const SB_SCOPE = { at: null, source: 'lokale', companies: 0, activities: 0, warehouses: 0, hidden: 0, error: null };
+
+/** snapshot-i i listave lokale, marrë një herë (që dalja të kthejë gjendjen e para hyrjes) */
+function sbSnapLocal() {
+  if (window.__sbScopeSnap) return window.__sbScopeSnap;
+  window.__sbScopeSnap = {
+    companies: COMPANIES.slice(), activities: ACTIVITIES.slice(), warehouses: WAREHOUSES.slice(),
+    nipts: [...GROUP_NIPTS], companyId: S.companyId, activityId: S.activityId,
+  };
+  return window.__sbScopeSnap;
+}
+
+/** matriça e bazës → listat që lexon faqja. Refuzon ta prekë faqen nëse struktura nuk ka kuptim. */
+function sbApplyScope(companies, activities, warehouses, memberships) {
+  const co = Array.isArray(companies) ? companies : [];
+  const mem = Array.isArray(memberships) ? memberships : [];
+  if (!co.length) { SB_SCOPE.error = 's’ka rreshta në `companies` · struktura mbetet lokale'; return { ok: false, reason: SB_SCOPE.error } }
+  const mine = new Set(mem.map(m => String((m && m.company_id) || '')).filter(Boolean));
+  const vis = mine.size ? co.filter(c => mine.has(String(c && c.id))) : co.slice();
+  if (!vis.length) { SB_SCOPE.error = 'asnjë nga ' + co.length + ' kompani nuk lidhet me memberships e këtij përdoruesi'; return { ok: false, reason: SB_SCOPE.error } }
+  const snap = sbSnapLocal();
+  const ids = new Set(vis.map(c => String(c.id)));
+  const whs = (Array.isArray(warehouses) ? warehouses : []).filter(w => w && ids.has(String(w.company_id)));
+  const acts = (Array.isArray(activities) ? activities : []).filter(a => a && ids.has(String(a.company_id)));
+  COMPANIES.splice(0, COMPANIES.length, ...vis.map(c => ({
+    id: String(c.id), name: c.name || '—', nipt: c.nipt || '—', city: c.city || '—',
+    easypos_token: c.easypos_token_ref ? 'nga vault-ës (server-side)' : '—',
+  })));
+  WAREHOUSES.splice(0, WAREHOUSES.length, ...whs.map(w => ({ id: String(w.id), name: w.name || '—', company_id: String(w.company_id) })));
+  ACTIVITIES.splice(0, ACTIVITIES.length, ...acts.map(a => ({
+    id: String(a.id), company_id: String(a.company_id), name: a.name || '—', nace: a.nace || '—',
+    wh: WAREHOUSES.filter(w => w.company_id === String(a.company_id)).map(w => w.id),
+  })));
+  GROUP_NIPTS.clear(); for (const c of COMPANIES) GROUP_NIPTS.add(c.nipt);   // shitjet ndërmjet firmave rikuptohen
+  SB_SCOPE.at = new Date().toISOString(); SB_SCOPE.source = 'bazë';
+  SB_SCOPE.companies = COMPANIES.length; SB_SCOPE.activities = ACTIVITIES.length;
+  SB_SCOPE.warehouses = WAREHOUSES.length; SB_SCOPE.hidden = co.length - vis.length; SB_SCOPE.error = null;
+  // skopa lokale (c1/c2) s’ekziston më në listën reale → konsolidim, jo një UUID fantazmë
+  if (S.companyId !== 'all' && !COMPANIES.some(c => c.id === S.companyId)) { S.companyId = 'all'; S.activityId = 'all' }
+  else if (S.activityId !== 'all' && !ACTIVITIES.some(a => a.id === S.activityId)) S.activityId = 'all';
+  return { ok: true, companies: COMPANIES.length, activities: ACTIVITIES.length, warehouses: WAREHOUSES.length, hidden: SB_SCOPE.hidden, members: mem.length };
+}
+
+/** dalja / heqja e lidhjes → rifillo listat lokale, pa asnjë gjurmë tenantësh realë */
+function sbRestoreScope() {
+  const snap = window.__sbScopeSnap;
+  if (!snap) return { ok: false, reason: 'pa snapshot lokal (struktura s’ishte ndërruar)' };
+  COMPANIES.splice(0, COMPANIES.length, ...snap.companies);
+  ACTIVITIES.splice(0, ACTIVITIES.length, ...snap.activities);
+  WAREHOUSES.splice(0, WAREHOUSES.length, ...snap.warehouses);
+  GROUP_NIPTS.clear(); for (const n of snap.nipts) GROUP_NIPTS.add(n);
+  if (S.companyId !== 'all' && !COMPANIES.some(c => c.id === S.companyId)) S.companyId = snap.companyId;
+  if (S.activityId !== 'all' && !ACTIVITIES.some(a => a.id === S.activityId)) S.activityId = snap.activityId;
+  window.__sbScopeSnap = null;
+  SB_SCOPE.at = new Date().toISOString(); SB_SCOPE.source = 'lokale';
+  SB_SCOPE.companies = COMPANIES.length; SB_SCOPE.activities = ACTIVITIES.length;
+  SB_SCOPE.warehouses = WAREHOUSES.length; SB_SCOPE.hidden = 0; SB_SCOPE.error = null;
+  return { ok: true, companies: COMPANIES.length, activities: ACTIVITIES.length, warehouses: WAREHOUSES.length };
+}
+
+/** etiketa e opsionit «të gjitha»: tregon qartë nëse po konsolidohet cloud apo të dhënë lokale */
+function sbScopeLabel() {
+  if (SB_SCOPE.source !== 'bazë' || !COMPANIES.length) return 'Grupi (konsoliduar)';
+  return '☁ ' + COMPANIES.length + ' tenantë' + (SB_SCOPE.hidden ? ' (' + SB_SCOPE.hidden + ' jashtë RLS)' : '') + ' · konsoliduar';
+}
+/** dokumente për kompani → numërues pranë emrit në ndërrues */
+function sbScopeCounts() { const m = {}; for (const d of S.docs) m[d.company_id] = (m[d.company_id] || 0) + 1; return m }
+
+/** lexon strukturën nga baza (nën RLS) dhe e vendos në vend. Gabimi i një tabele nuk e ndalon faqen. */
+async function sbLoadScope(cl) {
+  const c = sbCfg();
+  if (!c) return { ok: false, reason: 'pa konfigurim' };
+  let cli;
+  try { cli = cl || (await sbCli()) } catch (e) { SB_SCOPE.error = String((e && e.message) || e).slice(0, 160); return { ok: false, reason: SB_SCOPE.error } }
+  try {
+    const mem = await sbQ(cli, 'memberships', 'company_id,role,activity_id,warehouse_id');
+    S.memberships = mem; if (mem.length) S.role = mem[0].role;
+    const co = await sbQ(cli, 'companies', 'id,name,nipt,easypos_token_ref');
+    let acts = [], whs = [];
+    try { acts = await sbQ(cli, 'activities', 'id,company_id,name,nace') } catch (e) { SB_SCOPE.error = 'activities: ' + String((e && e.message) || e).slice(0, 90) }
+    try { whs = await sbQ(cli, 'warehouses', 'id,company_id,name') } catch (e) { SB_SCOPE.error = 'warehouses: ' + String((e && e.message) || e).slice(0, 90) }
+    const r = sbApplyScope(co, acts, whs, mem);
+    return r.ok ? Object.assign(r, { memberships: mem.length }) : r;
+  } catch (e) {
+    SB_SCOPE.error = String((e && e.message) || e).slice(0, 160);
+    return { ok: false, reason: SB_SCOPE.error };
+  }
+}
+const __sbScopeApi = { apply: sbApplyScope, restore: sbRestoreScope, load: sbLoadScope, state: () => SB_SCOPE, snapshot: () => window.__sbScopeSnap || null };
+if (typeof window !== 'undefined') window.__sbScope = __sbScopeApi;
+
 /** Hydrate: S.* mbushet nga bazë (RLS zbatohet sepse thirrja shkon me JWT e përdoruesit) */
 async function sbLoad(only) {
   const c = sbCfg();
@@ -4073,7 +4182,7 @@ async function sbLoad(only) {
     }));
     out.rows.audit_log = rs.length;
   }
-  if (out.user) { const m = await sbQ(cl, 'memberships', 'company_id,role,activity_id,warehouse_id'); S.memberships = m; if (m.length) S.role = m[0].role }
+  if (out.user) { const sc = await sbLoadScope(cl); out.scope = sc && sc.ok ? { companies: sc.companies, activities: sc.activities, warehouses: sc.warehouses, hidden: sc.hidden || 0, memberships: sc.members } : { error: (sc && sc.reason) || 'pa strukturë' } }
   S.remote = { at: new Date().toISOString(), rows: out.rows, user: out.user };
   save();
   return out;
@@ -4142,6 +4251,7 @@ async function sbSignOut() {
   try { await sbRtStop() } catch (e) { }
   try { const cli = await sbCli(); if (cli.auth && cli.auth.signOut) await cli.auth.signOut() } catch (e) {}
   window.__sbClient = null; window.__sbMe = null;
+  try { sbRestoreScope() } catch (e) { }
   return null;
 }
 /** pas konfigurimit: ka sesion → S.* mbushet nga Postgres (nën RLS); s’ka → hesht, si prototip */
@@ -4252,7 +4362,7 @@ function sbRtStatus() {
 }
 /* Dera e shtresës kohë-real: instaluesi (hapi 4) e fut te `supabase.rt` i derës
    publike të aplikacionit. `const` + globale: testet e thërrasin nga M, hostët nga window. */
-const __sbRtApi = { badge: sbLiveBadge, mark: sbMark, logo: sbLogo, gateHtml: sbGateHtml, gate: sbGateShow, gateHide: sbGateHide, start: sbRtStart, stop: sbRtStop, status: sbRtStatus, companies: sbRtCompanies, event: sbRtEvent, tables: SB_RT_TABLES, topic: sbRtTopic };
+const __sbRtApi = { scope: () => SB_SCOPE, badge: sbLiveBadge, mark: sbMark, logo: sbLogo, gateHtml: sbGateHtml, gate: sbGateShow, gateHide: sbGateHide, start: sbRtStart, stop: sbRtStop, status: sbRtStatus, companies: sbRtCompanies, event: sbRtEvent, tables: SB_RT_TABLES, topic: sbRtTopic };
 window.__sbRtApi = __sbRtApi;
 
 /* ── porta e hyrjes: ekran i vetëm, me markë, kur instanca ka konfigurim por nuk ka sesion.
@@ -4382,7 +4492,7 @@ function sbStatus() {
     client: !!window.__sbClient, ready: c ? c.ready : [], local: SB_TABLES.filter(t => !sbOn(t)),
     hydrated: S.remote ? S.remote.rows : null, at: S.remote ? S.remote.at : null,
     source: c ? (c.source || 'dorë') : null, sdkFrom: window.__sbSdkFrom || null,
-    me: window.__sbMe || null, web: sbIsWeb(), boot: window.__sbBootInfo || null, realtime: sbRtStatus(),
+    me: window.__sbMe || null, web: sbIsWeb(), boot: window.__sbBootInfo || null, realtime: sbRtStatus(), scope: SB_SCOPE,
   };
 }
 function sbSnippets() {
@@ -4406,6 +4516,7 @@ function sbCard() {
   </div>
   <ul style="line-height:1.7;list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:2px 12px">${tables}</ul>
   <p class="muted" style="margin-top:4px">Kohë-real: ${st.realtime.channels ? `<span class="tag t-cis">● live</span> <b>${st.realtime.channels}</b> kanal(e) · <span class="mono">${esc(String(st.realtime.topic || ''))}</span> · ${st.realtime.tables.length} tabela ${st.realtime.peers ? ' · <b>' + st.realtime.peers + '</b> përdorues brenda' : ''}${st.realtime.last ? ' · i fundit <span class="mono">' + esc(st.realtime.last.type + ' ' + st.realtime.last.table) + '</span> ' + esc(st.realtime.last.at.slice(11, 19)) : ''}${st.realtime.errs && st.realtime.errs.length ? ' · <b>gabime:</b> ' + esc(st.realtime.errs.join(' | ')) : ''}` : '<span class="tag t-manual">◌ jo aktiv</span> — leximet vijin me kërkesa të thjeshta; ndizeni për sinkronizim midis përdoruesve'} <button class="btn sm ghost" id="btnSbRtOn">${st.realtime.channels ? '⟳ Rihyr' : '● Ndize'}</button>${st.realtime.channels ? '<button class="btn sm ghost" id="btnSbRtOff">◌ Ndalo</button>' : ''}</p>
+  <p class="muted">Struktura: ${st.scope.source === 'bazë' ? `<span class="tag t-cis">☁ cloud</span> <b>${st.scope.companies}</b> kompani · <b>${st.scope.activities}</b> aktivitete · <b>${st.scope.warehouses}</b> magazina${st.scope.hidden ? ' · ' + st.scope.hidden + ' të fshehura nga RLS' : ''} · ndërruesi sipër punon me tenantët realë` : `<span class="tag t-manual">lokale</span> ${st.scope.companies} kompani të modelit ${st.scope.activities ? '· ' + st.scope.activities + ' aktivitete' : ''}`}${st.scope.error ? ' · <b>' + esc(String(st.scope.error)) + '</b>' : ''} <button class="btn sm ghost" id="btnSbScope">⟳ Faro strukturën</button></p>
   <p class="muted">Gjendja e lexuar: ${sn.docs} dokumente · ${sn.receipts} prurje · ${sn.moves} lëvizje · ${sn.articles} artikuj${st.hydrated ? ' (nga baza)' : ' (lokal)'}</p>
   <div class="row" style="gap:8px;flex-wrap:wrap">
     <button class="btn sm primary" id="btnSbLoad">⟳ Faro nga Supabase</button>
@@ -4422,6 +4533,7 @@ function sbWire() {
   on('btnSbRtOn', async () => { const R = await sbRtStart(); toast(sbRtStatus().channels ? 'Kohë-real: ' + sbRtStatus().channels + ' kanal(e) · ' + sbRtStatus().tables.length + ' tabela' : 'S’ka kompani për të dëgjuar (kontrollo memberships)'); render() });
   on('btnSbRtOff', async () => { await sbRtStop(); toast('Kohë-real u ndal · leximet vazhdojnë normale'); render() });
   on('btnSbLoad', async () => { const r = await sbLoad(); toast('U morën ' + Object.keys(r.rows || {}).map(k => k + '=' + r.rows[k]).join(' · ') || 'asnjë tabelë'); render() });
+  on('btnSbScope', async () => { const r = await sbLoadScope(); if (r.ok) { try { await sbRtStart() } catch (e) { } toast('Strukturë reale: ' + r.companies + ' kompani · ' + r.activities + ' aktivitete · ' + r.warehouses + ' magazina'); render() } else toast('Struktura: ' + (r.reason || 'pa të dhëna')) });
   on('btnSbCis', async () => { const j = await sbCall('sync-cis', { scope: 'last_30d', company_id: S.companyId === 'all' ? null : S.companyId, autonomy: S.autonomy }); toast('CIS: ' + (j.inserted || 0) + ' të reja · ' + (j.updated || 0) + ' të përditësuara · ' + (j.review || 0) + ' në review'); if (sbOn('documents')) { await sbLoad(); render() } });
   on('btnSbTest', async () => {
     openModal(`<h3>Testi i identitetit (2 përdorues)</h3><ol class="muted" style="padding-left:18px;line-height:1.8">

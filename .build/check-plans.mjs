@@ -33,7 +33,14 @@ function readTpl(text, from) {
   return null;
 }
 
-const L = await import('libpg-query'); const lib = L.default ?? L; await lib.loadModule?.();
+let lib = null;
+try { const L = await import('libpg-query'); lib = L.default ?? L; await lib.loadModule?.() } catch (e) { lib = null }
+// kapaciteti: pa gramatikën e Postgres (varësi opsionale) kontrolli bëhet PARALAJMËRIM, si pgparse
+if (!lib || typeof lib.parseSync !== 'function') {
+  console.log('PARALAJMËRIM: libpg-query s’është i instaluar → `npm i libpg-query`; planet lokale u kapërcyen.');
+  console.log('   Planet e assistant-sql kontrollohen në bazë nga `supabase/tools/sql_selftest.sql` (EXPLAIN real).');
+  process.exit(0);
+}
 const src = readFileSync('/home/user/supabase/functions/assistant-sql/index.ts', 'utf8');
 
 // vetëm planet e PLANS: one(<regex>, `select …`, '<titull>')

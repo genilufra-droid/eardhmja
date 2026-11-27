@@ -7,13 +7,14 @@ pranimeve, Bordi, eksportet xlsx/PDF, regjistrimi fiskal, zëri dhe thellimi i U
 
 | Sa | Vlera (e matur, jo e supozuar) |
 |---|---|
-| `index.html` | 414 086 kark · 4 520 rreshta · i vetmi skedar që kërkon shfletuesi për të punuar (plus `./assets/brand/*` për markën)|
+| `index.html` | 423 762 kark · 4 632 rreshta · i vetmi skedar që kërkon shfletuesi për të punuar (plus `./assets/brand/*` për markën) |
 | `vendor/supabase-2.45.0.js` | 108 678 kark · UMD, `createClient` — SDK i vinçuar në repo, pa detyrim CDN |
 | `supabase/migrations/` | **11 skedarë**, të 11 zbatuar në instancën `uqwcccvhihwzegntoikj` (0011 = kohë-real) |
 | Struktura live | 21 tabela · 8 pamje · 1 matview · 47 politika · RLS aktive 21/21 · Postgres 17.12 |
 | Prova e identitetit | `select * from public.rls_selftest()` → **45 kontrolle · 45 kaluan · 0 dështuan** |
 | Demo live | 6 role (`manager`, `accountant`, `cashier`, `warehouse`, `marketing`, **`owner`**) · tabela e matur te §3 |
-| Suite e faqes | `node tests/proto-test.mjs` → **505 pika · 505 kaluan · 0 dështuan** (16 për hostimin) |
+| Suite e faqes | `node tests/proto-test.mjs` → **508 pika · 508 kaluan · 0 dështuan** (17 për hostimin, 22 për shtresën Supabase) |
+| Multi-kompani | ndërruesi i sipërm merr emrat nga `companies` **nën RLS** · `node .build/scope-live.mjs` → **24/24** pohime me 4 përdorues realë (§3c) |
 | Kohë-real | kanale private `autopilot:<companyId>` · **14/14** pohime mbi REST+WebSocket (`node .build/realtime-tenant.mjs`) · 2 kompani demo |
 | Faqja live | <https://genilufra-droid.github.io/eardhmja/> · derisa të shtyhet `21fba4c`+marka (duhet tokeni yt), shërben ndërtimi nga `286055b` |
 
@@ -173,18 +174,55 @@ Prova e mbi instancën (të 14 pohimet): `DEMO_PW='…' node .build/realtime-ten
 INSERT/UPDATE mbërrijnë me `record` të plotë (me `company_id`); përdorues i vetëm në A
 s'merr lajm për B; `anon` refuzohet; broadcast + presence kalojnë; ndalja lë 0 kanale/timerë.
 
+## 3c. Multi-kompani: ndërruesi punon me tenantët realë (matet me 4 përdorues)
+
+**Problemi që u mbyll:** hidratare lexonte dokumente me `company_id` UUID nga `documents`,
+ndërsa `COMPANIES` (ndërruesi në shiritin e sipërm, KPI-t, raportet, eksportet) ishte
+endë lista lokale `c1`/`c2` — pra me cloud të hapur nuk mund të skopohej asnjë tenant.
+
+**Zgjidhja (`.build/sbseam.js` → blloku 3d):** sapo ka përdorues, `sbLoadScope()` bën 4
+kërkesa të thjeshta REST — `memberships`, `companies`, `activities`, `warehouses` — dhe
+`sbApplyScope()` i **vendos në vend** (`splice` mbi të njëjtën referencë) `COMPANIES`,
+`ACTIVITIES`, `WAREHOUSES`, `GROUP_NIPTS`. Kjo u lejon 15 përdoruesve të lexojnë tenantët
+realë pa prekur asnjë llogaritje. Meqë `companies` mbrohet nga RLS, **lista e ndërruesit =
+lista e tenantëve që roli të lejon**; `sbRestoreScope()` (dalja / «Hiq lidhjen») i kthen
+listat lokale, pra nuk mbetet asnjë UUID në localStorage apo në DOM.
+
+| Cilësia | Si matet | Rezultati i matur (27-11-2026) |
+|---|---|---|
+| Vlefshmëria e strukturës | `sbApplyScope` refuzon `companies` bosh ose pa anëtarësim | faqja nuk preket; arsyeja njoftohet te karta |
+| Izolimi i listës | REST me 4 JWT (`menaxhere`, `pronare`, `kontabilitet`, `marketing`) | 2 · 2 · **1 (A)** · **1 (B)** |
+| Projektioni | `companies` ⊆ projektimi i `memberships` | ✓ për 4/4 përdorues |
+| Pastrimi i skopës | `S.companyId='c1'` + strukturë reale → `all/all` | ✓ (asnjë UUID fantazmë) |
+| Ndërruesi | `renderShell()` me të dhëna live | 3 opsione: `all` + UUID e A + UUID e B; asnjë `c1` |
+| Ndarja e rreshtave | `scopeDocs()` për A dhe B mbi dokumente reale | 1 + 1 = 2, asnjë dokument i përzier |
+| Pamjet | 16 pamje × 3 skope, me dokumente reale | 294k kark HTML · asnjë `undefined`/`NaN` |
+| Dalja | `sbRestoreScope()` | `c1,c2` · pa gjurmë UUID |
+
+**Dy gabime reale që zbuloi matja** (të ndrequra në bërthamë, jo në test):
+`memo()` merrte `acts[0]` pa parë se a ka aktivitete tenant → pamje e bardhë; dhe format
+(`vMobile`, OCR, fatura manuale, TVSH) e kishin `'c1'` të fiksuar si parazgjedhje → tani
+`defCo()` merr firmën e parë të disponueshme. `co()`/`act()`/`wh()` kthejnë një objekt
+«ghost» (`tenant 5417530c`) kur një rresht ka mbetur pa firmë, që asnjë sinkronizim i
+pambyllur të mos e bardhosojë faqen.
+
+**Kufijtë:** rolet që shkruajnë dhe matrika e shkrimit janë te §3;
+`activities`/`warehouses` lexohen por nuk shkruhen nga faqja (menaxhimi i tyre është në
+Dashboard/SQL); ndërrimi i kompanisë rifillon kanalin kohë-real brenda 3 s (§3b).
+
 ## 4. Kontrolli (para çdo shtytjeje)
 
 ```bash
-node tests/proto-test.mjs                     # 504 pika (15 për hostimin)
+node tests/proto-test.mjs                     # 508 pika (17 për hostimin)
 DEMO_PW='…' node .build/realtime-tenant.mjs  # 14 pohime kohë-real (kanale + izolim tenantësh)
+DEMO_PW=$(cat /tmp/demopw) node .build/scope-live.mjs  # 24 pohime multi-kompani: 4 përdorues → COMPANIES/ndërrues/skopa
 python3 supabase/tools/check_migrations.py    # 184 pohime · 0 gabime · 2 paralajmërime placeholder
 node .build/pgparse.mjs                       # gramatika reale e Postgres për 177 deklarata
-node .build/parse-selftest.mjs && node .build/check-plans.mjs
+node .build/parse-selftest.mjs && node .build/check-plans.mjs   # degjenerojnë në PARALAJMËRIM pa libpg-query
 ./supabase/tools/typecheck.sh                 # Edge Functions (Deno)
 node .build/mkseed.mjs --check                # seed ↔ skema
 python3 .build/reinstall-seam.py              # ripërsërit .build/sbseam.js → index.html
-python3 .build/pages-sim.py                   # ç'do të botojë Pages (10 skedarë · 789 604 kark · 0 rrjedhje)
+python3 .build/pages-sim.py                   # ç'do të botojë Pages (10 skedarë · 799 499 kark · 0 rrjedhje)
 ```
 
 Ndryshimet logjike bëhen te `.build/sbseam.js` (burimi i shtresës), jo te `index.html`;

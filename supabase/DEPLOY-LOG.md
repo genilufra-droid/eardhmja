@@ -532,3 +532,41 @@ faqes — asetete relative, favicon, rrëzim tekstual' mat 0 referenca absolute,
 vlefshme, rrëzimet dhe 6 asetete të ndjekura nga git). `pages-sim` → 10 skedarë ·
 asnjë rrjedhje · 3 referenca ./assets → ekzistojnë.
 
+## 45. Multi-kompani i vërtetë: ndërruesi merr strukturën nga `companies` (pa prekre instancën)
+
+**Pse** — pas §41-§42 cloud-i je i gjendshëm: hidratare sillte dokumente me `company_id`
+UUID, por ndërruesi i kompanive dhe 14 përdorues të tjerë të `COMPANIES`/`ACTIVITIES`/
+`WAREHOUSES` punonin me `c1`/`c2` të modelit. Me cloud të hapur nuk skopohej asnjë tenant.
+
+**Ç'bërë** (vetëm klient + dokumentim; asnjë migrim i ri, asnjë ndryshim konfigurimi):
+
+- `.build/sbseam.js` → blloku **3d**: `sbLoadScope()` (4 kërkesa REST: `memberships`,
+  `companies`, `activities`, `warehouses`) → `sbApplyScope()` me `splice` **në vend**;
+  `sbScopeLabel()`, `sbScopeCounts()`, `window.__sbScope`, `sbStatus().scope`, rreshti
+  „Struktura” te karta e Migrimit + butoni `⟳ Faro strukturën`; `sbLoad` e thërret
+  **para** hidratares së rreshtave; `sbSignOut` thërret `sbRestoreScope()`.
+- Refuzim i strukturës pa kuptim (pa `companies`, pa anëtarësim për to) → lista lokale
+  mbetet, gabimi shfaqet te karta; `easypos_token_ref` nuk ripërsëritet kurrë në UI.
+- Bërthama: `defCo()` (pa `'c1'` të fiksuar te format/OCR/magazina/TVSH), `co()`/`act()`/
+  `wh()` me objekt ghost, `memo()` me `weakLine` kur turi ka aktivitete, data e
+  përmbledhjes llogaritet nga `TODAY` (ishte `E hënë, 30 nëntor 2026` e fiksuar).
+
+**Matjet:**
+
+- `node tests/proto-test.mjs` → **508 · 508 · 0** (3 teste të reja: zbatim/refuzim i
+  strukturës, 16 pamje × 5 skope me UUID, 9 pika kontracti statik).
+- `node .build/scope-live.mjs` (ngarkon modulin e faqes me të njëjtën `EXPORTS` si
+  runner-i, pastaj i ushqen rreshtat e marre me 4 JWT) → **24 · 24 · 0**: izolimi i
+  listës (2/2/1(A)/1(B)), projekcioni mbi `memberships`, skopa `c1 → all`, 3 opsione
+  në ndërrues, `1 + 1 = 2` dokumente pa përzierje, 294k kark HTML pa `undefined`,
+  `sbRestoreScope` → `c1,c2` pa gjurmë UUID.
+- `node .build/realtime-tenant.mjs` → 14/14 (nuk u preku; xhiro e parë dha 13/14 për
+  `MissingPartition` të përkohshëm — u ripërsërit dhe kaloi).
+- `python3 .build/pages-sim.py` → 10 skedarë, 0 rrjedhje; `check_migrations.py` → 184
+  pohime · 0 gabime; `typecheck.sh` → OK; `mkseed --check` → OK; `.build/check-plans.mjs`
+  tani degjeneron me PARALAJMËRIM kur `libpg-query` mungon (nuk rrënon më).
+
+**Kufijtë:** `activities`/`warehouses` vetëm lexohen nga faqja (shkrimi në Dashboard/SQL);
+edhe pa sesion (ose me përdorues pa anëtarësime) sillet si para ndryshimit — lista lokale;
+ndërrimi i kompanisë ndjek kanalin kohë-real brenda 3 s (§43).
+

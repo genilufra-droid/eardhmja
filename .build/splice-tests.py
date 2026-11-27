@@ -19,7 +19,7 @@ EX_NEW = ["pdfDoc", "SCOPE_TXT", "voiceCfg", "voiceSet", "voiceScript", "speak",
           "sbSignIn", "sbSignOut", "sbLoadScript", "SB_SDK_LIST", "SB_SDK_LOCAL", "SB_FILE", "SB_INLINE_ID",
           "sbRtStart", "sbRtStop", "sbRtStatus", "sbRtCompanies", "sbRtEvent", "sbRtTopic",
           "SB_RT_TABLES", "SB_RT_DEBOUNCE", "sbRtState", "__sbRtApi",
-          "sbGateHtml", "sbGateShow", "sbGateHide", "sbGateCss", "SB_GATE_ID", "sbMark", "sbLiveBadge", "sbGateCss"]
+          "sbGateHtml", "sbGateShow", "sbGateHide", "sbGateCss", "SB_GATE_ID", "sbMark", "sbLiveBadge", "sbGateCss", "renderShell", "sbSnapLocal", "sbApplyScope", "sbRestoreScope", "sbLoadScope", "sbScopeLabel", "sbScopeCounts", "SB_SCOPE", "GROUP_NIPTS", "__sbScopeApi", "ghost", "co", "act", "wh"]
 src = '\n'.join(L)
 if EX_ANCHOR not in src:
     print('splice: anchori i EXPORTS s’u gjet'); sys.exit(2)
