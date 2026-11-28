@@ -244,6 +244,58 @@ function pdfDoc(o) {''', 1, 'pdfWrap')
         }); continue;
       }""", 1, 'thead:wrap')
     ops.append('motorri PDF: ' + ('patchuar' if MARK in s else 'tashmë'))
+# ── 1e) MOTORRI: `page` (ndarim i detyruar faqesh), `kv` me vlera dhe etiketa të mbështjellë-
+#        një rreshta, footer me shumë rreshta, ndreqja e tezës WinAnsi për thonjëzat.
+#        Duhen për modelin e platformës: 5 faqe si mostra + "Shuma bazë" + blloqet DPT/AKSHI.
+sub("    else if (b.t === 'qrrow') items.push({ k: 'qrrow', items: (b.items || []).filter(x => x && x.payload), box: b.box || 84, gap: b.gap == null ? 12 : b.gap, labelSize: b.labelSize || 7.2 });",
+    """    else if (b.t === 'qrrow') items.push({ k: 'qrrow', items: (b.items || []).filter(x => x && x.payload), box: b.box || 84, gap: b.gap == null ? 12 : b.gap, labelSize: b.labelSize || 7.2 });
+    else if (b.t === 'page') items.push({ k: 'page' });""", 1, 'motorri:page')
+
+sub("""    if (it.k !== 'table') return it;""",
+    """    if (it.k === 'kv') {
+      const lwk = it.lw == null ? 92 : it.lw, vw = Math.max(60, avail - lwk - 4), wk = Math.max(40, lwk - 6);
+      return Object.assign({}, it, { rows2: it.rows.map(rr => { const ls = pdfWrap(rr[1], vw, size, !!it.boldVal), lsk = pdfWrap(rr[0], wk, size, true); return { r: rr, ls, lsk, n: Math.max(1, ls.length, lsk.length) } }) });
+    }
+    if (it.k !== 'table') return it;""", 1, 'motorri:kv-wrap')
+
+sub("""    if (it.k === 'kv') {
+      for (const r of it.rows) { if (y < M + 40) newPage(); cur.push({ k: 'kv', r, y, lw: it.lw, boldVal: it.boldVal }); y -= lh }
+      y -= 4; continue;
+    }""",
+    """    if (it.k === 'page') { if (cur.length) newPage(); continue }
+    if (it.k === 'kv') {
+      for (const r of (it.rows2 || it.rows.map(x => ({ r: x, ls: [String(x[1] == null ? '' : x[1])], lsk: [String(x[0] == null ? '' : x[0])], n: 1 })))) {
+        const need = r.n * lh; if (y - need < M + 40) newPage(); cur.push({ k: 'kv', r: r.r, ls: r.ls, lsk: r.lsk, y, lw: it.lw, boldVal: it.boldVal }); y -= need }
+      y -= 4; continue;
+    }""", 1, 'motorri:kv-paginate')
+
+sub("""      if (it.k === 'kv') {
+        const k = String(it.r[0] == null ? '' : it.r[0]), v = String(it.r[1] == null ? '' : it.r[1]);
+        L.push(`BT /F2 ${size} Tf 0.28 0.32 0.38 rg 1 0 0 1 ${M} ${it.y} Tm (${pdfText(k)}) Tj ET`);
+        L.push(`BT /${it.boldVal ? 'F2' : 'F1'} ${size} Tf 0.08 0.1 0.13 rg 1 0 0 1 ${(M + (it.lw == null ? 92 : it.lw)).toFixed(2)} ${it.y} Tm (${pdfText(v)}) Tj ET`); continue;
+      }""",
+    """      if (it.k === 'kv') {
+        const lskv = (it.lsk && it.lsk.length) ? it.lsk : [String(it.r[0] == null ? '' : it.r[0])];
+        const lsv = (it.ls && it.ls.length) ? it.ls : [String(it.r[1] == null ? '' : it.r[1])];
+        lskv.forEach((ln, li) => L.push(`BT /F2 ${size} Tf 0.28 0.32 0.38 rg 1 0 0 1 ${M} ${(it.y - li * lh).toFixed(2)} Tm (${pdfText(ln)}) Tj ET`));
+        lsv.forEach((ln, li) => L.push(`BT /${it.boldVal ? 'F2' : 'F1'} ${size} Tf 0.08 0.1 0.13 rg 1 0 0 1 ${(M + (it.lw == null ? 92 : it.lw)).toFixed(2)} ${(it.y - li * lh).toFixed(2)} Tm (${pdfText(ln)}) Tj ET`));
+      }""", 1, 'motorri:kv-draw')
+
+# renditja e bllokut të footer-it: rreshti i parë duhet të jetë sipër (si te mostra)
+_ord = "${(M - 1 - (fls.length - 1 - fi) * 8.4).toFixed(2)}"
+if s.count(_ord) == 1:
+    s = s.replace(_ord, "${(M - 1 - fi * 8.4).toFixed(2)}")
+    ops.append('motorri:footer-order')
+
+sub("""    const foot = `${o.footer || 'AutoPilot Faturash'} · faqja ${pi + 1}/${pages.length}`;
+    L.push(`BT /F1 7.6 Tf 0.45 0.5 0.56 rg 1 0 0 1 ${M} ${M - 6} Tm (${pdfText(foot)}) Tj ET`);""",
+    """    const fls = (Array.isArray(o.footer) ? o.footer.slice() : [o.footer || 'AutoPilot Faturash']).map(x => String(x));
+    fls[fls.length - 1] += ` · faqja ${pi + 1}/${pages.length}`;
+    fls.forEach((fl, fi) => L.push(`BT /F1 7.4 Tf 0.45 0.5 0.56 rg 1 0 0 1 ${M} ${(M - 1 - fi * 8.4).toFixed(2)} Tm (${pdfText(pdfFit(fl, avail, 7.4, false))}) Tj ET`));""", 1, 'motorri:footer-lines')
+
+# tezën WinAnsi: 0x91 = ‘ dhe 0x92 = ’ (ishin të shkëmbyera → thonjëzat printoheshin përmbys)
+sub("'\\u2018': '\\x92', '\\u2019': '\\x91'", "'\\u2018': '\\x91', '\\u2019': '\\x92'", 1, 'motorri:WinAnsi-peq')
+
 
 # ── 2) MODULI ────────────────────────────────────────────────────────────────────────────────
 if OPEN_M in s and CLOSE_M in s:
@@ -285,7 +337,9 @@ SENTINELS = ['function pdfWrap', '/*FISKPDF2*/', '<span>Modeli zyrtar i faturës
              "fiskPdf('${d.id}','selfcare')", "fiskPdf('${d.id}','efature')",
              'printohet gjithmonë me njërën nga dy formatet zyrtare', 'bytes = pdfFiskModel(d)',
              "it.k === 'trow2'", 'pdfWrap(s0, max, size, bold)', "const gw = it.k === 'cols' ? 8",
-             "it.hl ? (it.hl[i] || [String(c)])", "s: 'INFORMACIONE T\u00cb FATUR\u00cbS'"]
+             "it.hl ? (it.hl[i] || [String(c)])", "sect('INFORMACIONE T\u00cb FATUR\u00cbS')",
+             "if (it.k === 'page') { if (cur.length) newPage(); continue }", "rows2: it.rows.map",
+             "const FISK_PAGE_FOOT = [", "lsv.forEach", "fiskDateSq(pay.deadline)", "const FISK_SPEC_HDR ="]
 
 if '--check' in sys.argv:
     s2 = io.open(APP, encoding='utf-8').read()

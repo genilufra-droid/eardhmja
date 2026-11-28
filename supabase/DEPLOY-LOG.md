@@ -1045,3 +1045,86 @@ së gjallë: `HTTP 200 · 528 991 bait` me **sha256 identike** me skedarin lokal
 `tests/proto-test.mjs`, `.build/sbseam.js`, `uploads/ABI ESSE.pdf`, `vercel.json` → **404**
 (lista e publikuar mbetet 10 skedarë). Commit-i i §14b (shkëmbimi PKCE + dokumentet) shtyhet pas
 këtij shënimi dhe Pages e rindërton vetë.
+
+## 53. §15 — modeli `efature` 1:1 me mostrën që dërgoi përdoruesi + Nina me figurë (28-11-2026)
+
+**Porosia:** „modeli i dokumenteve nuk e ke bërë siç kërkova sipas PDF që nisa unë‟ + „nina
+asistenti duhet të shfaqet me imazh, shifë të Nitro‟, dhe dy shigjeta te karta e hyrjes:
+nëntitulli dhe rreshti „Sesioni mban 1 orë (JWT) dhe rifreskohet nga shfletuesi‟ — tekste
+zhvilluesi që s'duhet të duken kurrë. U ndreqën të tria në `index.html`; burimet mbeten në
+`.build/` (faqja prodhohet me instalues, nuk editohet me dorë).
+
+**Metoda e kontrollit (e rejë, dhe arsyeja pse §12 u shpall herët „gati**): krahasimi nuk u bë
+më me `extract_text()` të `pypdf`, por me **renderim** — `python3 .build/dump15.mjs` hedh PDF-në
+e gjeneruar (shitje + blerje) dhe mostra `uploads/ABI ESSE.pdf` (200 447 bait · 5 faqe) +
+`pip install pymupdf` (2.2, `import pymupdf`) → PNG 120 dpi → lexim imazhi faqe për faqe. Kjo
+zbuloi dy defekte që testi i tekstit s'i kapte: footer-i vinte me radhë të kundërt (AKSHI mbi
+„Për të gjitha…‟) dhe seksionet pa vijën nën titull.
+
+**`fiskBlocksEfature` (`.build/fiskmodels.js`, 24 774 kark) — 5 faqe, me radhë:** 1 · koka
+*Faturë Elektronike* + *PLATFORMA QENDRORE E FATURAVE*, karta `Shitës`, `INFORMACIONE TË
+FATURËS`, `TË DHËNAT E FATURËS`, `BLERËSI / KLIENTI` · 2 · `ARTIKUJT E FATURËS` (tabelë
+11-shtyllëshe me `Ulja e çmimit`/`Vlera e shtesës` + totalë kolone), `SHPËRNDARJA E TVSH-SË`,
+`TOTAL NË ALL` me 5 rreshta · 3 · `INFORMACIONI I PAGESËS` + `Afati i pagesës` dhe një bllok për
+llogari (`Mënyra e pagesës · Emri i llogarisë (ALL) · IBAN · SWIFT · Emri i bankës · Përshkrimi
+i pagesës`) · 4 · dy **Kod QR** me nënshkrimet `DPT_VERIFY=… · Fature:… · Data:dd.mm.vjjjj ·
+Nr.fa:… · NIPT:… · Mbyllja:…` · 5 · `Specifikimi i hollësishëm i artikullit të faturës`.
+Detajet: ç'do titulli blloku `sect` = tekst i trashë + **vijë nënë**; kartat e palëve 8 rreshta
+në rendin e mostrës (`Emri · Emri tregtar · NIPT · Adresa · Qyteti dhe Kodi postar · Shteti ·
+Personi i kontaktit · Adresa elektronike`); datat `dd.mm.vjjjj` (`fiskDateSq`); `Shuma bazë` me 4
+shifra dhjetore me **pikë** (`fiskNum4` → `29.2407`), shumat me hapësirë + presje; `Sasia` pa
+njësi pas numrit; gjerësia e kolonës `kv` `212 → 228` që `Kodi i vendit të ushtrimit të
+veprimtarisë së biznesit` të bjerë në një rresht; `artikujt → artikujve`; footer 3 rreshta DPT /
+AKSHI + `faqja n/N`; dhe `PARALAJMËRIM` kur neto ≠ totali (kurth i mostrës: `bruto = neto × 1.2`
+— rreshtat me TVSH brenda nuk përputhen me netonë e faturës, dhe kjo thuhet në faqe).
+
+**Motorri i PDF-së** `.build/install-fiskmodels.py` tani **7 patch-e** (gjithësekuten
+`/*FISKPDF2*/`, të gjitha me rojë idempotente që tolerojnë si formën e vjetër ashtu të rejen,
+prandaj rib-xhirrimi → +0 kark): `motorri:page` (bllok `page` + `faqja n/N`), `kv-wrap`
+(mbështjell **edhe etiketat** kur kolona ngushtohet nga `cols`), `kv-paginate` (karta që nuk
+nxirret kalon në faqe tjetër), `kv-draw`, **`motorri:footer-order`** (`fi` në vend të
+`M-1-fi`: rreshti i parë sipër, si te mostra), `footer-lines`, `WinAnsi-peq` (tezë e shkëmbyer:
+`‘`/`’` printoheshin përmbys). `--check` ka tani **12 shenjues** (s'u shtuan veç për numër:
+shenjuesi vjetër `s: 'INFORMACIONE TË FATURS'` nuk përkoj më me kodin → rishkruar si
+`sect('INFORMACIONE TË FATURËS')` + 6 të tjerë të motorrit) → `--check OK · 12 shenjues nga 1
+herë · moduli 1:1 me burimin`.
+
+**Nina me figurë** (`.build/nina.js` 38 810 kark + `.build/mknina.py`): avatari 1024²
+(`generate_image`) u përpunua me PIL në PNG 192×192 me 96 ngjyra (14 018 bait, jashtë `assets/`
+→ lista e skedarëve të publikuar nuk ndryshon), u kodua base64 **një herë të vetme** si
+`--nina-face` (18 714 kark) dhe përdoret nga 4 vende me `background-image`: koka e panelit
+(40 px), butoni nxitës (32 px), flluska e asistentes (28 px), hero (46 px) + rreshti te hyrja.
+Matje: `grep -c 'src="http'` → **0**, `url(http` → **0**, `@import` → **0**, `data:image/png;base64`
+→ **1**, `nina-face` → **12**. Kur biseda është bosh paneli hap **kartën „Si punon · 3 hapa"**
+(`ninaEmpty()` + `ninaGreet()`), me numra 1-2-3 dhe ngjyrat/guxën e Nitro. Te karta e hyrjes u
+shtua rreshti `.gnina` (figura + „Nina · asistentja juaj · Pyet ose urdhëro: fatura, TVSH, stok,
+pagesa." + butoni **Hap Ninën**), dhe `body.sbGating` i jep `#ninaLayer` `z-index:10000` dhe
+panelit `10001` — mbi `#sbGate{z-index:9999}` — prandaj Nina punon që te hyrja.
+
+**Tekstet e zhvilluesit u hoqën** (`reinstall-seam.py` + `install-copy.py`): `Sesioni mban 1 orë
+(JWT)…` u zëvendësua me përfitimin („Të dhënat ruhen në reve. Hyrja rifillim pa shkëputje.") dhe
+nëntitulli u shkrua si ç'bën aplikacioni („Faturat, TVSH-ja, stoku dhe marketingu në një vend.
+Hyr me llogarinë tënde të punës — të dhënat e kompanive të tjera nuk shfaqen këtu.").
+`grep -c` në faqe: `prototip lokal` **0** · `Sesioni mban 1 orë` **0** · `(RLS)` **0**; 3 goditjet
+e mbetura të `JWT` (rreshtat 4934/4948/5185) janë komente JSDoc që s'printohen. Kufiri i testit
+për tekstin e derës (340 kark) u përmbush me dy kopjac ≤ 45 kark.
+
+**Matjet e raundit** — `index.html` **548 982 kark · 556 498 bait · 5 988 rreshta** (para
+instalimit: 537 974 kark); `node --check` OK; `node tests/proto-test.mjs` → **594 · 594 ✓ · 0 ✗**
+(§15 18 pika — testi i radhitjes u rishkrua me `f15paydoc()`: fatura **pa** ulje/TVSH-zero që
+blloku 3 të bjerë në f.2; §16 17 pika; §17 16 pika); `pdf-geo-check` **6 dokumente · 0 anormale**;
+`install-fiskmodels/install-nina/install-copy/mknina --check` → 4× OK; `pdfModel('sale')` dhe
+`pdfModel('purchase')` → **5 faqe secila**; `pages-sim.py` → 10 skedarë · 926 946 kark · 3 referenca
+`./assets` ✓ · PNG të vlefshme 6; `check_migrations` 221/0/2 · `typecheck.sh` OK · `mkseed --check`
+OK; Playwright (Chromium 159) pa gabime konsoli: karta e hyrjes me figurën e Ninës + „Hap Ninën",
+paneli 392×660 mbi derë, 3 hapat, 12 butona veprimi, 4 filisa. Proof vizual:
+`.build/proof/{nina-gate-card,nina-gate-row,nina-panel,nina-fab,sale-f1,sale-f2,sale-f5,mostra-f1}.png`.
+
+**Delivrabli i zgjedhur tash:** `supabase/AUTH-EMAILS-SQ.md` — 7 shabllonet e Auth të përkthyera në shqip (subjekt + trup HTML për secilin, ngjyra e markës `#0f766e`, pa figura të jashtme), se bashku me hap-at e parakryer (SMTP, `site_url`/`uri_allow_list`, kufi 2/orë), tabelën etiketë-panel ↔ parametër (`mailer_subjects_*` / `mailer_templates_*_content`), provën e rrjedhës me dy `curl` (të dyja `200` bosh → pa zbulim ekzistence) dhe variantin me `PATCH /api/v1/projects/<ref>/config/auth`. Nuk ndryshon asnjë skedar të faqes.
+
+**E hapur:** shtytja te GitHub (Pages) kërkon token — asnjë sekret s'ruhet në depo dhe `/tmp/ghtok`
+u `shred`-ua në fund të raundit të kaluar; kur të gjendet një `fine-grained` me `Contents:write`,
+radha e kontrollit është: commit → `git push` → `pages/builds/latest` `building`→`built` →
+`curl` faqja e gjallë dhe krahasim `sha256` me skedarin lokal (live aktual = `2808f65` · 529 689
+bait, pra 19 800 bait më i vogël se versioni i ri). `smtp_host = null` dhe email-et e Auth në
+anglisht mbeten si te §52.

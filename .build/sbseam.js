@@ -646,6 +646,12 @@ function sbGateCss() {
     '#sbGate .gmeter{height:4px;border-radius:3px;background:rgba(255,255,255,.14);margin:8px 0 2px;overflow:hidden}' +
     '#sbGate .gmeter i{display:block;height:100%;width:0;background:#59c9a5;transition:width .18s ease-out}' +
     '#sbLive{display:inline-flex;align-items:center;gap:6px;font-size:11.5px}#sbLive i{width:7px;height:7px;border-radius:50%;background:#59c9a5;box-shadow:0 0 0 3px rgba(89,201,165,.2);animation:sbp 2.2s ease-in-out infinite}' +
+    '#sbGate .gnina{display:flex;align-items:center;gap:10px;margin-top:14px;padding:10px 11px;border:1px solid rgba(255,255,255,.16);border-radius:12px;background:rgba(255,255,255,.05)}' +
+    '#sbGate .gnina i{flex:none;width:38px;height:38px;border-radius:50%;background-image:var(--nina-face,none);background-size:cover;background-position:center 24%;background-color:#14b8a6}' +
+    '#sbGate .gnina div{display:flex;flex-direction:column;gap:2px;font-size:11.5px;opacity:.82;line-height:1.45}' +
+    '#sbGate .gnina b{font-size:12.5px;font-weight:600;opacity:1}' +
+    '#sbGate .gnina button{margin-left:auto;flex:none;border:0;background:#59c9a5;color:#06231d;border-radius:999px;padding:6px 12px;font-size:11.5px;font-weight:700;cursor:pointer}' +
+    '#sbGate .gnina button:hover{background:#7ad9bd}' +
     '#sbLive.off i{background:#8a9aa2;animation:none;box-shadow:none}@keyframes sbp{0%,100%{opacity:1}50%{opacity:.35}}';
   (document.head || document.documentElement).appendChild(st);
 }
@@ -654,6 +660,9 @@ function sbGateHtml() {
     '<h1>Hyr në llogarinë e punës</h1>' +
     '<p class="gsub">Faturat, TVSH-ja, stoku dhe marketingu në një vend. ' +
     'Hyr me llogarinë tënde të punës — të dhënat e kompanive të tjera nuk shfaqen këtu.</p>' +
+    '<div class="gnina"><i aria-hidden="true"></i><div><b>Nina · asistentja juaj</b>' +
+    'Pyet ose urdhëro: fatura, TVSH, stok, pagesa.' +
+    '</div><button type="button" id="sbgNina">Hap Ninën</button></div>' +
     '<label for="sbgEmail">Email i punës</label><input id="sbgEmail" name="email" type="email" autocomplete="username" placeholder="emri@kompania.al" spellcheck="false">' +
     '<div class="grow"><label for="sbgPass">Fjalëkalimi</label><button class="glink" type="button" id="sbgForgot">Harrova fjalëkalimin?</button></div>' +
     '<input id="sbgPass" name="password" type="password" autocomplete="current-password" placeholder="••••••••••">' +
@@ -835,6 +844,7 @@ function sbGateWire(view) {
   at('sbgHelp', sbGateHelp);
   at('sbgFHelp', sbGateHelp);
   at('sbgForgot', () => sbGateView('forgot'));
+  at('sbgNina', () => { try { ninaToggle(true) } catch (e) { } });
   at('sbgFBack', () => sbGateView('login'));
   if (view === 'reset') {
     const p1 = document.getElementById('sbgP1'), bar = document.getElementById('sbgPM'), who = document.getElementById('sbgPWho');
@@ -896,6 +906,7 @@ function sbGateShow() {
   const d = document.createElement('div'); d.id = SB_GATE_ID;
   if (d.addEventListener) d.addEventListener('submit', (ev) => { ev.preventDefault(); sbGateSubmit(String(window.__sbGateView || 'login')) });
   document.body.appendChild(d);
+  try { document.body.classList.add('sbGating') } catch (e) { }
   window.__sbGateMounted = true;
   sbGateView(view);
   return true;
@@ -903,6 +914,7 @@ function sbGateShow() {
 function sbGateHide(afterLogin) {
   const d = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById(SB_GATE_ID) : null;
   if (d && d.parentNode && d.parentNode.removeChild) d.parentNode.removeChild(d);
+  try { document.body.classList.remove('sbGating') } catch (e) { }
   window.__sbGateMounted = false;
   if (afterLogin) window.__sbGateSkipped = false;
   return !window.__sbGateMounted;

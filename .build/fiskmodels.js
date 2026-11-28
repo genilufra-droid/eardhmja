@@ -190,42 +190,136 @@ function fiskBlocksSelfcare(d) {
   };
 }
 
-/* ────────────────────── MODEL 2 · platforma qendrore (EN 16931) ────────────────────── */
+/* ────────────────────── MODEL 2 · platforma qendrore (EN 16931) ──────────────────────
+   Rindërtuar faqe-për-faqe nga mostër e printuar e Platformës Qendrore të Faturave
+   (5 faqe A4): 1 palët + INFORMACIONE TË FATURËS · 2 TË DHËNAT E FATURËS (TOTAL NË ALL,
+   ARTIKUJT E FATURËS, SHPËRNDARJA E TVSH-SË) · 3 INFORMACIONI I PAGESËS me një bllok për
+   llogari · 4 dy kodet QR · 5 Specifikimi i hollësishëm i artikullit të faturës.
+   Etiketat janë kopuar nga mostër; çdo vleret ke nga dokumenti, dhe mungesat shënohen. */
+const FISK_ART_HDR = ['Nr.', 'Përshkrimi i Mallit ose Shërbimit', 'Njësia e Matjes', 'Sasia', 'Çmimi neto për njësi',
+  'Çmimi bruto për njësi', 'Ulja e çmimit', 'Vlera e shtesës', 'Vlera neto pa TVSH', 'Kodi i TVSH', 'Shkalla e TVSH'];
+const FISK_ART_REL = [2.6, 20, 7, 4.6, 7, 7.4, 5.6, 5.8, 7.4, 5.6, 6.6];
+const FISK_SPEC_HDR = 'Specifikimi i hollësishëm i artikullit të faturës';
+const FISK_PAGE_FOOT = [
+  'Për të gjitha informacionet dhe ndihmë kontaktoni: Drejtoria e Përgjithshme e Tatimeve · Numri i Telefonit: 0800 14 14',
+  'E-Mail: einvoice_support@tatime.gov.al · Adresa: Rruga Gjin Bue Shpata, Tirana 1000, Albania',
+  'AKSHI · Rr. Papa Gjon Pali i II, Nr 3, Tirana 1003 · Numri i Telefonit: +355 422 77750 · E-Mail: einvoice_support@akshi.gov.al'];
+/* Shuma bazë printohet me 4 shifra dhjetore (pikë ndarëse), si te mostër. */
+const fiskNum4 = n => (Number(n) || 0).toFixed(4);
+/* Mostra publike i printon datat dd.mm.vjjjj — një formatues i vetëm për të gjithë modelin. */
+function fiskDateSq(v) {
+  const t = String(v == null ? '' : v).trim();
+  const m0 = t.length >= 10 ? t.slice(0, 10).split('-') : [];
+  return (m0.length === 3 && m0[0].length === 4 && +m0[1] >= 1 && +m0[1] <= 12 && +m0[2] >= 1 && +m0[2] <= 31)
+    ? m0[2] + '.' + m0[1] + '.' + m0[0] : (t || '—');
+}
+function fiskPartyCard(t, p, d) {
+  return {
+    title: t, lines: [
+      ['Emri', p.name || '—'], ['Emri tregtar', p.trade || '—'], ['NIPT', p.nipt || '—'],
+      ['Adresa', p.addr || (d && (d.address || d.street)) || p.city || '—'],
+      ['Qyteti dhe Kodi postar', p.city || '—'], ['Shteti', p.country || '—'],
+      ['Personi i kontaktit', p.contact || '—'], ['Adresa elektronike', p.mail || '—']]
+  };
+}
+/* Llogaritë e pagesës: një bllok për llogari (emër, IBAN, SWIFT, bankë, përshkrim).
+   `S.iban[cid]` lejon një IBAN si tekst ose një listë objektesh {name, iban, bank, swift}. */
+function fiskPayAccounts(d) {
+  const cid = d.company_id, p = fiskPay(d), c = co(cid) || { name: '—' };
+  const raw = (S.iban || {})[cid], list = Array.isArray(raw) ? raw : (raw ? [raw] : []);
+  const method = p.cash ? 'Para në dorë' : (d.kind === 'sale' ? 'Transferimi i debitit' : 'Transferimi i kredisë(Factoring)');
+  return list.map(a => {
+    const o = (a && typeof a === 'object') ? a : { iban: String(a || '') };
+    return {
+      method: o.method || method, account: o.name || ((c.name || '—') + '(ALL)'),
+      iban: String(o.iban || '').trim() || '—', swift: o.swift || p.swift || '—',
+      bank: o.bank || p.bank || '—', desc: o.desc || 'ACCOUNT'
+    };
+  });
+}
 function fiskBlocksEfature(d) {
-  const P = fiskParties(d), Q = fiskQrs(d), L = fiskLines(d), C = fiskCur(d), sp = fiskSplit(d), pay = fiskPay(d);
+  const P = fiskParties(d), L = fiskLines(d), C = fiskCur(d), Q = fiskQrs(d);
+  const sp = fiskSplit(d), pay = fiskPay(d), note = fiskMismatchNote(d, L, v => C.code + ' ' + fiskNumSq(C.of(v)));
   const base = fiskR2(L.reduce((t, x) => t + x.net, 0)), vat = fiskR2(L.reduce((t, x) => t + x.vat, 0));
-  const info = (p) => [['Emri', p.name], ['NIPT', p.nipt || '—'], ['Adresa', p.city], ['Emri tregtar', p.trade || '—'], ['Qyteti dhe Kodi postar', p.city], ['Shteti', p.country || 'Albania'], ['Personi i kontaktit', p.contact || '—'], ['Adresa elektronike', p.mail || '—']];
+  const dt = fiskDocType(d), accounts = fiskPayAccounts(d);
+  const money = v => C.code + ' ' + fiskNumSq(C.of(v));
+  const due = fiskR2(Math.max(0, (d.total || 0) - (d.paid_amount || 0)));
+  const rowOf = (x, i) => [String(i + 1), x.name, x.unit, fiskQty(x.qty), fiskNumSq(x.unitNet),
+    fiskNumSq(fiskR2(x.unitNet * (1 + x.rate / 100))), '0,00', '0,00', fiskNumSq(x.net), x.code, String(x.rate)];
+  const artTable = rows => ({ t: 'table', wrap: true, cwRel: FISK_ART_REL, head: FISK_ART_HDR, rows, numFrom: 4 });
+  /* titulli + vijë nënë (radhitja e mostrës); karta e palës me 8 rreshta */
+  const sect = s => [{ t: 'text', s, bold: true, size: 9.6, gap: 12.6 }, { t: 'rule', gap: 9, dark: false }];
+  const card = (ttl, p) => [...sect(ttl), { t: 'cols', box: true, pad: 8, gap: 12, cwRel: [1], size: 8.2, cols: [fiskPartyCard('', p, d)] }];
   return {
     title: 'Faturë Elektronike · ' + (d.inv_num || ''), sub: 'Platforma Qendrore e Faturave · ' + P.seller.name,
-    footer: FISK_HELP, size: 8.3,
+    footer: FISK_PAGE_FOOT, size: 7.9,
     blocks: [
-    { t: 'h1', s: 'Faturë Elektronike', size: 14, align: 'left' },
-    { t: 'h1', s: 'PLATFORMA QENDRORE E FATURAVE', size: 8.8, bold: false, align: 'left', gap: 12 },
-    { t: 'rule', gap: 6, dark: true },
-    { t: 'cols', box: true, pad: 8, gap: 10, cwRel: [1, 1], size: 8.2, cols: [{ title: P.asSeller ? 'Shitës' : 'Shitës (furnitori)', lines: info(P.seller) }, { title: P.asSeller ? 'Blerës / Klienti · të dhënat e faturës' : 'Blerës (ne) · të dhënat e faturës', lines: info(P.buyer) }] },
-    { t: 'text', s: 'INFORMACIONE TË FATURËS', bold: true, size: 9.6, gap: 15.6 },
-    {
-      t: 'kv', lw: 190, rows: [['Kodi / Emri i llojit', fiskDocType(d)], ['Specifikimi i standardit', FISK_E16931], ['Faturë borxh i keq', 'False'], ['Lloji i Procesit', FISK_PROCESS],
-      ['Numri i faturës', d.inv_num || '—'], ['Data dhe ora e lëshimit', (d.date || '') + ' ' + (d.time || '00:00:00')], ['Monedha e faturës', C.code],
-      ['Data e fillimit të periudhës', d.date || '—'], ['Data e mbarimit të periudhës', d.date || '—'],
-      ['Kodi i vendit të veprimtarisë', P.we.business || '— (nga DPT)'], ['Kodi i operatorit', (d.operator ? d.operator + ' ' : '') + '(' + (P.ids.operator || 'pa kod') + ')'],
-      ['NIVF', d.fic || '— (dokumenti nuk ka numër identifikimi)'], ['NSLF', d.iic || '— (dokumenti nuk është fiskalizuar)']]
-    },
-    { t: 'text', s: 'ARTIKUJT E FATURËS', bold: true, size: 9.6, gap: 15.6 },
-    {
-      t: 'table', wrap: true, cwRel: [4, 27, 10, 7, 11, 11, 8, 8, 12, 8, 6],
-      head: ['Nr.', 'Përshkrimi i Mallit ose Shërbimit', 'Njësia e Matjes', 'Sasia', 'Çmimi neto për njësi', 'Çmimi bruto për njësi', 'Vlera e zbritjes', 'Vlera e shtesës', 'Vlera neto pa TVSH', 'Kodi i TVSH', 'Shkalla e TVSH'],
-      rows: L.map((x, i) => [String(i + 1), x.name, x.unit, fiskQty(x.qty), fiskNumSq(x.unitNet), fiskNumSq(x.rate > 0 ? x.unitNet * (1 + x.rate / 100) : x.unitNet), fiskNumSq(0), fiskNumSq(0), fiskNumSq(x.net), x.code, String(x.rate)]),
-      numFrom: 3
-    },
-    { t: 'kv', lw: 190, rows: [['Shumat totale neto të artikujve', C.code + ' ' + fiskNumSq(C.of(base))], ['Shuma totale pa TVSH', C.code + ' ' + fiskNumSq(C.of(d.total_wo_vat || base))], ['Shuma totale e TVSH-së', C.code + ' ' + fiskNumSq(C.of(d.vat != null ? d.vat : vat))], ['Shuma totale me TVSH', C.code + ' ' + fiskNumSq(C.of(d.total || fiskR2(base + vat)))], ['Shuma totale e mbetur për t’u paguar', C.code + ' ' + fiskNumSq(d.paid ? 0 : C.of(d.total))], ['TOTAL NË ' + C.code, C.code === 'ALL' ? fiskNumSq(C.all) : C.code + ' ' + fiskNumSq(C.of(d.total)) + ' · ALL ' + fiskNumSq(C.all)]] },
-    { t: 'text', s: 'SHPËRNDARJA E TVSH-SË', bold: true, size: 9.6, gap: 15.6 },
-    { t: 'table', wrap: true, cwRel: [1.2, 1, 1.3, 1.3], head: ['Kodi i TVSH-së', 'Shkalla e TVSH-së', 'Vlera e tatueshme', 'Shuma e TVSH-së'], rows: sp.map(g => [g.rate > 0 ? 'S-VAT' : 'Z-VAT', String(g.rate), fiskNumSq(g.base), fiskNumSq(g.vat)]), numFrom: 1 },
-    ...(fiskMismatchNote(d, L, v => C.code + ' ' + fiskNumSq(C.of(v))) ? [{ t: 'text', s: fiskMismatchNote(d, L, v => C.code + ' ' + fiskNumSq(C.of(v))), size: 7.6, bold: true, gap: 13.6 }] : []),
-    { t: 'text', s: 'INFORMACIONI I PAGESËS', bold: true, size: 9.6, gap: 15.6 },
-    { t: 'text', s: 'Afati i pagesës: ' + (pay.deadline || '—'), size: 8.3, gap: 14.3 },
-    { t: 'kv', lw: 150, rows: [['Mënyra e pagesës', pay.method], ['Emri i llogarisë', pay.account], ['IBAN', pay.iban || '—'], ['SWIFT', pay.swift], ['Emri i bankës', pay.bank], ['Përshkrimi i pagesës', 'ACCOUNT'], ['Statusi', d.paid ? 'e paguar ' + (d.pay_deadline ? 'më ' + d.pay_deadline : '') : (d.pay_state === 'unknown' ? 'pagesë e panjohur — pritet konfirmimi nga terminali' : 'hapur')]] },
-    { t: 'cols', box: false, pad: 4, gap: 12, cwRel: [1, 1], cols: Q.n ? [{ qr: Q.ver ? [{ payload: Q.ver, label: 'Kodi QR i faturës' }] : [], lines: ['Të gjitha informacionet në lidhje me këtë faturë mund të shihen në këtë Kod QR'] }, { qr: Q.pay ? [{ payload: Q.pay, label: 'Kodi QR i pagesës' }] : [], lines: ['Të gjitha informacionet e nevojshme për pagesën e kësaj fature mund të gjenden në këtë kod QR'] }] : [{ lines: ['Ky dokument nuk ka NSLF/NIVF, prandaj s’mban kode QR verifikimi — dërgohet për fiskalizim para se t’i printohet klientit.'] }] }
+      { t: 'h1', s: 'Faturë Elektronike', size: 14, align: 'left' },
+      { t: 'h1', s: 'PLATFORMA QENDRORE E FATURAVE', size: 8.8, bold: false, align: 'left', gap: 12 },
+      { t: 'rule', gap: 8, dark: true },
+      ...card(P.asSeller ? 'Shitës' : 'Shitës (furnitori)', P.seller),
+      ...sect('INFORMACIONE TË FATURËS'),
+      {
+        t: 'kv', lw: 228, rows: [
+        ['Kodi / Emri i llojit të faturës', dt],
+        ['Specifikimi i standardit', FISK_E16931],
+        ['Lloji i Procesit', FISK_PROCESS],
+        ['Faturë borxh i keq', 'False']]
+      },
+      ...sect('TË DHËNAT E FATURËS'),
+      {
+        t: 'kv', lw: 228, rows: [
+        ['Numri i faturës', d.inv_num || '—'],
+        ['Data dhe ora e lëshimit të faturës', fiskDateSq(d.date) + ' ' + (d.time || '00:00:00')],
+        ['Monedha e faturës', C.code],
+        ['Data e fillimit të periudhës së faturimit', fiskDateSq(d.date)],
+        ['Data e mbarimit të periudhës së faturimit', fiskDateSq(d.period_end || d.date)],
+        ['Kodi i vendit të ushtrimit të veprimtarisë së biznesit', P.we.business || '— (s’ka kod në DPT për këtë kompani)'],
+        ['Kodi i operatorit', (P.we.contact && P.we.contact !== '—' ? P.we.contact + ' ' : '') + '(' + (P.ids.operator || 'pa kod operatori') + ')'],
+        ['NIVF', d.fic || '— dokumenti nuk ka numër identifikimi (NIVF)'],
+        ['NSLF', d.iic || '— dokumenti nuk është fiskalizuar (NSLF mungon)']]
+      },
+      ...card('BLERËSI / KLIENTI', P.buyer),
+      { t: 'page' },
+      ...sect('ARTIKUJT E FATURËS'),
+      artTable(L.map(rowOf)),
+      ...sect('SHPËRNDARJA E TVSH-SË'),
+      {
+        t: 'table', wrap: true, cwRel: [1.2, 1, 1.3, 1.3],
+        head: ['Kodi i TVSH-së', 'Shkalla e TVSH-së', 'Vlera e tatueshme', 'Shuma e TVSH-së'],
+        rows: sp.map(g => [g.rate > 0 ? 'S-VAT' : 'Z-VAT', String(g.rate), fiskNumSq(C.of(g.base)), fiskNumSq(C.of(g.vat))])
+      },
+      ...sect('TOTAL NË ' + C.code),
+      {
+        t: 'kv', lw: 236, boldVal: true, rows: [
+        ['Shumat totale neto të artikujve', money(base)],
+        ['Shuma totale pa TVSH', money(d.total_wo_vat || base)],
+        ['Shuma totale e TVSH-së', money(d.vat || vat)],
+        ['Shuma totale me TVSH', money(d.total || (base + vat))],
+        ['Shuma totale e mbetur për t’u paguar', money(due)]]
+      },
+      ...(note ? [{ t: 'text', s: note, size: 7.6, bold: true, gap: 13 }] : []),
+      { t: 'page' },
+      ...sect('INFORMACIONI I PAGESËS'),
+      { t: 'kv', lw: 150, rows: [['Afati i pagesës', fiskDateSq(pay.deadline)]] },
+      ...(accounts.length ? accounts.map(a => ({
+        t: 'kv', lw: 150, rows: [['Mënyra e pagesës', a.method], ['Emri i llogarisë', a.account], ['IBAN', a.iban],
+        ['SWIFT', a.swift], ['Emri i bankës', a.bank], ['Përshkrimi i pagesës', a.desc]]
+      })) : [{ t: 'text', s: 'Pa llogari bankare të ruajtur: plotësojeni IBAN-in te Cilësimet · Kanali fiskal.', size: 8, bold: true, gap: 14 }]),
+      { t: 'page' },
+      {
+        t: 'cols', box: false, pad: 4, gap: 14, cwRel: [1, 1], size: 8.2,
+        cols: Q.n ? [
+          { qr: Q.ver ? [{ payload: Q.ver, label: 'Kodi QR i faturës (verifikimi te DPT)' }] : [], lines: ['Të gjitha informacionet në lidhje me këtë faturë mund të shihen në këtë Kod QR'] },
+          { qr: Q.pay ? [{ payload: Q.pay, label: 'Kodi QR i pagesës' }] : [], lines: ['Të gjitha informacionet e nevojshme për pagesën e kësaj fature mund të gjenden në këtë kod QR'] }
+        ] : [{ lines: ['Pa kode QR: dokumenti pa NSLF nuk ka adresë verifikimi dhe pa IBAN nuk ka QR pagese.'] }]
+      },
+      { t: 'page' },
+      ...sect(FISK_SPEC_HDR),
+      ...L.flatMap((x, i) => [
+        artTable([rowOf(x, i)]),
+        { t: 'kv', lw: 172, boldVal: true, rows: [['Shuma bazë', fiskNum4(x.unitNet)], ['Sasia', fiskQty(x.qty)], ['Njësia e Matjes', x.unit]] }
+      ])
     ]
   };
 }

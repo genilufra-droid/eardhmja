@@ -259,10 +259,10 @@ ndërtuara 1:1 mbi dy mostrea reale (printi „FATURË TATIMORE · Vetëfaturim�
 | Modeli (`fiskCfg().model`) | Ç'shtyp | Kur përdoret |
 | --- | --- | --- |
 | `selfcare` (paracaktuar) | titulli **FATURË TATIMORE** + numri + „- Vetëfaturim -‟; `Data/Ora · Fatura Nr. · Kodi.biznesit · Kodi operatorit · NSLF · NIVF`; dy kode QR (**Kodi QR Pagesa** + **Kodi QR Fiskalizmi**); blloqet **SHITËSI / BLERËSI** + afati/mënyra/banka/IBAN/SWIFT/monedha/kursi; tabela 8-shtyllëshe me `Total sasia`; `Kodi TVSH-së · Vlera pa TVSH · Vlera e TVSH-s`; `PA TVSH · TVSH · TOTALI PER TU PAGUAR · TOTALI ALL`; `Shënimet:`; nënshkrimet Shitësi/Blerësi; ligji 87/2019 + Udhëzimi 16/2020 | dora te klienti, arkë, printim |
-| `efature` | koka **Faturë Elektronike / PLATFORMA QENDRORE E FATURAVE**; blloku i shitësit dhe **Blerës / Klienti · të dhënat e faturës** me `Emri tregtar · Qyteti dhe Kodi postar · Personi i kontaktit · Adresa elektronike`; `INFORMACIONE TË FATURËS` (kod/loj **388 · Faturë tatimore**, standardi, `Faturë borxh i keq`, `Lloji i Procesit P1`, numri, data+ora, monedha, periudha); `Kodi i operatorit · NIVF · NSLF`; tabela **ARTIKUJT E FATURËS** 11-shtyllëshe; `Shumat totale neto… / pa TVSH / e TVSH-së / me TVSH / e mbetur për t'u paguar / TOTAL NË ALL`; **SHPËRNDARJA E TVSH-SË** (`S-VAT 20 · …`); **INFORMACIONI I PAGESËS** (llogari `IBAN · SWIFT · bankë · përshkrim · status`); dy QR; kodet DPT `0800 14 14`/AKSHI; faqe 2 = specifikimi i artikullit | dërgesa në platformë, kontabilitet |
+| `efature` | **5 faqe A4, të radhitura si mostra**: 1 · koka *Faturë Elektronike / PLATFORMA QENDRORE E FATURAVE* + karta e shitësit + `INFORMACIONE TË FATURËS` (kod/loj **388 · Faturë tatimore**, `urn:cen.eu:en16931:2017`, `Lloji i Procesit P1`, `Faturë borxh i keq False`) + `TË DHËNAT E FATURËS` (numri, data+ora, monedha, periudha e dokumentit, `Kodi i vendit të ushtrimit të veprimtarisë së biznesit`, `Kodi i operatorit`, `NIVF`, `NSLF`) + karta **BLERËSI / KLIENTI**; 2 · `ARTIKUJT E FATURËS` (tabelë 11-shtyllëshe, `Ulja e çmimit` dhe `Vlera e shtesës` + totalët e kolonave) + `SHPËRNDARJA E TVSH-SË` + `TOTAL NË ALL` (5 rreshta, `= totali me TVSH - pagesat`); 3 · `INFORMACIONI I PAGESËS` me `Afati i pagesës` + **një bllok për çdo llogari** (`Mënyra e pagesës · Emri i llogarisë (KOD)(ALL) · IBAN · SWIFT · Emri i bankës · Përshkrimi i pagesës`); 4 · dy **Kod QR** (`Kodi QR Pagesa`, `Kodi QR Fiskalizimi`) me tekstin e nënshtruar të mostrës; 5 · `Specifikimi i hollësishëm i artikullit të faturës` (tabelë + `Shuma bazë` me 4 shifra dhjetore me pikë, `Sasia` pa njësi, `Njësia e Matjes`); në fund të çdo faqeje blloqet DPT `0800 14 14` / AKSHI + `faqja n/5` | dërgesa në platformë, kontabilitet |
 | `udhezim` | paraqitja sipas Udhëzimit 16/2020 (e mëparshmja) | krahasim / dokumentim |
 
-**Rregullat e zbatuara** (maten me `tests/proto-test.mjs`, blloku §15 — 15 pohime):
+**Rregullat e zbatuara** (maten me `tests/proto-test.mjs`, blloku §15 — 18 pohime):
 
 * asnjë numër nuk llogaritet në model: rreshtat, nëntotalet, TVSH dhe totalët lexohen nga
   dokumenti (`d.items`, `d.total_wo_vat`, `d.vat`, `d.total`); `NSLF = d.iic`, `NIVF = d.fic`;
@@ -274,21 +274,33 @@ ndërtuara 1:1 mbi dy mostrea reale (printi „FATURË TATIMORE · Vetëfaturim�
   „pa fiskalizim‟; pa `NSLF/NIVF` modeli e thotë hapur (s'falsifikohet asnjëherë);
 * te **blerja** rolet kthehen (`fiskParties`): furnitori shfaqet te bllokua i shitësit vetëm
   kur dokumenti e ka atë rol — te blerja „ne‟ jemi blerësi;
+* **fideliteti me mostër**: `Shuma bazë` printohet `29.2407` (4 shifra, pikë), datat `dd.mm.vjjjj`,
+  shumat `81 632,10 ALL` (hapësirë + presje); kartat e palëve kanë 8 rreshtat e mostrës (`Emri · Emri
+  tregtar · NIPT · Adresa · Qyteti dhe Kodi postar · Shteti · Personi i kontaktit · Adresa elektronike`)
+  dhe ç'do seksion ka titull me **vijë nënë**, si në PDF-në burim; kur dokumentit i mungon diçka (IBAN,
+  NSLF, NIVF, kodi i biznesit) faqja e printuar e **thotë hapur**, nuk mbush me vlera të shpika;
+* motorri i PDF-së u zgjerua për këtë model (nga i njëjti instalues, 7 patch-e, të gjitha të
+  përsëritshme): bllok `page` (faqe e detyruar + `faqja n/N`), `kv` që mbështjell **edhe etiketat**
+  kur kolona ngushtohet nga `cols`, karta që kalon në faqe tjetër nëse nuk nxirret, footer me shumë
+  rreshta; dhe u ndreq teza WinAnsi ku `‘` dhe `’` ishin të shkëmbyera (thonjëzat printoheshin përmbys);
 * ID-të e DPT-së (kodi i biznesit, kodi i operatorit, banka, SWIFT) **vendosen manualisht** te
   Cilësimet → kanali fiskal (`fiskIds`), se i krijon sistemi i administratës; dhe modeli i
   paracaktuar zgjidhet aty (`FISK_SET_CO()` mban zgjedhjen për kompani).
 
-Burimi i modulit: `.build/fiskmodels.js` (21 551 kark) + instaluesi `.build/install-fiskmodels.py`
+Burimi i modulit: `.build/fiskmodels.js` (24 774 kark) + instaluesi `.build/install-fiskmodels.py`
 (`--check` vërteton 1:1 me faqen). Gjeometria e printuar matet me `node .build/pdf-geo-check.mjs`
 (marina, mbivendosje me kokën e tabelës, avancimi i rreshtave — 6 dokumente, 0 anormale).
 
 ## 3f. Nina — asistentja në cepin e poshtëm (§13, sjellje si Nina e Nitro)
 
 Asistenti nuk është më një buton në menu: **Nina** jeton në cepin e poshtëm djathtas mbi ç'do
-pamje (fab me avatar + pikë „online‟) dhe hap një panel 392 px i gjerë me: kokë (emri, statusi,
+pamje (fab me **figurën e Ninës** + pikë „online‟) dhe hap një panel 392 px i gjerë me: kokë (figura, emri, statusi,
 ç'sheh tani), bisedë me flluska, tregues „Nina po shkruan…‟ (3 pika), filisa për pyetje
 fillestare + veprime, fushë shkrimi me diktim nga mikrofoni, dhe `lexo / ndalo / kopjo / ripro`
-te ç'do përgjigje. Mbyllet me `✕` ose `Esc`; `Ctrl/⌘+K` e hap. Print-mode e fsheh panelin.
+te ç'do përgjigje. Kur biseda është bosh, paneli jep **kartën me hapat 1-2-3** („Pyet · Numrat janë
+të njëjtë · Vepro‟), si faqet e konvertimit të Nitro, jo një rresht të vetëm mirëseardhjeje. Mbyllet
+me `✕` ose `Esc`; `Ctrl/⌘+K` e hap; kur hapet mbi kartën e hyrjes merr `z-index` mbi derë
+(`body.sbGating`), pra punon edhe para identifikimit. Print-mode e fsheh panelin.
 
 Veprimet e panelit **ekzekutohen** në app (12 chips, të gjithë funksione ekzistuese):
 
@@ -300,12 +312,15 @@ Përgjigjet vijin nga i njëjti motor (shtresa semantike `answerEx` → SQL read
 shpikura) dhe i njëjti zë (§11); fijja e bisedës është e përbashkët me pamjen `#assist`
 (`S.chat[chatKey()]`, kap 40 mesazhe). Gjendja e panelit (hapur/fshirë, „po shkruan‟) **nuk**
 ruhet në `localStorage` — rifreskimi fillon me panelin e mbyllur. Pa rrjet, pa CDN, pa çelësa:
-`tests/proto-test.mjs` bloku §16 (16 pohime) e lexon burimin dhe refuzon `fetch(`, `XMLHttpRequest`,
+`tests/proto-test.mjs` bloku §16 (17 pohime) e lexon burimin dhe refuzon `fetch(`, `XMLHttpRequest`,
 `WebSocket`, `http(s)://`, `@import`, `url(http`, `service_role`, `eyJ`, `ghp_`.
 
-Burimi: `.build/nina.js` (17 611 kark) + instaluesi `.build/install-nina.py` (`--check`: 10 shenjues
+Burimi: `.build/nina.js` (38 810 kark) + instaluesi `.build/install-nina.py` (`--check`: 10 shenjues
 presentë + moduli 1:1 me burimin; hyrja „🤖 Asistenti AI‟ në menu shënohet `hidden:1` nga
-instaluesi, por kodi i pamjes mbetet dhe thirret nga chip-i `⤢ Pamje e plotë`).
+instaluesi, por kodi i pamjes mbetet dhe thirret nga chip-i `⤢ Pamje e plotë`). Figura vjen nga
+`.build/nina-avatar.png` → `.build/mknina.py` (e kodon base64 një herë dhe e fut si `--nina-face` në CSS,
+dhe e vendos te koka e panelit, te flluskat, te butoni nxitës dhe te rreshti „Nina · asistentja juaj‟ në
+kartën e hyrjes); `--check` konfirmon 1:1, prandaj `assets/` dhe lista e skedarëve të publikuar nuk ndryshojnë.
 
 ## 3g. Hyrja: pa shënime ndërtuesi dhe me «Harrova fjalëkalimin» (§14)
 
@@ -340,8 +355,9 @@ kthen `200 {}` si për email ekzistues ashtu dhe për jo-ekzistues (matet në
 ## 4. Kontrolli (para çdo shtytjeje)
 
 ```bash
-node tests/proto-test.mjs                     # 591 pika (§12 + §13 + §14 të futsura)
+node tests/proto-test.mjs                     # 594 pika (§12 + §13 + §14 + figura e Ninës)
 node .build/pdf-geo-check.mjs                 # gjeometria e PDF-ve të modeleve: 6/6 pastër
+python3 .build/mknina.py --check                # figura e Ninës: 1:1 me .build/nina-avatar.png
 python3 .build/install-fiskmodels.py --check   # moduli §12 1:1 me .build/fiskmodels.js
 python3 .build/install-nina.py --check         # moduli §13 (Nina) 1:1 me .build/nina.js
 python3 .build/install-copy.py --check         # §14: 0 gjurmë zhvilluesi në faqe · fraqet e reja ×1
@@ -381,3 +397,7 @@ migrimet gjenerohen nga `.build/supabase-extra.py` + `.build/mkappschema.py`.
 3. `seed.sql` (351 430 kark) s'është ngarkuar — u zgjodh struktura vetëm.
 4. Te 0009, `cron.schedule('sync-cis', …)` ka `<PROJECT_REF>` (përdoruesi duhet ta zëvendësojë); `refresh-mv-pnl` është aktiv çdo 15 min.
 5. `vision.ts` (UI e Android-a) thërret të njëjtat Edge Functions → bllokohet nga 1.
+6. **Email-et e Auth**: `smtp_host = null` (deri të vendoset SMTP, dërgesat shkojnë vetëm te
+   pronari i projektit) dhe 7 shabllonet janë në anglisht. Tekstet e përkthyera, gati për t'u
+   ngjitur, janë në [`supabase/AUTH-EMAILS-SQ.md`](supabase/AUTH-EMAILS-SQ.md) — ndryshim vetëm
+   në panelin Auth → Email Templates, pa prekur faqen.

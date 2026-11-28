@@ -32,7 +32,7 @@ EX_NEW = ["pdfDoc", "SCOPE_TXT", "voiceCfg", "voiceSet", "voiceScript", "speak",
           "NINA", "NINA_CSS", "NINA_ACTIONS", "NINA_STARTERS", "ninaKey", "ninaThread", "ninaLate",
           "ninaFocus", "ninaContext", "ninaNextCompany", "ninaNextActivity", "ninaPdf", "ninaAsk",
           "ninaAskNow", "ninaSay", "ninaGreet", "ninaToggle", "ninaStatus", "ninaBub", "ninaCopy",
-          "ninaRetry", "ninaAct", "ninaMic", "ninaHtml", "ninaInner", "ninaPaint", "ninaSync", "ninaMount", "LS_KEY", "TODAY",
+          "ninaRetry", "ninaAct", "ninaMic", "ninaHtml", "ninaEmpty", "ninaInner", "ninaInner", "ninaPaint", "ninaSync", "ninaMount", "LS_KEY", "TODAY",
           "sbGateForgotHtml", "sbGateResetHtml", "sbGateView", "sbGateWire", "sbGateSubmit", "sbGateHelp",
           "sbForgotCopy", "sbAuthMsg", "sbRecoverUrl", "sbRecoverInfo", "sbRecoverClean", "sbPassScore",
           "sbPassCheck", "sbForgotSend", "sbResetApply", "SB_RECOVER_HASH",]

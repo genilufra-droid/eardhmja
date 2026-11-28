@@ -3,7 +3,7 @@
 # të gjitha → ./supabase/migrations/*.sql dhe ./supabase/seed.sql do të shkarkoheshin nga kushdo.
 # Me exclude: publikohet vetëm faqja (+ ./vendor dhe ./assets).
 title: AutoPilot · Back-office me TVSH, stok dhe marketing
-description: Prototip i plotë (një skedar HTML) + shtresë Supabase me RLS
+description: Back-office me TVSH, stok, pagesa dhe marketing — një skedar HTML + shtresë cloud me role
 theme: null
 plugins: []
 exclude:

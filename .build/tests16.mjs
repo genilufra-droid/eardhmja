@@ -23,7 +23,8 @@ const f16need = (h, need, nm) => {
 
 await t('NINA: Butoni në cep (fab) me avatar + emër; paneli hapet me ninaToggle(true)', () => {
   NINA.open = false;
-  const closed = f16need(f16view(), ['<div id="ninaLayer">', 'class="nina-fab"', 'aria-label="Hap Nina"', '>Nina</button>'], 'fab');
+  const closed = f16need(f16view(), ['<div id="ninaLayer">', 'class="nina-fab"', 'aria-label="Hap Nina"', '>Nina</button>',
+    'class="nina-av nina-face"'], 'fab');
   if (closed.includes('class="open"')) throw new Error('mbyllur: rrënja s’duehet të mbajë class="open"');
   NINA.open = true;
   const open = f16need(f16view(), ['<div id="ninaLayer" class="open">', 'nina-panel', 'role="dialog"'], 'hapur');
@@ -38,7 +39,8 @@ await t('NINA: Butoni në cep (fab) me avatar + emër; paneli hapet me ninaToggl
 await t('NINA: koka ka avatar, emrin, statusin „online‟ dhe numrin e dokumenteve', () => {
   NINA.open = true;
   const c = M.ninaContext();
-  const h = f16need(f16view(), ['nina-head', '>Nina<', 'nina-live', 'online · ' + c.n + ' dokumente'], 'koka');
+  const h = f16need(f16view(), ['nina-head', '>Nina<', 'nina-live', 'online · ' + c.n + ' dokumente',
+    'class="nina-av nina-face" role="img" aria-label="Nina, asistentja"'], 'koka');
   if (!h.includes('onclick="ttsToggle()"') || !h.includes('onclick="ninaToggle(false)"')) throw new Error('butonat e zërit/mbylljes mungojnë');
   if (/undefined|NaN/.test(h)) throw new Error('ka undefined/NaN në kokë: ' + (h.match(/.{0,50}(undefined|NaN)/) || [''])[0]);
   f16restore();
@@ -250,4 +252,31 @@ await t('NINA: veprimet e eksportit/dërgesës thirren pa përjashtim (Excel, TV
   if (globalThis.location !== f16shim.loc) globalThis.location = f16shim.loc;
   if (globalThis.history !== f16shim.hist) globalThis.history = f16shim.hist;
   return 'ok: ' + out.length + '/' + ids.length + ' veprime · ' + f16shim.opened.length + ' dritare(e) whatsapp';
+});
+
+await t('NINA ME FIGURË: avatar base64 (1 herë), hapat 1-2-3 në gjendjen bosh, rresht te karta e hyrjes', () => {
+  NINA.open = true; S.chat = {};
+  const h = f16view(), css = M.NINA_CSS, uriMark = 'data:image/png;base64,';
+  const n = css.split(uriMark).length - 1;
+  if (n !== 1) throw new Error('figura në CSS: ' + n + ' herë (prishej 1 · ndryshuesja e vetme)');
+  if (!css.includes('--nina-face:url(' + uriMark)) throw new Error('ndryshuesja --nina-face s’merr figurën');
+  const b64 = css.slice(css.indexOf(uriMark) + uriMark.length).split(')')[0];
+  if (b64.length < 4000) throw new Error('base64 i shkurtër për avatar: ' + b64.length + ' kark');
+  if (!css.includes('.nina-face{background-image:var(--nina-face)')) throw new Error('klasa .nina-face s’ka background-image');
+  if (css.includes('url(http') || h.includes('src="http') || css.includes('@import')) throw new Error('figurë e jashtme (ndalohet: asnjë CDN)');
+  /* figura shihet kudo: koka, flluska e asistentës, butoni nxitës, karta e mirëseardhjes */
+  const vend = [['koka', 'class="nina-av nina-face"'], ['flluska', 'class="nina-av2 nina-face"'], ['fab', 'nina-fab'], ['hero', 'class="nina-hero"']];
+  const mung = vend.filter(v => !h.includes(v[1])).map(v => v[0]);
+  if (mung.length) throw new Error('figura mungon në: ' + mung.join(', '));
+  if (!M.ninaBub({ r: 'a', t: 'përshëndim', s: '' }, 0).includes('nina-av2 nina-face')) throw new Error('flluska e përgjigjes pa figurë');
+  /* karta me hapat 1-2-3 (gjuhë vizuale si faqet e konvertimit) */
+  const card = f16need(M.ninaEmpty(), ['Si punon · 3 hapa', '<b>1</b>', '<b>2</b>', '<b>3</b>', 'nina-card', 'nina-steps'], 'karta e hapave');
+  if (/undefined|NaN/.test(card)) throw new Error('undefined/NaN në kartën e hapave');
+  /* te karta e hyrjes: rreshti i Ninës me figurë + buton, dhe ngritja e panelit mbi derë */
+  for (const x of ['class="gnina"', 'Hap Ninën', 'background-image:var(--nina-face,none)', 'id="sbgNina"'])
+    if (!f16app.includes(x)) throw new Error('dera e hyrjes: mungon ' + x);
+  if (!css.includes('body.sbGating .nina-panel{z-index:10001}')) throw new Error('paneli s’ngritet mbi derën e hyrjes');
+  if (f16app.split(uriMark).length - 1 !== 1) throw new Error('figura base64 në index.html s’është 1 herë');
+  f16restore();
+  return 'ok: 1 figurë (' + b64.length + ' kark base64) · ' + vend.length + ' vende me avatar · karta ' + card.length + ' kark · 0 figurë e jashtme';
 });

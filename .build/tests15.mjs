@@ -26,6 +26,28 @@ const f15valid = (u8, nm) => {
   if (!py) throw new Error('PDF i pavlefshëm strukturisht: ' + nm);
   return String(py).replace(/\s+/g, ' ').trim();
 };
+/* teksti FAQE-PËR-FAQE: stream-et e përmbajtur fryhen me zlib dhe mblidhet çdo (..) Tj —
+   kjo lejon të kërkohet struktura e mostrës (blerësi te faqe 1, TOTAL NË te faqe 2, pagesa te 3…). */
+const f15un = s0 => s0.replace(/\\([()\\])/g, '$1').replace(/\\([0-7]{1,3})/g, (_, o) => String.fromCharCode(parseInt(o, 8)));
+const f15zip = (await import('node:zlib')).inflateSync;
+const f15pages = (u8) => {
+  const raw = Buffer.from(u8).toString('latin1'), out = [];
+  for (const m of raw.matchAll(/stream[\r\n]+([\s\S]*?)endstream/g)) {
+    let s0 = m[1];
+    try { s0 = f15zip(Buffer.from(m[1], 'latin1')).toString('latin1') } catch (e) { }
+    out.push([...String(s0).matchAll(/\((.*?)\) Tj/gs)].map(x => f15un(x[1])).join(' ').replace(/\s+/g, ' ').trim());
+  }
+  return out;
+};
+/* dokument i qëndrueshëm për strukturën: me ≥2 artikuj + NSLF/NIVF, dhe IBAN i detyrueshëm
+   për kompaninë e tij (faqja e pagesës printohet vetëm kur ka llogari — ndryshe del shënimi). */
+const f15paydoc = () => {
+  const d = S.docs.find(x => x.kind === 'sale' && x.iic && x.fic && (x.items || []).length > 1)
+    || S.docs.find(x => x.kind === 'sale' && x.iic && (x.items || []).length) || f15doc('sale');
+  M.docNorm(d);
+  if (!(S.iban || {})[d.company_id]) S.iban = Object.assign({}, S.iban, { [d.company_id]: 'AL47202110130000000101400854' });
+  return d;
+};
 const f15need = (u8, need, nm) => {
   const t = f15raw(u8);
   const miss = need.filter(x => !t.includes(x));
@@ -78,8 +100,8 @@ await t('FATURA ELEKTRONIKE (platforma): EN 16931, kodi 388, të dhënat, ARTIKU
   const d = f15doc('sale');
   const u8 = M.pdfFiskModel(d, 'efature');
   const t = f15need(u8, ['Faturë Elektronike', 'PLATFORMA QENDRORE E FATURAVE', 'Kodi / Emri i llojit', '388 / Faturë tatimore', 'urn:cen.eu:en16931:2017',
-    'Faturë borxh i keq', 'Lloji i Procesit', 'INFORMACIONE TË FATURËS', 'Blerës / Klienti', 'Shitës', 'Emri tregtar', 'Personi i kontaktit', 'Adresa elektronike',
-    'Përshkrimi', 'Mallit', 'Shërbimit', 'Njësia', 'Matjes', 'Sasia', 'Çmimi', 'neto', 'bruto', 'zbritjes', 'shtesës',
+    'Faturë borxh i keq', 'Lloji i Procesit', 'INFORMACIONE TË FATURËS', 'BLERËSI / KLIENTI', 'Shitës', 'Emri tregtar', 'Personi i kontaktit', 'Adresa elektronike',
+    'Përshkrimi', 'Mallit', 'Shërbimit', 'Njësia', 'Matjes', 'Sasia', 'Çmimi', 'neto', 'bruto', 'Ulja e', 'shtesës',
     'Vlera', 'Kodi', 'Shkalla', 'Shumat totale neto të artikujve', 'Shuma totale pa TVSH', 'Shuma totale e TVSH-së',
     'Shuma totale me TVSH', 'Shuma totale e mbetur', 'SHPËRNDARJA E TVSH-SË', 'Vlera e tatueshme', 'Shuma e TVSH-së', 'INFORMACIONI I PAGESËS',
     'Afati i pagesës', 'Mënyra e pagesës', 'Emri i llogarisë', 'SWIFT', 'Emri i bankës', 'Përshkrimi i pagesës', 'Kodi i operatorit', 'NIVF', 'NSLF',
@@ -101,8 +123,8 @@ await t('BLERJA me të dy formatet: emri i furnitorit bie te blloku i shitësit,
       if (!(iLabS >= 0 && iLabS < iSup && iSup < iLabB && iLabB < iUs)) throw new Error('selfcare: radhitja SHITËSI<furnitori<BLERËSI<ne u shkel (' + [iLabS, iSup, iLabB, iUs] + ')');
       out[m] = iLabS + '/' + iSup + '/' + iLabB + '/' + iUs;
     } else {
-      const iLabS = t.indexOf('Shitës'), iSup = t.indexOf(sup), iLabB = t.indexOf('të dhënat e faturës'), iUs = t.indexOf(us);
-      if (!(iLabS < iSup && iSup < iLabB && iLabB <= iUs)) throw new Error('efature: radhitja u shkel (' + [iLabS, iSup, iLabB, iUs] + ')');
+      const iLabS = t.indexOf('Shitës'), iSup = t.indexOf(sup), iLabB = t.indexOf('BLERËSI / KLIENTI'), iUs = t.indexOf(us);
+      if (!(iLabS >= 0 && iLabS < iSup && iSup < iLabB && iLabB < iUs)) throw new Error('efature: radhitja Shitës<furnitori<BLERËSI/KLIENTI<ne u shkel (' + [iLabS, iSup, iLabB, iUs] + ')');
       out[m] = iLabS + '/' + iSup + '/' + iLabB + '/' + iUs;
     }
   }
@@ -283,4 +305,53 @@ await t('§15 pa gjurmë: S.iban kthehet si para testeve të modeleve', () => {
   S.iban = JSON.parse(f15ibanBak);
   const k = Object.keys(S.iban).sort().join(',');
   return 'ok: IBAN u rivendos (' + (k || 'asnjë') + ')';
+});
+
+await t('PLATFORMA SI TE MOSTRA 5-FAQËSHE: seksionet e radhitura faqe-për-faqe, footer DPT/AKSHI kudo', () => {
+  const d = f15paydoc(), pg = f15pages(M.pdfFiskModel(d, 'efature'));
+  if (pg.length < 5) throw new Error('faqe: ' + pg.length + ' (prishej 5, si te mostra)');
+  const p = i => pg[i] || '';
+  const need = [
+    [0, ['Faturë Elektronike', 'PLATFORMA QENDRORE E FATURAVE', 'Shitës', 'BLERËSI / KLIENTI', 'INFORMACIONE TË FATURËS', 'TË DHËNAT E FATURËS',
+      'urn:cen.eu:en16931:2017', 'Faturë borxh i keq False', 'Lloji i Procesit P1', 'Numri i faturës ' + d.inv_num,
+      'Monedha e faturës ALL', 'Data e fillimit të periudhës së faturimit', 'Kodi i operatorit', 'NIVF', 'NSLF']],
+    [1, ['TOTAL NË ALL', 'Shumat totale neto të artikujve', 'Shuma totale pa TVSH', 'Shuma totale e TVSH-së',
+      'Shuma totale me TVSH', 'Shuma totale e mbetur', 'ARTIKUJT E FATURËS', 'Përshkrimi i Mallit ose Shërbimit', 'Njësia e Matjes',
+      'Ulja e', 'Vlera neto pa TVSH', 'SHPËRNDARJA E TVSH-SË', 'Vlera e tatueshme']],
+    [2, ['INFORMACIONI I PAGESËS', 'Afati i pagesës ', 'Mënyra e pagesës', 'Emri i llogarisë', 'IBAN', 'SWIFT', 'Emri i bankës', 'Përshkrimi i pagesës']],
+    [3, ['Kod QR', 'pagesën e kësaj fature']]];
+  const miss = [];
+  for (const row of need) for (const x of row[1]) if (!p(row[0]).includes(x)) miss.push('f' + (row[0] + 1) + ':' + x);
+  for (const x of ['Specifikimi i hollësishëm i artikullit të faturës', 'Shuma bazë', 'Sasia', 'Njësia e Matjes'])
+    if (!p(pg.length - 1).includes(x)) miss.push('f' + pg.length + ':' + x);
+  if (miss.length) throw new Error('mungon: ' + miss.slice(0, 6).join(' | '));
+  const noFoot = [];
+  pg.forEach((tx, i) => {
+    if (!tx.includes('0800 14 14') || !tx.includes('einvoice_support@akshi.gov.al') || !tx.includes('faqja ' + (i + 1) + '/' + pg.length)) noFoot.push(i + 1);
+  });
+  if (noFoot.length) throw new Error('footer DPT/AKSHI pa numër faqeje në: ' + noFoot.join(','));
+  const dte = p(0).match(/Data dhe ora e lëshimit të faturës (\d{2}\.\d{2}\.\d{4})/);
+  if (!dte) throw new Error('datat s’janë dd.mm.vjjjj: ' + p(0).slice(p(0).indexOf('Data dhe ora'), p(0).indexOf('Data dhe ora') + 62));
+  const baz = p(pg.length - 1).match(/Shuma bazë (\d+\.\d{4})/);
+  if (!baz) throw new Error('Shuma bazë me 4 shifra dhjetore mungon: ' + (p(pg.length - 1).match(/Shuma bazë \S+/g) || [''])[0]);
+  return 'ok: ' + pg.length + ' faqe · ' + dte[1] + ' · Shuma bazë ' + baz[1] + ' · footer në ' + pg.length + '/' + pg.length;
+});
+
+await t('PLATFORMA: një bllok pagese për çdo llogari (mostra i printon të gjitha llogaritë)', () => {
+  const d = f15paydoc(), cid = d.company_id, bak = S.iban[cid];
+  try {
+    S.iban = Object.assign({}, S.iban, { [cid]: [
+      { name: 'RZB(ALL)', iban: 'AL47202110130000000101400854', bank: 'Raiffeisen Bank sh.a', swift: 'CRBAALTRXXX' },
+      { name: 'ISP(ALL)', iban: 'AL46208110080000020059735301', bank: 'Intesa San Paolo', swift: 'USALALTRXXX', method: 'Transferimi i kredisë(Factoring)' }
+    ] });
+    const pg = f15pages(M.pdfFiskModel(d, 'efature'));
+    const p3 = pg[2] || '';
+    for (const x of ['AL47202110130000000101400854', 'AL46208110080000020059735301', 'Raiffeisen Bank sh.a', 'Intesa San Paolo', 'CRBAALTRXXX', 'USALALTRXXX'])
+      if (!p3.includes(x)) throw new Error('llogaria s’shtypet te faqja e pagesës: ' + x);
+    const n = (p3.match(/Përshkrimi i pagesës/g) || []).length;
+    if (n !== 2) throw new Error('blloqe llogarish: ' + n + ' (prishej 2)');
+    if (!p3.includes('Transferimi i kredisë(Factoring)') || !p3.includes('Transferimi i debitit'))
+      throw new Error('mënyrat e pagesës: ' + (p3.match(/Mënyra e pagesës \S+ ?\S*/g) || ['']).join(' / '));
+    return 'ok: ' + n + ' blloqe llogarish · të dyja mënyrat e printuara · faqja 3 ka ' + p3.length + ' kark';
+  } finally { S.iban = Object.assign({}, S.iban, { [cid]: bak }); }
 });
