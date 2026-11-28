@@ -540,7 +540,10 @@ migrimet gjenerohen nga `.build/supabase-extra.py` + `.build/mkappschema.py`.
    «⚙ Hollësi teknike» — kartelë e mbyllur, e mbrojtur edhe me `details.ocr-tech:not([open]) >
    :not(summary){display:none !important}` (Chromium headless nuk e detyron mbylljen e `<details>`),
    me test statik + matje në shfletues (`scan-e2e.py`: `log i fshehur = True` · `hapet dhe logu del`).
-   Verifikimi pas shtytjes: `curl -s https://genilufra-droid.github.io/eardhmja/index.html | sha256sum`.
+   Verifikimi pas shtytjes (i bërë 2026-11-28 me `main = 8ed19d4`): `curl -s
+   https://genilufra-droid.github.io/eardhmja/index.html | sha256sum` → `768040c8c48ecb22…`
+   dhe **21/21 skedarë** të `deploy-out` identikë me faqen (krahasim sha256 skedar për skedar,
+   përfshirë `assets/fn/*.js` që lexon Edge runtime-i).
    **Tokeni GitHub që u përdor këtu duhet revokuar**
    (github.com/settings/tokens) — u ngjit dy herë në bisedë; asistenti nuk e ruan dot
    (`/tmp/ghtok` u `shred`-ua, pa `credential.helper`), por historia e depos duhet kontrolluar
