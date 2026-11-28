@@ -56,3 +56,6 @@ python3 .build/pages-sim.py                    # 10 skedarë · 836 060 kark · 
   ndryshohen politika/role). `rls_selftest.sql` → 52 kontrolle (C1..C6); serinë e plotë
   `psql -f` s'e ka xhiros ky mjedis.
 - Faqja: shtytur + rindërtuar (GitHub Pages `build: building → live 465 629 bait`, 0 rrjedhje).
+- `node .build/cashday-live.mjs` → **12/12** (veprim i app-it → `cash_days` → `sbLoad`,
+  me `sbSet(ready=['cash_days'])` + klient që përkthen REST). Kur të ndryshohet forma e
+  `sbWrite`/`sbCashDay`, ky është testi i parë për ta rikontrolluar.

@@ -766,6 +766,19 @@ dita e hapur pa deklarim, izolimi c2→c1, refuzimi për jo-anëtarin, dy matjet
 këtu (s'ka `psql`/përdorues me të drejta `create user` në këtë mjedis); logjika e 6
 kontrolleve të reja u matë me prober ekuivalentë live si më lart.
 
+**48c · end-to-end i arkës me modulin e vërtetë të faqes** (`DEMO_PW=$(cat /tmp/demopw)
+node .build/cashday-live.mjs`) → **12/12**: `cashDayDeclare(2026-12-20, 500, A)` me
+`shtresën ready=['cash_days']` shkroi rreshtin me JWT-në e kasierit (`opening=500`,
+`state=open`); `cashDayClose(..., 420)` shkroi `declared=420 · diff=-80 · state=closed ·
+closed_at`; `sbLoad(['cash_days'])` → `rows.cash_days=1` dhe `S.cashDays[k] = {float:500,
+counted:420, diff:-80, closed_at}`; gate-i `cashDayOpenOk` kthen `false` për ditë të mbyllur
+(pronari e fshiu rreshtin pas matjes; kasieri s'mundi — 0 rreshta të fshirë).
+Kjo matje zbuloi një kurth në mjetin e testit (jo në app): `on_conflict` duhet të shkojë
+si **parametër kuerejeje** dhe `resolution=merge-duplicates` te `Prefer` — kur i vendosa
+të dyat te `Prefer`, shkrimi i dytë dha `409 · 23505 unique_violation`. Me `supabase-js`
+s'ka ç'të fajësosh: `upsert(row, { onConflict })` i vendos vetë si duhet (shtresa
+`sbWrite` e thërsh nuk u ndryshua).
+
 Radha e kontrollit pas 48b: `node tests/proto-test.mjs` **542 · 542 · 0** ·
 `check_migrations.py` **221 · 0 · 2** · `.build/pgparse.mjs` **221 të parsa · 0 gabime** ·
 `parse-selftest`/`check-plans` OK · `typecheck.sh` OK · `mkseed --check` OK (seed pa
