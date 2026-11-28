@@ -1495,6 +1495,18 @@ pa u deklaruar; u shtuan te `need` te `.build/pages-sim.py` + guard që `assets/
 saktësisht 3 skedarët) · `install-ocr.py --check` → „Gjendja përputhet · 7/7 motorë" ·
 `bash supabase/tools/typecheck.sh` → OK · `bundle-fn.py --tsc` → 3/3 pastër · `pdf-geo-check` 6/6.
 
+**Në shfletues të gjallë** (`.build/live-probe.py` · Chromium mbi `https://genilufra-droid.github.io/eardhmja/index.html`):
+
+    { boot: { skipped: "pa sesion · shtyp «Hyr» te Migrimi" }, ready: 17, autoload: true,
+      source: "./autopilot.supabase.json", url_ok: true, key_form: "sb_publishable_…",
+      isWeb: true, client: true, me: null, gateVisible: true }
+    kërkesa: {supabase.co: 0, jsdelivr: 0, esm.sh: 0} · gabime faqeje: 0
+
+Pra: konfigurimi lexohet nga faqja, klienti ngrihet, dera e hyrjes hapet — dhe **para hyrjes
+bëhen 0 kërkesa** te baza (jo 401-moje), pikërisht sepse `anon` nuk ka GRANT. `#sbLive`/`#sbCfgTxt`
+s'ekzistojnë para se të hapet paneli i Migrimit (provën e lexon si `null` — pritet me qëllim).
+Prova e ruajtur: `.build/proof/58-live-page.png`.
+
 **E hapur**: (a) `DEMO_PW` (fjalëkalimet demo nuk janë në depo) që të matet
 `hyrje → JWT → lexim live` — pa të faqja qëndron „pa sesion"; (b) `LLM_API_*` për
 `saktësi maksimale` te skaneri; (c) `EASYPOS_TOKENS`/`EASYPOS_BASE` (Spike J0) për
