@@ -13,29 +13,46 @@
 ## Kontrolli që duhet ribërë pas çdo ndryshimi
 ```
 python3 .build/reinstall-seam.py && python3 .build/splice-tests.py
-node tests/proto-test.mjs                     # 542 pika
+node tests/proto-test.mjs                     # 543 pika: 543 kaluan / 0 dështuan
 awk '/<script>/{f=1;next} /<\/script>/{f=0} f' index.html > /tmp/all.js && node --check /tmp/all.js
 node .build/mkseed.mjs && node .build/mkseed.mjs --check
-python3 supabase/tools/check_migrations.py    # 219 · 0 · 2
+python3 supabase/tools/check_migrations.py    # 221 pohime · 0 gabime · 2 paralajmërime
 node .build/pgparse.mjs                        # kërkon `npm i libpg-query` (nuk ruhet midis mesazheve)
 node .build/parse-selftest.mjs && node .build/check-plans.mjs
 bash supabase/tools/typecheck.sh
-python3 .build/pages-sim.py                    # 10 skedarë · 836 060 kark · 0 rrjedhje
+python3 .build/pages-sim.py                    # 10 skedarë · 836 077 kark · 0 rrjedhje
+python3 .build/pages-export.py                 # deploy-out/ = e njëjta bashkësi për Vercel
+DEMO_PW=$(cat /tmp/demopw) node .build/scope-live.mjs        # live: 32/32 (multi-company)
+DEMO_PW=$(cat /tmp/demopw) node .build/realtime-tenant.mjs   # live: 14/14 (kohë-real)
+node .build/cash-live.mjs                     # live: 16/16 (cash_days RLS + NIVF fic numerik)
+node .build/cashday-live.mjs                  # live: 12/12 (veprim i app-it -> cloud -> S.cashDays)
 ```
 
 ## E hapur (rend)
-1. **Aplikimi i 0012** te instance live `uqwcccvhihwzegntoikj` (Dashboard → SQL editor ose
-   `supabase db push`). Mbledhësi MCP `execute_query` refuzon `do $$` → përdor psql/CLI.
-   Pastaj: `ready: ["documents","goods_receipts","cash_days"]` te `autopilot.supabase.json`,
-   `DEMO_PW=$(cat /tmp/demopw) node .build/sbseam-live.mjs`-stil matjet
-   (`scope-live.mjs` 32/32, `realtime-tenant.mjs` 14/14 — s'ka test për `cash_days` live derisa
-   tabela të ekzistojë).
-2. **Shtytja te GitHub**: s'ka token (`/tmp/ghtok` u shred). Duhet token i ri me scopes repo+pages:
-   `GIT_TERMINAL_PROMPT=0 git push --porcelain "https://x-access-token:${TOK}@github.com/genilufra-droid/eardhmja.git" main:main`
-3. Token prodhimi për `fiskReady()` → thirrjet reale `/retransmit-e-invoice`
+1. ~~Aplikimi i 0012~~ **MBYLLUR 2026-11-27**: 0012 u aplikua live me `execute_query` (në 2
+   grupe; `do $$` u zëvendësua me `alter publication … add table cash_days`), historiku 12
+   rreshta, `documents` 37 kolona (`fic` = text), `cash_days` 15 kolona · RLS me 4 politika,
+   `pub_tables` 14, `v_vat_month` 9 kolona. `cash_writable()` u shtua sepse `writable_roles()`
+   s'i lejon kasierit të hapë arkën. Matjet: `cash-live.mjs` 16/16 · `cashday-live.mjs` 12/12 ·
+   `rls_selftest` 52 kontrolle (seria e plotë `psql -f` s'u xhirova këtu: mungon `create user`).
+2. ~~Shtytja te GitHub~~ **MBYLLUR**: `c16dacc` → `4b25223` → `6101f36` → `d246a52` të shtyura;
+   Pages me `index.html` 465 629 bait (sha256 = skedari lokal), `vercel.json` → 404, SQL → 404,
+   `autopilot.supabase.json` → 200. Tokeni u `shred`-ua; për punë të reja duhet token i ri,
+   preferohet fine-grained me `Contents:write` + `Pages:write`.
+3. **Vercel: LIHET POSHTË me vendim të përdoruesit (2026-11-27).** Bllokimi qe `400 · Failed
+   to link … You need to add a Login Connection to your GitHub account first` (llogaria
+   `rlushnje-6218` / team `parcelat`, plan `hobby`). Nëse hapet më vonë: `vercel.com/github` →
+   instalo për `genilufra-droid/eardhmja`, projekti me `buildCommand: python3
+   .build/pages-export.py`, `outputDirectory: deploy-out`, `installCommand: true`, team
+   `team_bP5Cp0Hoe0fJXNb9F3FFTCBV`. Pastaj mat: `curl -s https://<host>/ | wc -c` = 465629 ·
+   `/supabase/migrations/0012_market_fiscal.sql` → 404 · `/vercel.json` → 404 ·
+   `/autopilot.supabase.json` → 200. Mos i hiq `deploy-out`/`vercel.json` nga `exclude:` te
+   `_config.yml` — përndryshe Pages publikon skedarët e ndërtimit.
+4. Token prodhimi për `fiskReady()` → thirrjet reale `/retransmit-e-invoice`
    dhe `/fiscalisation-service/v1/invoice/pdf` (tani shënohen në radhë).
-4. Arka për **magazinë** (tani një ditë për kompani; `cash_days` ka `unique (company_id, day)`).
-5. `pay_state` të ushqehet nga API e bankës/terminalit.
+5. Arka për **magazinë** (tani një ditë për kompani; `cash_days` ka `unique (company_id, day)`).
+6. `pay_state` të ushqehet nga API e bankës/terminalit.
+7. **Asistenti virtual** (detyra (e) e përdoruesit) — ende i hapur.
 
 ## Kurthe që s'duhet përsëritur
 - Çdo zëvendësues i `uuid()` në seed duhet të thithë **32 vizata** (`nivo` me 14 e rrëzoi

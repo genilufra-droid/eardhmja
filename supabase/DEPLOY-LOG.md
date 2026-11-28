@@ -826,3 +826,12 @@ repo-n, pastaj projekti rindërtohet vetë në çdo `push`; (b) një Vercel API 
 cilin `deploy-out/` derdhet një herë me CLI (pa auto-deploy). Asnjë sekret nuk u vendos
 në depo për këtë: token-i i GitHub-it u shkrua vetëm në `/tmp/ghtok` (u fshi me `shred`),
 dhe `git diff --cached | grep -c 'ghp_'` → **0**.
+
+**Vendimi i përdoruesit (2026-11-27):** Vercel lihet poshtë — GitHub Pages mjafton.
+Asnjë projekt a deploy s'u krijua (matur me `list_projects` te team `parcelat`: 1 projekt,
+`bio-bes-warehouse`; `eardhmja` nuk ekziston). `vercel.json`, `.build/pages-export.py` dhe
+testi 543 mbeten në depo si hap i përgatitur: eksportueshi e provon vetë bashkësinë dhe
+bllokon ç'do `.sql`/`.mjs`/`.py`/`.md` që të binte në faqe, prandaj një aktivizim i
+vonshëm s'mund të rrjedhë skemën. Riprovimi lokal: `python3 .build/pages-export.py --check`
+(krahasim me `.pages-preview`) · `python3 .build/pages-export.py` (10 skedarë · 836 077
+kark · 0 rrjedhje).
