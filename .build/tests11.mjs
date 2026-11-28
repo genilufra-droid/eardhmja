@@ -746,7 +746,36 @@ await t('HOSTIM: simulimi i ndërtimit Pages botohet me 0 rrjedhje (python3 .bui
   if (/[A-Za-z0-9_.-]+\.sql/.test(out.split('── përjashtuar')[0])) throw new Error('SQL në bllokun e publikuar');
   if (bytes < 400000 || bytes > 1400000) throw new Error('përmasa e faqes: ' + bytes);
   return 'ok: ' + n + ' skedarë · ' + bytes + ' kark · 0 rrjedhje · asetete markë ' + need.filter(x => x.startsWith('assets/')).length;
+});await t('HOSTIM: Vercel merr të njëjtën bashkësi me Pages (vercel.json + pages-export)', () => {
+  const v = JSON.parse(sbRead('vercel.json'));
+  if (v.framework !== null) throw new Error('framework: ' + JSON.stringify(v.framework));
+  if (!/pages-export\.py$/.test(String(v.buildCommand || ''))) throw new Error('buildCommand: ' + v.buildCommand);
+  if (!String(v.outputDirectory || '').length) throw new Error('outputDirectory mungon');
+  const cfg = sbRead('_config.yml');
+  for (const k of ['vercel.json', 'deploy-out'])
+    if (!new RegExp('^\\s+-\\s+' + k + '$', 'm').test(cfg)) throw new Error('Jekyll e publikon ' + k + ' (përjashtimi mungon te _config.yml)');
+  const run = (args) => {
+    try { return execFileSync('python3', args, { encoding: 'utf8', cwd: root }) }
+    catch (e) { throw new Error(args.join(' ') + ': ' + String((e && (e.stdout || e.stderr || e.message)) || '').replace(/\s+/g, ' ').slice(-150)) }
+  };
+  const sim = run(['.build/pages-sim.py']);
+  const m1 = sim.match(/faqja e publikuar \(simulim\) · (\d+) skedarë · (\d+) kark/);
+  if (!m1) throw new Error('pages-sim: ' + sim.split('\n')[0].slice(0, 90));
+  const exp = run(['.build/pages-export.py']);
+  const m2 = exp.match(/deploy-out: (\d+) skedarë · (\d+) kark/);
+  if (!m2) throw new Error('pages-export: ' + exp.split('\n')[0].slice(0, 90));
+  if (m1[1] !== m2[1] || m1[2] !== m2[2]) throw new Error('bashkësitë ndryshojnë: Pages ' + m1[1] + '/' + m1[2] + ' vs Vercel ' + m2[1] + '/' + m2[2]);
+  if (exp.indexOf('asnjë rrjedhje') < 0) throw new Error('eksportueshi s’raporton 0 rrjedhje: ' + exp.slice(-160));
+  if (/\.sql|proto-test|DEPLOY-LOG|supabase\/migrations/.test(exp.replace(/^[^\n]*kark$/gm, ''))) throw new Error('skedarë jofaqe në deploy-out');
+  const hs = JSON.stringify(v.headers || []);
+  if (!/no-store/.test(hs)) throw new Error('autopilot.supabase.json pa no-store (ndryshimi i konfigurimit do të vonohej)');
+  if (!/max-age=0, must-revalidate/.test(hs)) throw new Error('index.html pa must-revalidate');
+  if (/Content-Security-Policy/.test(hs)) throw new Error('CSP do të bllokonte <script> inline të faqes me një skedar');
+  const cfgLine = (exp.match(/konfigurimi: (\d+) tabela ready/) || [])[1];
+  if (!cfgLine || Number(cfgLine) < 1) throw new Error('konfigurimi publik u hoq nga eksporti');
+  return 'ok: ' + m2[1] + ' skedarë · ' + m2[2] + ' kark (njësoj me Pages) · ' + (v.headers || []).length + ' grupe header-ash · ' + cfgLine + ' tabela ready';
 });
+
 await t('HOSTIM: marka e faqes — asetete relative, favicon, rrëzim tekstual', () => {
   const src = sbHtml();
 

@@ -35,3 +35,6 @@ supabase/.branches/
 
 # variantet e logos që s’u zgjodhën (të editorit të imazheve)
 Unselected files/
+
+# dalja e ndërtimit për Vercel (gjenërues: .build/pages-export.py)
+deploy-out/
