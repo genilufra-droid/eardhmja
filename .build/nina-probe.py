@@ -79,7 +79,7 @@ def main():
         s, meta.get('via'), meta.get('rows'), str((j or {}).get('say', ''))[:38] if isinstance(j, dict) else str(j)[:38]))
     rec('konfigurimi kthehet hapur (meta.via + fallback)', bool(meta.get('via')) and ('fallback' in meta),
         'via=%s · fallback=„%s"' % (meta.get('via'), str(meta.get('fallback') or '')[:70]))
-    rec('emrat e çelësave të saktë në mesazh', 'LLM_BASE_URL' in str(meta.get('fallback') or '') or bool(meta.get('model')),
+    rec('emrat e çelësave të saktë në mesazh', ('LLM_API_URL' in str(meta.get('fallback') or '') and 'LLM_BASE_URL' not in str(meta.get('fallback') or '')) or bool(meta.get('model')),
         str(meta.get('fallback') or 'model i konfiguruar')[:80])
 
     s, j = call(url, key, FN, {'messages': [{'role': 'user', 'content': 'hap ditën e arkës'}]}, tok)

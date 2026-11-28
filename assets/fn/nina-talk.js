@@ -250,7 +250,10 @@ function narrate(rows) {
         return '';
     const first = rows[0];
     const ks = Object.keys(first);
-    const label = ks.find((k) => LABEL_RE.test(k));
+    // emri i entitetit (artikull/aktivitet/palë) vlen më shumë se data për vesh:
+    // «Transport mallrash → shitje 318 891» udhëxon, «2026-11-01 → …» jo
+    const label = ks.find((k) => /aktivitet|activity|artikull|article|pal[aë]|partner|kompani|company|kanal|channel|emra?|name|nr$|inv_num/i.test(k))
+        || ks.find((k) => LABEL_RE.test(k));
     const numv = ks.filter((k) => k !== label && typeof first[k] === 'number');
     const vals = (numv.length ? numv : ks.filter((k) => k !== label && first[k] !== null && first[k] !== undefined))
         .filter((k) => !label || k !== label)
