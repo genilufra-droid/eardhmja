@@ -1403,6 +1403,17 @@ Proof: `.build/proof/16-scan-{empty,progress,pdf,committed,photo,refused}.png`
 → **0 skedarë**, `git log --all -S$TOKEN` → **0 commit-e**; dokumentet përmendin vetëm
 emrin e klasës (`ghp_…`), jo vlerën.
 
+**Shtytja (e kryer)**: `a9a42a1 → 04fbd91` (dy komanda: `8b0fc08` §16 artikuj/prova · `04fbd91`
+rruga e thjeshtuar). Faqja e gjallë `HTTP 200 · 652 547 bait` me **sha256 identike** me lokalin
+(`5c7f3fd969633ceb…`); në faqe `id="ocrGo"` ×1 · `id="ocrbar"` ×1 · `ocr-read` ×9 · §16 ×1 ·
+`Faturë Tatimore` ×0. Të 7 motorët shërbehen: `pdf.min.js 320 004` · `pdf.worker.min.js 1 087 212` ·
+`tesseract.min.js 66 695` · `tesseract.worker.min.js 123 724` ·
+`tesseract-core-simd-lstm.wasm.js 3 938 656` · `eng.traineddata.gz 2 952 873` ·
+`sqi.traineddata.gz 962 962` bait (të matura me `curl` atë moment). Tokeni u përdor vetëm me
+`GIT_ASKPASS` (vlera s' shkoi në komanda, `.git/config`, as në përmbajtje të depos:
+`git log --all -S` → 0) dhe u `shred`-ua bashkë me skriptin e `askpass`.
+
 **E hapur**: `ocr-extract` s'është i deployuar (cloud zbret te lokalja); IBAN s'ka fushë te
-Cilësimet; tokeni GitHub duhet revokuar pasi të mbyllet shtytja.
+Cilësimet; **tokeni GitHub duhet revokuar** (github.com/settings/tokens). Ky shënim është
+komendë vetëm lokalis — shtytja e radhës e merr për pas (dokumenti nuk prek faqen).
 
