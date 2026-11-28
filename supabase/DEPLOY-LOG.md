@@ -930,3 +930,85 @@ të `splice-tests.py` pa presjen **në hyrje** i bashkoi tokenët (`SB_AUTO_MAP`
 (c) `boot:ninaMount` duhej vendosur **pas** bllokut `hashchange`, se testi i §11 kërkon
 `render();\nif (typeof window !== 'undefined')`; (d) teksti në gjuhën shqipe me thonjëza të
 përdredhura brenda stringjeve Python (`'ninaAct(\''`) → `SyntaxError`, përdor thonjëza dopio.
+
+## 52. Teksti i faqes pa shënime zhvilluesi + «Harrova fjalëkalimin» (2026-11-28)
+
+Vërejtja e përdoruesit (me pamje të derës së hyrjes): në ekranet që sheh biznesi s'duhet të
+shfaqen shënime për ndërtimin — karta e hyrjes kishte nëntitullin „…të dhënat filtrohen nga
+rolet (RLS) në server, jo në shfletues‟, footer-in „Sesioni mban 1 orë (JWT) dhe rifreskohet
+nga shfletuesi…‟ dhe butonin „Vazhdo pa u identifikuar (prototip lokal)‟; dhe s'kishte asnjë
+rrugë kur harron fjalëkalimin.
+
+**Parimi i vendosur:** teksti teknik shkon në dokumente (`README.md`, `supabase/DEPLOY-LOG.md`,
+`EASYPOS-MODELET.md`) ose në fushat ku administratori e ka punën (URL/kyç në kartelën e
+konfigurimit); në pamjet e përdoruesit rrin vetëm fjalët e biznesit. Ndërrohet edhe kartela e
+Migrimit: `Hyrja thërret auth.signInWithPassword … JWT … RLS` → „Hyrja bëhet me llogarinë e
+punës; shihen vetëm të dhënat që roli yt lejohet t'i shohë‟; „Aktualisht gjithçka është lokale
+(localStorage)…‟ → „Aktualisht punohet me të dhënat e kësaj pajisje‟; „Faro nga Supabase‟ →
+„Merr të dhënat nga cloud‟; „Sync CIS (Edge Function)‟ → „Rifresko nga sistemi i faturave‟;
+„Test RLS me 2 përdorues‟ → „Verifico aksesin me 2 llogari‟; `pa rrjedhë` → `pa lidhje`;
+`note: 'nga prototipi · …'` → `'nga regjistrimi fillestar · …'`. Në `vMigrate` lista e planit
+(qe negociatë projekti: „Ti: kërko token-in e easyPos…‟, „Vercel për hosting (duhet ta ndezësh
+lidhjen…)‟) u zëvendësua me 4 hapa përmbajtjes; `Përdoruesit (RLS) / memberships` →
+„Përdoruesit dhe rolet / anëtarësimet‟; `Harta: modeli i të dhënave → tabelat Postgres` →
+„Harta: çfarë ruhet dhe ku‟; shënimi i anës „Ruhet lokalisht (localStorage)...‟ → „Të dhënat e
+punës ruhen në këtë pajisje‟; tooltip-i i ndërruesit → „Kompanitë vijnë nga regjistri i
+kompanive‟. Nina s'thonë më „· pa rrjet‟ në status.
+
+**Rrjedha e rikthimit** (`.build/sbseam.js`, brenda seam-it → `reinstall-seam.py`):
+
+· dera e hyrjes ka `Harrova fjalëkalimin?` (buton brenda etiketës së fjalëkalimit, pa
+  ngarkuar formularin) → `sbGateView('forgot')` në të njëjtin enë `#sbGate` (pa faqe të re,
+  pa dy karta); butonat `sbgForgot`/`sbgFBack` qasshin nga `sbGateWire`;
+· `sbForgotSend(email)` → `auth.resetPasswordForEmail(em, { redirectTo: sbRecoverUrl() })`,
+  ku `sbRecoverUrl() = origin + pathname + '#/rikthim'`; email normalizohet (trim + lowercase);
+  pa konfigurim → `{state:'off'}` **pa asnjë kërkesë rrjeti** (matet me spy `fetch`);
+· **pa zbulim ekzistence**: ç'do gabim që lidhet me ekzistencën/SMTP-në
+  (`not found`, `signups not enabled`, `Email could not be sent…valid email address…SMTP`)
+  kthehet si `{state:'sent'}` me të njëjtën kopje „Nëse ky email ka llogari, ke marrë një
+  email me udhëzimet‟; vetëm `rate limit` ndryshon („Prit një minutë‟);
+· `sbRecoverInfo()` lexon të dyja formatet e lidhjes (`#type=recovery&access_token=…` për
+  implicit dhe `#/rikthim?code=…` për PKCE) → `sbGateShow()` hap direkt formularin
+  „Fjalëkalim i ri‟; `sbGateWant()` e bën pamjen `reset` **vetëm** sa ka shenjë rikthimi
+  (s'ruhet si gjendje), `sbAutoload()` e ndalon hyrjen e heshtkur pa e mbyllur rikthimin;
+· rregullat `sbPassCheck`/`sbPassScore`: ≥8 karaktere, përputhje dy fushash, s'është emaili,
+  pa numër/shenjë → refuzim, fjalë të parashikueshme → refuzim; matësi `0…100` ushqen
+  `.gmeter` te `input` (vetëm gjërësia, pa vlerë);
+· `sbResetApply(pass)` → `auth.updateUser({ password })` + `refreshSession()`; fjalëkalimi
+  nuk futet kurrë në HTML (as `value=`), tokeni nuk shkruhet në DOM, dhe `sbRecoverClean()`
+  e heq atë nga URL-ja me `history.replaceState` (asnjë `access_token`/`code=` në historik);
+  pas suksesit karta mbyllet (`sbGateHide(true)`) dhe `render()` thirret një herë;
+· `sbAuthMsg` përkthen gabimet e shërbyesit në shqip (5 raste) pa emra shërbyesi/HTTP në tekst
+  (detaji shkurret një herë në `console.warn`, jo në pamje); `sbGateHelp()` (Ndihmë) tregon
+  tek „Harrova fjalëkalimin?‟, pa „Supabase → Authentication → Users‟.
+
+Llogaritja e tekstit bëhet me `.build/install-copy.py` (idempotent, `--check`: 8 fraze të reja
+×1 + 15 të vjetra larg); markup-i i derës/rikthimit qëndron te `.build/sbseam.js`.
+
+**Matjet:** `node tests/proto-test.mjs` → **590 · 590 · 0** (blloku i ri §17 =
+`.build/tests17.mjs`, 15 pohime: pa akronime në derë, CSS pa `.gfoot`, 2 formularë, ndërrim
+pamjeje në 1 enë, `off` pa kërkesë rrjeti, `redirectTo` + pa zbulim ekzistence, 5 mesazhe në
+shqip, 5 refuzime + matësi, lexim/pastrim i URL-së, `reset` vetëm me shenjë, `updateUser` +
+mbyllje, refuzim para thirrjes + buton i çliruar, pa `alert/eval/console.log` në zonën e
+derës, fraqet e vjetra larg + të rejat vendosur, Ndihmë për njerëz); `pdf-geo-check` 6/6 ·
+`install-nina --check` 1:1 (17 600 kark) · `install-fiskmodels --check` 1:1 (21 551) ·
+`pages-sim` 10 skedarë · 0 rrjedhje · `node --check` OK · `index.html` **521 615 kark /
+528 991 bait**.
+
+**Prova live (Auth config i projektit `uqwcccvhihwzegntoikj`):** `get_auth_config` →
+`site_url = https://genilufra-droid.github.io/eardhmja/`, `uri_allow_list` e përmban atë
+adresë, `mailer_subjects_recovery` ekziston, `rate_limit_email_sent = 2/orë`,
+`password_min_length = 6` (prandaj app-ele kërkon ≥8 — më i rreptë se shërbyesi, kurrë më i
+butë). `POST /auth/v1/recover?redirect_to=…#/rikthim` për `pronare@autopilot.al` (ekziston) →
+**HTTP 200 `{}`**; e njëjta thirrje për `pa-llogari-korrekte@shembull-aty.al` (s'ekziston) →
+**HTTP 200 `{}`** — i njëjti përgjigje, pra hyrja publike nuk e zbulon ekzistencën; një email me
+format të çrregullt → `400 validation_failed` (demonstron që deri në validim shkon).
+`allow list`-i e pranon fragmentin `#/rikthim` pa ndryshuar konfigurimin.
+
+**E hapur që nga kjo:** `smtp_host = null` → deri sa të vendoset SMTP (ose të përdoret
+`hook_send_email`) emails dërgohen vetëm te adresën e pronarit të projektit, prandaj
+përdoruesi i parë që merr udhëzimet është ai që e konfiguron instancën; `.gitignore`/`uploads`
+s'preken; `security_update_password_require_current_password = false` lejon `updateUser` me
+sesionin e rikthimit (s'ka nevojë të ndryshohet). Kur të aktivizohet SMTP, `mailer_subjects_recovery`
+dhe `mailer_templates_recovery_content` duhen përkthyer në shqip (tani anglisht) — ndryshim
+vetëm në panelin e Auth, pa prekur kodin e faqes.

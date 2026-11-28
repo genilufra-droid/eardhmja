@@ -413,7 +413,7 @@ async function sbCashDay(companyId, day) {
     expected: r2((rec.float || 0) + (rec.dep || 0) - (rec.ter || 0) + xeh),
     declared: rec.counted == null ? null : r2(rec.counted),
     diff: rec.counted == null ? null : r2(rec.counted - ((rec.float || 0) + (rec.dep || 0) - (rec.ter || 0) + xeh)),
-    state: rec.closed_at ? 'closed' : 'open', note: 'nga prototipi · ' + TODAY,
+    state: rec.closed_at ? 'closed' : 'open', note: 'nga regjistrimi fillestar · ' + TODAY,
   };
   if (rec.opened_at) row.opened_at = new Date(rec.opened_at).toISOString();
   if (rec.closed_at) { row.closed_at = new Date(rec.closed_at).toISOString(); }
@@ -488,7 +488,7 @@ async function sbAutoload() {
     if (c && !window.__sbGateSkipped) {
       const cl = await sbCli();
       const ss = cl.auth && cl.auth.getSession ? (await cl.auth.getSession()).data : null;
-      if (!ss || !ss.session) sbGateShow();
+      if (!ss || !ss.session || sbRecoverInfo() || window.__sbRecover) sbGateShow();
     }
   } catch (e) { }
   if (!c || !c.ready.length || c.autoload === false) { window.__sbBootInfo = { skipped: 'pa tabela ready ose autoload:false' }; return window.__sbBootInfo }
@@ -637,7 +637,14 @@ function sbGateCss() {
     '#sbGate .gbtn[disabled]{opacity:.6;cursor:progress}#sbGate .galt{margin-top:11px;display:flex;justify-content:space-between;gap:10px;font-size:12.5px}' +
     '#sbGate .galt a{color:#8fd6bd;text-decoration:none;cursor:pointer}#sbGate .galt a:hover{text-decoration:underline}' +
     '#sbGate .gerr{margin-top:12px;font-size:12.5px;color:#ffb4a8;min-height:16px;white-space:pre-wrap}' +
-    '#sbGate .gfoot{margin-top:16px;padding-top:12px;border-top:1px solid rgba(255,255,255,.1);font-size:11.5px;opacity:.62;line-height:1.55}' +
+    '#sbGate .grow{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:12px 0 5px}' +
+    '#sbGate .grow label{margin:0}' +
+    '#sbGate .glink{border:0;background:none;padding:0;color:#8fd6bd;cursor:pointer;font-size:11.5px;text-decoration:none}' +
+    '#sbGate .glink:hover{text-decoration:underline}' +
+    '#sbGate .gtip{margin-top:12px;font-size:11.5px;opacity:.7;line-height:1.5}#sbGate .gtip b{font-weight:600}' +
+    '#sbGate .gerr.gok{color:#8fd6bd}' +
+    '#sbGate .gmeter{height:4px;border-radius:3px;background:rgba(255,255,255,.14);margin:8px 0 2px;overflow:hidden}' +
+    '#sbGate .gmeter i{display:block;height:100%;width:0;background:#59c9a5;transition:width .18s ease-out}' +
     '#sbLive{display:inline-flex;align-items:center;gap:6px;font-size:11.5px}#sbLive i{width:7px;height:7px;border-radius:50%;background:#59c9a5;box-shadow:0 0 0 3px rgba(89,201,165,.2);animation:sbp 2.2s ease-in-out infinite}' +
     '#sbLive.off i{background:#8a9aa2;animation:none;box-shadow:none}@keyframes sbp{0%,100%{opacity:1}50%{opacity:.35}}';
   (document.head || document.documentElement).appendChild(st);
@@ -645,56 +652,254 @@ function sbGateCss() {
 function sbGateHtml() {
   return '<form class="gbox" novalidate><div class="gbrand">' + sbLogo('light', 196) + '</div>' +
     '<h1>Hyr në llogarinë e punës</h1>' +
-    '<p class="gsub">Back-office me TVSH, stok, pagesa dhe marketing. Hyr me llogarinë e kompanisë tënde — ' +
-    'të dhënat filtrohen nga rolet (RLS) në server, jo në shfletues.</p>' +
+    '<p class="gsub">Faturat, TVSH-ja, stoku dhe marketingu në një vend. ' +
+    'Hyr me llogarinë tënde të punës — të dhënat e kompanive të tjera nuk shfaqen këtu.</p>' +
     '<label for="sbgEmail">Email i punës</label><input id="sbgEmail" name="email" type="email" autocomplete="username" placeholder="emri@kompania.al" spellcheck="false">' +
-    '<label for="sbgPass">Fjalëkalimi</label><input id="sbgPass" name="password" type="password" autocomplete="current-password" placeholder="••••••••••">' +
+    '<div class="grow"><label for="sbgPass">Fjalëkalimi</label><button class="glink" type="button" id="sbgForgot">Harrova fjalëkalimin?</button></div>' +
+    '<input id="sbgPass" name="password" type="password" autocomplete="current-password" placeholder="••••••••••">' +
     '<button class="gbtn" type="submit" id="sbgGo">Hyr →</button>' +
-    '<div class="gerr" id="sbgErr" role="alert"></div>' +
-    '<div class="galt"><a id="sbgLocal">Vazhdo pa u identifikuar (prototip lokal)</a><a id="sbgHelp">Ndihmë</a></div>' +
-    '<p class="gfoot">Sesioni mban 1 orë (JWT) dhe rifreskohet nga shfletuesi. Asnjë të dhënë nuk ruhet në shfletues përveç konfigurimit të instancës.</p></form>';
+    '<div class="gerr" id="sbgErr" role="alert" aria-live="polite"></div>' +
+    '<div class="galt"><a id="sbgLocal">Vazhdo pa u identifikuar</a><a id="sbgHelp">Ndihmë</a></div></form>';
+}
+function sbGateForgotHtml(mail) {
+  return '<form class="gbox" novalidate><div class="gbrand">' + sbLogo('light', 196) + '</div>' +
+    '<h1>Ripërtërij fjalëkalimin</h1>' +
+    '<p class="gsub">Shkruaj emailin e punës. Nëse llogaria ekziston, dërgojmë një email me udhëzimet për fjalëkalimin e ri.</p>' +
+    '<label for="sbgFEmail">Email i punës</label><input id="sbgFEmail" name="email" type="email" autocomplete="username" spellcheck="false" placeholder="emri@kompania.al" value="' + esc(String(mail || '')) + '">' +
+    '<button class="gbtn" type="submit" id="sbgFOk">Dërgo udhëzimet</button>' +
+    '<div class="gerr" id="sbgFMsg" role="status" aria-live="polite"></div>' +
+    '<div class="galt"><a id="sbgFBack">← Kthehu te hyrja</a><a id="sbgFHelp">Ndihmë</a></div></form>';
+}
+function sbGateResetHtml() {
+  return '<form class="gbox" novalidate><div class="gbrand">' + sbLogo('light', 196) + '</div>' +
+    '<h1>Fjalëkalim i ri</h1>' +
+    '<p class="gsub">Zgjidh fjalëkalimin e ri për llogarinë tënde. Me të do të hysh menjëherë, pa email tjetër.</p>' +
+    '<label for="sbgP1">Fjalëkalimi i ri</label><input id="sbgP1" name="new_password" type="password" autocomplete="new-password" placeholder="të paktën 8 karaktere">' +
+    '<div class="gmeter" aria-hidden="true"><i id="sbgPM"></i></div>' +
+    '<label for="sbgP2">Përsërit fjalëkalimin</label><input id="sbgP2" name="confirm" type="password" autocomplete="new-password">' +
+    '<button class="gbtn" type="submit" id="sbgPOk">Ruaj fjalëkalimin</button>' +
+    '<div class="gerr" id="sbgPMsg" role="alert" aria-live="polite"></div>' +
+    '<p class="gtip">Llogaria: <b id="sbgPWho">—</b></p></form>';
+}
+function sbGateHelp() {
+  try {
+    openModal('<h3>Hyrja në AutoPilot</h3><p class="muted">Llogaritë e punës i krijon dhe u cakton rolet përgjegjësi i kompanisë. ' +
+      'Nëse nuk ke akses ose ke harruar fjalëkalimin, shtyp <b>Harrova fjalëkalimin?</b> te dera e hyrjes dhe ndiq emailin që merr. ' +
+      'Pa hyrje, faqja punon me të dhënat e ruajtura në këtë pajisje — ato nuk dërgohen askund.</p>');
+  } catch (e) { }
+}
+/** mesazhe për përdoruesin: pa akronime, pa anglisht, pa detaje instancash */
+function sbForgotCopy(v, detail) {
+  const t = {
+    sent: 'Nëse ky email ka llogari, ke marrë një email me udhëzimet. Kontrollo edhe folderin Spam.',
+    bademail: 'Kontrollo formatin e emailit (emri@kompania.al).',
+    wait: 'Kërkesa u dërgua disa herë njëri pas tjetrit. Prit një minutë e provo sërish.',
+    off: 'Ripërtëritja online s’është e hapur për këtë instancë. Kërko ndihmë nga përgjegjësi i kompanisë.',
+    noclient: 'S’mund të rifreskojmë hyrjen tani. Provo pas pak ose kontakto përgjegjësin e kompanisë.',
+    net: 'Kërkesa s’u dërgua dot. Kontrollo lidhjen dhe provo sërish.',
+    weak: 'Fjalëkalimi s’u pranua. Zgjidh një tjetër (të paktën 8 karaktere).',
+    ok: 'Fjalëkalimi u ndryshua.'
+  };
+  const base = t[v] || 'Diçka s’shkoi mirë. Provo sërish ose kontakto përgjegjësin e kompanisë.';
+  return base;
+}
+function sbAuthMsg(e) {
+  const m = String((e && e.message) || e || '');
+  if (/invalid login credentials|Invalid login/i.test(m)) return 'Email ose fjalëkalim i pasaktë.';
+  if (/not confirmed|confirm your email/i.test(m)) return 'Emaili s’është konfirmuar ende. Kontakto përgjegjësin e kompanisë.';
+  if (/rate|too many|twice/i.test(m)) return 'Shumë tentativa njëri pas tjetrit. Prit një minutë.';
+  if (/failed to fetch|network|load failed|timed out|ERR_/i.test(m)) return 'S’arrijmë te shërbyesi. Kontrollo lidhjen me internetin.';
+  if (/no match|not found|doesn't exist|does not exist/i.test(m)) return 'Kjo llogari s’gjendet në këtë instancë.';
+  return 'Hyrja s’u krye. Provo sërish ose kontakto përgjegjësin e kompanisë.';
+}
+const SB_RECOVER_HASH = '#/rikthim';
+function sbRecoverUrl() {
+  try { return String(location.origin || '') + String(location.pathname || '/') + SB_RECOVER_HASH } catch (e) { return SB_RECOVER_HASH }
+}
+/** fragmenti i lidhjes së rikthimit: #access_token=…&type=recovery (implicit) ose ?code=… (PKCE) */
+function sbRecoverInfo() {
+  let h = '', q = '';
+  try { h = String(location.hash || ''); q = String(location.search || '') } catch (e) { return null }
+  const g = (k, src) => { const m = new RegExp('[?&#]' + k + '=([^&#]*)').exec(src || ''); return m ? decodeURIComponent(m[1]) : '' };
+  const marker = /(^|[#&/])rikthim/.test(h) || /recovery|recover=1/.test(h + '&' + q);
+  const tok = g('access_token', h) || g('access_token', q);
+  const code = g('code', h) || g('code', q);
+  const isRec = /type=recovery/.test(h) || /type=recovery/.test(q);
+  if (!code && !(tok && isRec) && !(marker && tok) && !(marker && code)) return null;
+  return { kind: code ? 'code' : 'token', code: code || null, token: tok || null, email: g('email', h) || g('email', q) || '', redirect: sbRecoverUrl() };
+}
+function sbRecoverClean() {
+  window.__sbRecover = null;
+  let keep = '';
+  try {
+    keep = String(location.pathname || '/');
+    const q = String(location.search || '').replace(/([?&])code=[^&#]*/g, '$1').replace(/[?&]+$/, '').replace(/&&/g, '&');
+    if (q && q !== '?') keep += q;
+  } catch (e) { }
+  try {
+    if (typeof history !== 'undefined' && history.replaceState) { history.replaceState(null, '', keep); return 'replaceState' }
+  } catch (e) { }
+  try { location.hash = ''; } catch (e) { }
+  return 'hash';
+}
+function sbPassScore(p) {
+  const a = String(p || '');
+  let v = (a.length - 6) / 10;
+  if (/[A-Z]/.test(a)) v += 0.12;
+  if (/[a-z]/.test(a)) v += 0.08;
+  if (/[0-9]/.test(a)) v += 0.16;
+  if (/[^A-Za-z0-9]/.test(a)) v += 0.18;
+  if (/(.)\1{2,}/.test(a) || /^(0123|1234|abcd|qwer)/i.test(a)) v -= 0.2;
+  return Math.max(0, Math.min(100, Math.round(v * 100)));
+}
+function sbPassCheck(p1, p2, mail) {
+  const a = String(p1 || ''), b = String(p2 || '');
+  if (a.length < 8) return { ok: false, msg: 'Fjalëkalimi duhet të ketë të paktën 8 karaktere.' };
+  if (a !== b) return { ok: false, msg: 'Fjalëkalimet nuk përputhen.' };
+  if (mail && a.toLowerCase() === String(mail).toLowerCase()) return { ok: false, msg: 'Mos përdor emailin si fjalëkalim.' };
+  if (!/[0-9]/.test(a) && !/[^A-Za-z0-9]/.test(a)) return { ok: false, msg: 'Shto të paktën një numër ose një shenjë.' };
+  if (/^(password|fjalekalim|123456|qwerty)/i.test(a)) return { ok: false, msg: 'Ky fjalëkalim parashikohet lehtë. Zgjidh një tjetër.' };
+  return { ok: true, score: sbPassScore(a) };
+}
+async function sbForgotSend(email) {
+  const em = String(email == null ? '' : email).trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(em)) return { state: 'bademail' };
+  if (!sbCfg()) return { state: 'off' };
+  try {
+    const cl = await sbCli();
+    if (!cl || !cl.auth || !cl.auth.resetPasswordForEmail) return { state: 'noclient' };
+    const r = await cl.auth.resetPasswordForEmail(em, { redirectTo: sbRecoverUrl() });
+    const m = String((r && r.error && r.error.message) || '');
+    if (m) {
+      if (/rate|too many|twice/i.test(m)) return { state: 'wait', detail: m.slice(0, 90) };
+      if (/not found|doesn't exist|does not exist|signups not enabled|not exist|could not be sent|valid email address|smtp/i.test(m)) return { state: 'sent', email: em };
+      return { state: 'net', detail: m.slice(0, 90) };
+    }
+    window.__sbRecover = { at: Date.now(), email: em };
+    return { state: 'sent', email: em };
+  } catch (e) {
+    const m = String((e && e.message) || e);
+    if (/pa konfigurim/i.test(m)) return { state: 'off' };
+    if (/fetch|network|Failed to execute|ERR_/i.test(m)) return { state: 'net', detail: m.slice(0, 90) };
+    return { state: 'noclient', detail: m.slice(0, 90) };
+  }
+}
+async function sbResetApply(pass) {
+  const p = String(pass == null ? '' : pass);
+  if (p.length < 8) return { state: 'weak' };
+  if (!sbCfg()) return { state: 'off' };
+  try {
+    const cl = await sbCli();
+    if (!cl || !cl.auth) return { state: 'noclient' };
+    if (!cl.auth.updateUser) return { state: 'noclient' };
+    const r = await cl.auth.updateUser({ password: p });
+    if (r && r.error) return { state: 'weak', detail: String(r.error.message || '').slice(0, 90) };
+    if (r && r.data && r.data.user) window.__sbMe = { email: r.data.user.email, id: r.data.user.id };
+    try { if (cl.auth.refreshSession) await cl.auth.refreshSession() } catch (e) { }
+    window.__sbRecover = null;
+    return { state: 'ok' };
+  } catch (e) {
+    const m = String((e && e.message) || e);
+    if (/pa konfigurim/i.test(m)) return { state: 'off' };
+    return { state: 'net', detail: m.slice(0, 90) };
+  }
+}
+function sbGateView(v) {
+  if (typeof document === 'undefined' || !document.getElementById) return null;
+  const d = document.getElementById(SB_GATE_ID);
+  if (!d) return null;
+  const view = (v === 'forgot' || v === 'reset') ? v : 'login';
+  window.__sbGateView = view;
+  d.innerHTML = view === 'forgot' ? sbGateForgotHtml(window.__sbForgotMail) : view === 'reset' ? sbGateResetHtml() : sbGateHtml();
+  sbGateWire(view);
+  const f = document.getElementById(view === 'forgot' ? 'sbgFEmail' : view === 'reset' ? 'sbgP1' : 'sbgEmail');
+  if (f && f.focus) setTimeout(() => { try { f.focus() } catch (e) { } }, 60);
+  return view;
+}
+function sbGateWire(view) {
+  const at = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn };
+  at('sbgLocal', () => { window.__sbGateSkipped = true; sbGateHide(false); try { toast('Pa hyrje · të dhënat që shfaqen ruhen vetëm në këtë pajisje') } catch (e) { } });
+  at('sbgHelp', sbGateHelp);
+  at('sbgFHelp', sbGateHelp);
+  at('sbgForgot', () => sbGateView('forgot'));
+  at('sbgFBack', () => sbGateView('login'));
+  if (view === 'reset') {
+    const p1 = document.getElementById('sbgP1'), bar = document.getElementById('sbgPM'), who = document.getElementById('sbgPWho');
+    if (p1 && p1.addEventListener) p1.addEventListener('input', () => { const v2 = document.getElementById('sbgPM'); if (v2 && v2.style) v2.style.width = sbPassScore(p1.value) + '%' });
+    if (bar && bar.style) bar.style.width = '0';
+    if (who) who.textContent = (window.__sbMe && window.__sbMe.email) || (sbRecoverInfo() && sbRecoverInfo().email) || 'llogaria e punës';
+  }
+}
+async function sbGateSubmit(v) {
+  const view = (v === 'forgot' || v === 'reset') ? v : 'login';
+  const msgId = view === 'forgot' ? 'sbgFMsg' : view === 'reset' ? 'sbgPMsg' : 'sbgErr';
+  const btnId = view === 'forgot' ? 'sbgFOk' : view === 'reset' ? 'sbgPOk' : 'sbgGo';
+  const el = (id) => document.getElementById(id);
+  const val = (id) => String((el(id) || {}).value || '');
+  const say = (t, ok) => { const e = el(msgId); if (e) { e.textContent = String(t || '').slice(0, 240); e.className = ok ? 'gerr gok' : 'gerr' } };
+  const go = el(btnId);
+  if (go) go.disabled = true;
+  say('');
+  try {
+    if (view === 'forgot') {
+      const em = val('sbgFEmail');
+      const r = await sbForgotSend(em);
+      window.__sbForgotMail = String(em || '').trim();
+      say(sbForgotCopy(r.state, r.detail), r.state === 'sent');
+      if (r.state === 'sent' && go) go.textContent = 'Ridërgo';
+      return r;
+    }
+    if (view === 'reset') {
+      const mail = (window.__sbMe && window.__sbMe.email) || '';
+      const chk = sbPassCheck(val('sbgP1'), val('sbgP2'), mail);
+      if (!chk.ok) { say(chk.msg); return { state: 'weak' } }
+      const r = await sbResetApply(val('sbgP1'));
+      if (r.state === 'ok') { say(''); sbRecoverClean(); sbGateHide(true); try { render() } catch (e) { } try { toast('Fjalëkalimi u ndryshua') } catch (e) { } }
+      else say(sbForgotCopy(r.state, r.detail));
+      return r;
+    }
+    const r = await sbSignIn(val('sbgEmail'), val('sbgPass'));
+    sbGateHide(true);
+    try { render() } catch (e) { }
+    const n = Object.keys((r && r.rows) || {}).length;
+    try { toast(n ? 'Mirë se erdhe' : 'Mirë se erdhe. Kjo llogari s’ka kompani të lidhur — kontakto përgjegjësin e kompanisë.') } catch (e) { }
+    return r;
+  } catch (e) {
+    say(sbAuthMsg(e));
+    try { console.warn('[hyrja]', String((e && e.message) || e).slice(0, 200)) } catch (x) { }
+    return { state: 'error' };
+  } finally { if (go) go.disabled = false }
+}
+/** «reset» është e përkohshme: mbajtet vetëm sa ka lidhje rikthimi, jo si gjendje */
+function sbGateWant() {
+  if (sbRecoverInfo() || window.__sbRecover) return 'reset';
+  return window.__sbGateView === 'forgot' ? 'forgot' : 'login';
 }
 function sbGateShow() {
   if (typeof document === 'undefined' || !document.body) return false;
-  if (document.getElementById(SB_GATE_ID)) return true;
+  const view = sbGateWant();
+  if (window.__sbGateMounted) { sbGateView(view); return true; }
   sbGateCss();
   const d = document.createElement('div'); d.id = SB_GATE_ID;
-  d.innerHTML = sbGateHtml();
-
+  if (d.addEventListener) d.addEventListener('submit', (ev) => { ev.preventDefault(); sbGateSubmit(String(window.__sbGateView || 'login')) });
   document.body.appendChild(d);
-  const err = (m) => { const e = document.getElementById('sbgErr'); if (e) e.textContent = String(m || '').slice(0, 220) };
-  const go = document.getElementById('sbgGo');
-  d.addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    if (go) go.disabled = true;
-    err('');
-    try {
-      const r = await sbSignIn(document.getElementById('sbgEmail').value, document.getElementById('sbgPass').value);
-      sbGateHide(true);
-      const n = Object.keys((r && r.rows) || {});
-      try { render() } catch (e) { }
-      try { toast('U hyr' + (n.length ? ' · ' + n.map(k => k + '=' + r.rows[k]).join(' · ') : ' · 0 rreshta (kontullo anëtaresit në memberships)')) } catch (e) { }
-    } catch (e) { err((e && e.message) || e); if (go) go.disabled = false; }
-  });
-  const loc = document.getElementById('sbgLocal');
-  if (loc) loc.onclick = () => { window.__sbGateSkipped = true; sbGateHide(false); try { toast('Prototip lokal: të dhënat janë localStorage, pa RLS') } catch (e) { } };
-  const h = document.getElementById('sbgHelp');
-  if (h) h.onclick = () => { try { openModal('<h3>Hyrja në AutoPilot</h3><p class="muted">Llogaritë i krijon menaxheri i kompanisë (Supabase → Authentication → Users, ose invite me email). Roli përcaktohet nga <span class=mono>memberships</span>: owner, manager, accountant, cashier, warehouse, marketing — dhe të njëjtin rol e shikon edhe Edge Function-i edhe klienti Android. Pa sesion, faqja punon me të dhënat lokale.</p>') } catch (e) { } };
-  const em = document.getElementById('sbgEmail');
-  if (em) setTimeout(() => { try { em.focus() } catch (e) { } }, 60);
+  window.__sbGateMounted = true;
+  sbGateView(view);
   return true;
 }
 function sbGateHide(afterLogin) {
-  const d = typeof document !== 'undefined' ? document.getElementById(SB_GATE_ID) : null;
-  if (d && d.parentNode) d.parentNode.removeChild(d);
+  const d = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById(SB_GATE_ID) : null;
+  if (d && d.parentNode && d.parentNode.removeChild) d.parentNode.removeChild(d);
+  window.__sbGateMounted = false;
   if (afterLogin) window.__sbGateSkipped = false;
-  return !d;
+  return !window.__sbGateMounted;
 }
+/** shenja e gjallë e lidhjes (përdoret te shiriti i sipërm nga host-i) */
 /** shenja e gjallë e lidhjes (përdoret te shiriti i sipërm nga host-i) */
 function sbLiveBadge() {
   const st = sbStatus().realtime || { channels: 0, peers: 0 };
   const on = st.channels > 0;
-  return '<span id="sbLive" class="' + (on ? '' : 'off') + '"><i></i>' + (on ? ('live · ' + (st.peers || 1) + ' brenda') : 'pa rrjedhë') + '</span>';
+  return '<span id="sbLive" class="' + (on ? '' : 'off') + '"><i></i>' + (on ? ('live · ' + (st.peers || 1) + ' brenda') : 'pa lidhje') + '</span>';
 }
 
 function sbBoot() {
@@ -705,7 +910,7 @@ function sbBoot() {
     if (inj && typeof inj === 'object' && inj.url) { sbSet({ url: inj.url, anonKey: inj.anonKey, ready: inj.ready, source: 'window', autoload: inj.autoload }); return sbAutoload() }
     const inl = sbInlineCfg();
     if (inl) { sbSet({ url: inl.url, anonKey: inl.anonKey, ready: inl.ready, source: 'inline', autoload: inl.autoload }); return sbAutoload() }
-    if (!sbIsWeb()) { window.__sbBootInfo = { skipped: 'file:// · pa konfigurim (prototip offline)' }; return window.__sbBootInfo }
+    if (!sbIsWeb()) { window.__sbBootInfo = { skipped: 'file:// · pa konfigurim · vetëm në këtë pajisje' }; return window.__sbBootInfo }
     try { await sbFileCfg(); return sbAutoload() }
     catch (e) { window.__sbBootInfo = { skipped: String((e && e.message) || e).slice(0, 180) }; return window.__sbBootInfo }
   })();
@@ -733,37 +938,37 @@ function sbCard() {
   const badge = t => (sbOn(t) ? '<span class="tag t-cis">Supabase</span>' : '<span class="tag t-manual">lokale</span>');
   const tables = SB_TABLES.slice(0, 8).map(t => '<li>' + badge(t) + ' <span class="mono">' + t + '</span></li>').join('');
   return `<div class="card" style="margin:14px 0"><h3>Shtresa e të dhënave <span class="sub">kalimi lokal → cloud, hap pas hapi</span></h3>
-  ${st.configured ? `<div class="notice" style="border-left:3px solid var(--ok)">Lidhje e konfiguruar me <span class="mono">${esc(st.url)}</span> · ${st.ready.length} tabela në Supabase · burimi <span class="mono">${esc(String(st.source || 'dorë'))}</span>${st.sdkFrom ? ' · SDK <span class="mono">' + esc(String(st.sdkFrom)) + '</span>' : ''}${st.me ? ' · hyrë si <b>' + esc(String(st.me.email || st.me.id)) + '</b>' : ' · <b>pa sesion</b> → RLS jep 0 rreshta derisa të hash'}</div>` : '<div class="notice">Aktualisht gjithçka është <b>lokale</b> (localStorage). Engine-i i raporteve nuk ndryshon: Supabase përdoret vetëm për hidratare + shkrim.</div>'}
+  ${st.configured ? `<div class="notice" style="border-left:3px solid var(--ok)">Lidhje e konfiguruar me <span class="mono">${esc(st.url)}</span> · ${st.ready.length} grupe të dhënash në cloud · burimi <span class="mono">${esc(String(st.source || 'dorë'))}</span>${st.sdkFrom ? ' · SDK <span class="mono">' + esc(String(st.sdkFrom)) + '</span>' : ''}${st.me ? ' · hyrë si <b>' + esc(String(st.me.email || st.me.id)) + '</b>' : ' · <b>pa sesion</b> — të dhënat e kompanisë nuk lexohen derisa të hysh'}</div>` : '<div class="notice">Aktualisht punohet me të dhënat e kësaj pajisje. Raportet llogariten njësoj; cloud-i përdoret vetëm për lexim dhe shkrim të të dhënave.</div>'}
   <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
     <input id="sbEmail" placeholder="email i punës" autocomplete="username" style="flex:1 1 190px">
     <input id="sbPass" type="password" placeholder="fjalëkalimi" autocomplete="current-password" style="flex:1 1 160px">
     <button class="btn sm primary" id="btnSbIn">→ Hyr</button>
     <button class="btn sm ghost" id="btnSbOut">Dil</button>${st.web && !st.configured ? ' <button class=\"btn sm ghost\" id=\"btnSbFile\">Lexo ' + esc(SB_FILE) + '</button>' : ''}
-  <p class="muted" style="margin-top:6px">Hyrja thërret <span class="mono">auth.signInWithPassword</span> dhe hidrataret me të njëjtin JWT: lexohen vetëm rreshtat që RLS u jep rolit të këtij përdoruesi (e njëjta rrugë që do të përdorë <span class="mono">vision.ts</span>). Pa hyrje, <span class="mono">anon</span> nuk ka të drejta në <span class="mono">documents</span> — kjo është në qëllim.</p>
+  <p class="muted" style="margin-top:6px">Hyrja bëhet me llogarinë e punës; shihen vetëm të dhënat që roli yt lejohet t’i shohë. Për fjalëkalim të harruar përdor <b>Harrova fjalëkalimin?</b> te dera e hyrjes.</p>
   </div>
   <ul style="line-height:1.7;list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:2px 12px">${tables}</ul>
   <p class="muted" style="margin-top:4px">Kohë-real: ${st.realtime.channels ? `<span class="tag t-cis">● live</span> <b>${st.realtime.channels}</b> kanal(e) · <span class="mono">${esc(String(st.realtime.topic || ''))}</span> · ${st.realtime.tables.length} tabela ${st.realtime.peers ? ' · <b>' + st.realtime.peers + '</b> përdorues brenda' : ''}${st.realtime.last ? ' · i fundit <span class="mono">' + esc(st.realtime.last.type + ' ' + st.realtime.last.table) + '</span> ' + esc(st.realtime.last.at.slice(11, 19)) : ''}${st.realtime.errs && st.realtime.errs.length ? ' · <b>gabime:</b> ' + esc(st.realtime.errs.join(' | ')) : ''}` : '<span class="tag t-manual">◌ jo aktiv</span> — leximet vijin me kërkesa të thjeshta; ndizeni për sinkronizim midis përdoruesve'} <button class="btn sm ghost" id="btnSbRtOn">${st.realtime.channels ? '⟳ Rihyr' : '● Ndize'}</button>${st.realtime.channels ? '<button class="btn sm ghost" id="btnSbRtOff">◌ Ndalo</button>' : ''}</p>
   <p class="muted">Struktura: ${st.scope.source === 'bazë' ? `<span class="tag t-cis">☁ cloud</span> <b>${st.scope.companies}</b> kompani · <b>${st.scope.activities}</b> aktivitete · <b>${st.scope.warehouses}</b> magazina${st.scope.hidden ? ' · ' + st.scope.hidden + ' të fshehura nga RLS' : ''} · ndërruesi sipër punon me tenantët realë` : `<span class="tag t-manual">lokale</span> ${st.scope.companies} kompani të modelit ${st.scope.activities ? '· ' + st.scope.activities + ' aktivitete' : ''}`}${st.scope.error ? ' · <b>' + esc(String(st.scope.error)) + '</b>' : ''} <button class="btn sm ghost" id="btnSbScope">⟳ Faro strukturën</button></p>
   <p class="muted">Gjendja e lexuar: ${sn.docs} dokumente · ${sn.receipts} prurje · ${sn.moves} lëvizje · ${sn.articles} artikuj${st.hydrated ? ' (nga baza)' : ' (lokal)'}</p>
   <div class="row" style="gap:8px;flex-wrap:wrap">
-    <button class="btn sm primary" id="btnSbLoad">⟳ Faro nga Supabase</button>
-    <button class="btn sm ghost" id="btnSbCis">⇅ Sync CIS (Edge Function)</button>
-    <button class="btn sm ghost" id="btnSbTest">✓ Test RLS me 2 përdorues</button>
+    <button class="btn sm primary" id="btnSbLoad">⟳ Merr të dhënat nga cloud</button>
+    <button class="btn sm ghost" id="btnSbCis">⇅ Rifresko nga sistemi i faturave</button>
+    <button class="btn sm ghost" id="btnSbTest">✓ Verifico aksesin me 2 llogari</button>
   </div>
   <h3 style="margin-top:14px">Konfigurimi</h3>
   <textarea id="sbCfgTxt" class="mono" rows="4" style="width:100%;box-sizing:border-box">${esc(JSON.stringify({ url: st.url || 'https://<ref>.supabase.co', anonKey: '<anon>', ready: st.ready.length ? st.ready : ['documents', 'counterparties', 'articles', 'stock_movements'] }, null, 1))}</textarea>
   <div class="row" style="gap:8px;margin-top:6px"><button class="btn sm primary" id="btnSbSave">Ruaj konfigurimin</button><button class="btn sm ghost" id="btnSbOff">Hiq lidhjen</button></div>
-  <p class="muted" style="margin-top:8px">Konfigurimi ruhet në <span class="mono">localStorage</span> të këtij shfletuesi; të dhënat ekzistuese nuk prekën. Kur faqja hostohet (GitHub Pages), <span class="mono">./vendor/supabase-2.45.0.js</span> dhe <span class="mono">./autopilot.supabase.json</span> lexohen nga i njëjti repository — asnjë URL absolute, asnjë CDN i detyrueshëm.</p></div>`;
+  <p class="muted" style="margin-top:8px">Konfigurimi ruhet vetëm në këtë pajisje; të dhënat ekzistuese nuk preken. Kur faqja hostohet, lexohet edhe <span class="mono">./vendor/supabase-2.45.0.js</span> dhe <span class="mono">./autopilot.supabase.json</span>.</p>`;
 }
 function sbWire() {
   const on = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = () => fn().catch(e => toast('Supabase: ' + (e && e.message || e))) };
   on('btnSbRtOn', async () => { const R = await sbRtStart(); toast(sbRtStatus().channels ? 'Kohë-real: ' + sbRtStatus().channels + ' kanal(e) · ' + sbRtStatus().tables.length + ' tabela' : 'S’ka kompani për të dëgjuar (kontrollo memberships)'); render() });
-  on('btnSbRtOff', async () => { await sbRtStop(); toast('Kohë-real u ndal · leximet vazhdojnë normale'); render() });
-  on('btnSbLoad', async () => { const r = await sbLoad(); toast('U morën ' + Object.keys(r.rows || {}).map(k => k + '=' + r.rows[k]).join(' · ') || 'asnjë tabelë'); render() });
+  on('btnSbRtOff', async () => { await sbRtStop(); toast('Përditësimi automatik u ndal · të dhënat lexohen si më parë'); render() });
+  on('btnSbLoad', async () => { const r = await sbLoad(); toast('Të dhënat u përditësuan · ' + Object.keys(r.rows || {}).length + ' grupe'); render() });
   on('btnSbScope', async () => { const r = await sbLoadScope(); if (r.ok) { try { await sbRtStart() } catch (e) { } toast('Strukturë reale: ' + r.companies + ' kompani · ' + r.activities + ' aktivitete · ' + r.warehouses + ' magazina'); render() } else toast('Struktura: ' + (r.reason || 'pa të dhëna')) });
-  on('btnSbCis', async () => { const j = await sbCall('sync-cis', { scope: 'last_30d', company_id: S.companyId === 'all' ? null : S.companyId, autonomy: S.autonomy }); toast('CIS: ' + (j.inserted || 0) + ' të reja · ' + (j.updated || 0) + ' të përditësuara · ' + (j.review || 0) + ' në review'); if (sbOn('documents')) { await sbLoad(); render() } });
+  on('btnSbCis', async () => { const j = await sbCall('sync-cis', { scope: 'last_30d', company_id: S.companyId === 'all' ? null : S.companyId, autonomy: S.autonomy }); toast('Faturat nga kontabiliteti: ' + (j.inserted || 0) + ' të reja · ' + (j.updated || 0) + ' të përditësuara · ' + (j.review || 0) + ' në review'); if (sbOn('documents')) { await sbLoad(); render() } });
   on('btnSbTest', async () => {
-    openModal(`<h3>Testi i identitetit (2 përdorues)</h3><ol class="muted" style="padding-left:18px;line-height:1.8">
+    openModal(`<h3>Verifikim i aksesit (dy llogari)</h3><ol class="muted" style="padding-left:18px;line-height:1.8">
       <li>Krijo dy përdorues në Auth (Dashboard) dhe shto rreshta në <span class="mono">memberships</span>: njëri vetëm <span class="mono">c1</span>, tjetri <span class="mono">c2</span>.</li>
       <li>Me secilin, ekzekuto: <span class="mono">select count(*) from v_rpt_items;</span> → numrat duhet të jenë të ndryshëm.</li>
       <li>Provo shkrimin jashtë rol-it: <span class="mono">insert into documents(company_id,kind,source,status,issue_date,total_wo_vat,total) values (…)</span> me <span class="mono">kasier</span> → duhet 42501.</li>
@@ -773,15 +978,15 @@ function sbWire() {
   if (sv) sv.onclick = () => {
     try {
       const j = JSON.parse(document.getElementById('sbCfgTxt').value || '{}');
-      sbSet(j); toast('U ruajt: ' + sbStatus().ready.length + ' tabela nga Supabase'); render();
+      sbSet(j); toast('Konfigurimi u ruajt'); render();
     } catch (e) { toast('Konfigurim i pavlefshëm: ' + (e && e.message || e)) }
   };
   on('btnSbIn', async () => {
     const e = document.getElementById('sbEmail'), p = document.getElementById('sbPass');
-    if (!e || !String(e.value || '').trim()) { toast('Shkruaj email-in e punës'); return }
+    if (!e || !String(e.value || '').trim()) { toast('Shkruaj emailin e punës'); return }
     const r = await sbSignIn(e && e.value, p && p.value);
     const n = Object.keys(r.rows || {});
-    toast('U hyr si ' + ((r.user && r.user.email) || '?') + (n.length ? ' · ' + n.map(k => k + '=' + r.rows[k]).join(' · ') : ' · 0 rreshta (kontrollo memberships/RLS)'));
+    toast('Sesioni u hap' + (n.length ? ' · ' + n.length + ' grupe të dhënash' : ' · asnjë të dhënë për këtë llogari'));
     render();
   });
   on('btnSbOut', async () => { await sbSignOut(); toast('Diljet u bënë · të dhënat e marra mbeten në këtë skedë'); render() });

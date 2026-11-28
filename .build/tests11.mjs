@@ -704,8 +704,10 @@ await t('HOSTIM: kartela e Migrimit ka hyrjen, burimin dhe asnjë përshkrim sek
     const c = M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'sb_publishable_ABC', ready: ['documents'] });
     globalThis.window.__sbMe = { email: 'kontabilitet@autopilot.al', id: 'u9' };
     const h = M.sbCard();
-    for (const need of ['id="sbEmail"', 'id="sbPass"', 'id="btnSbIn"', 'id="btnSbOut"', 'burimi', 'hyrë si', 'signInWithPassword'])
+    for (const need of ['id="sbEmail"', 'id="sbPass"', 'id="btnSbIn"', 'id="btnSbOut"', 'burimi', 'hyrë si', 'Harrova fjalëkalimin?'])
       if (h.indexOf(need) < 0) throw new Error('mungon ' + need);
+    for (const jargon of ['signInWithPassword', 'localStorage', 'JWT', 'RLS', 'Edge Function', 'hidratare'])
+      if (h.indexOf(jargon) >= 0) throw new Error('kartela flet për arkitekturë: ' + jargon);
     if (h.indexOf('kontabilitet@autopilot.al') < 0) throw new Error('s’shfaq përdoruesin e hyrë');
     if (h.indexOf('sb_publishable_ABC') >= 0) throw new Error('textarea e rishfaq kyçin — duhet i mbuluar (redaktim me dorë)');
     if (h.indexOf('anonKey') < 0) throw new Error('textarea pa fushën anonKey');
@@ -945,7 +947,7 @@ await t('HOSTIM: porta e hyrjes (markë + fusha + gjendje gabimi) dhe shenja liv
   if (st && /!important/.test(st.textContent || '')) throw new Error('CSS me !important');
   // shenja live: dy gjendjet
   const off = M.sbLiveBadge();
-  if (off.indexOf('class="off"') < 0 || off.indexOf('pa rrjedhë') < 0) throw new Error('badge pa kanal: ' + off);
+  if (off.indexOf('class="off"') < 0 || off.indexOf('pa lidhje') < 0) throw new Error('badge pa kanal: ' + off);
   // forma e gjendjes është ajo që shkruan vetë shtresa: kanale/objekte, jo numra
   globalThis.window.__sbRt = { channels: [{ n: 1 }, { n: 2 }], companies: ['c1', 'c2'], peers: ['a@x.al', 'b@x.al', 'c@x.al'], dirty: 1, last: { at: '2026-11-27T10:00:00.000Z', company: 'c1', table: 'documents', type: 'INSERT' }, errs: [], timer: 0, watch: 0 };
   const on = M.sbLiveBadge();
@@ -1045,7 +1047,7 @@ await t('SB: hidratare reale + çdo pamje — asnjë pamje e bardhë kur company
     if (!/☁ 2 tenantë/.test(sc.innerHTML)) throw new Error('opsioni i grupit: ' + sc.innerHTML.slice(0, 120));
     if (!/Demo Retail sh\.p\.k\./.test(sc.innerHTML)) throw new Error('emri real s’shfaqet: ' + sc.innerHTML.slice(0, 160));
     if (sc.value !== C2) throw new Error('vlera e ndërruesit: ' + sc.value + ' ≠ ' + C2);
-    if (!/Tenantët vijnë nga tabela/.test(String(sc.title || ''))) throw new Error('title: ' + sc.title);
+    if (!/Kompanitë vijnë nga regjistri i kompanive/.test(String(sc.title || ''))) throw new Error('title: ' + sc.title);
     const subt = String(document.getElementById('subtitle').textContent || '');
     if (!/Demo Retail sh\.p\.k\./.test(subt)) throw new Error('nëntitulli nuk merr emrin real: ' + subt);
     if (/Grupi LALA/.test(subt)) throw new Error('nëntitulli mban emrin e modelit: ' + subt);

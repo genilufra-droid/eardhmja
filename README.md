@@ -307,14 +307,44 @@ Burimi: `.build/nina.js` (17 611 kark) + instaluesi `.build/install-nina.py` (`-
 presentë + moduli 1:1 me burimin; hyrja „🤖 Asistenti AI‟ në menu shënohet `hidden:1` nga
 instaluesi, por kodi i pamjes mbetet dhe thirret nga chip-i `⤢ Pamje e plotë`).
 
+## 3g. Hyrja: pa shënime ndërtuesi dhe me «Harrova fjalëkalimin» (§14)
+
+Rregulli i tekstit: **në pamjet e biznesit s'shkruhet asnjë fjalë arkitekture** — pa «JWT»,
+«RLS», «localStorage», «Supabase», «Edge Function», «prototip» dhe pa negociata projekti
+(«Ti: kërko tokenin», «Vercel kur të vijë momenti»). Termat teknikë që administratorit i duhen
+vërtet (URL, `anonKey`, lista e tabelave) mbeten vetëm në kartelën e konfigurimit; pjesa tjetër
+shkruhet si flet njeriu: „Hyrja bëhet me llogarinë e punës; shihen vetëm të dhënat që roli yt
+lejohet t'i shohë‟. Karta e hyrjes ka tani: nëntitull 1 rreshti, email + fjalëkalim,
+`Harrova fjalëkalimin?`, `Vazhdo pa u identifikuar`, `Ndihmë` — pa footer shpjegimesh.
+
+Kur harron fjalëkalimin (vetë-shërbyese, pa telefonatë):
+
+| Hapi | Ç'bën app-i | Ç'shikon përdoruesi |
+| --- | --- | --- |
+| 1 | `Harrova fjalëkalimin?` → `sbGateView('forgot')` në të njëjtën kartë | fusha e emailit + „Dërgo udhëzimet‟ + „← Kthehu te hyrja‟ |
+| 2 | `sbForgotSend()` → `resetPasswordForEmail(email, { redirectTo: origin+pathname+'#/rikthim' })`; email normalizohet; pa konfigurim s'bëhet asnjë kërkesë | „Nëse ky email ka llogari, ke marrë një email me udhëzimet. Kontrollo edhe folderin Spam.‟ |
+| 3 | ç'do gabim ekzistence/SMTP kthehet si **e njëjta** përgjigje (pa zbuluar nëse llogaria ekziston); `rate limit` → „Prit një minutë‟ | asnjë "user not found", asnjë anglisht |
+| 4 | lidhja e emailit (`#type=recovery&access_token=…` ose `#/rikthim?code=…`) e hap dera direkt `sbGateResetHtml()` | „Fjalëkalim i ri‟ + matësi i fortësisë + „Përsërit fjalëkalimin‟ |
+| 5 | `sbPassCheck` (≥8, përputhje, s'është email, jo fjalë e parashikueshme) → `sbResetApply` → `updateUser({password})` + `refreshSession()` | „Fjalëkalimi u ndryshua‟ dhe hyn direkt brenda |
+| 6 | `sbRecoverClean()` me `history.replaceState` | asnjë `access_token`/`code` në URL ose në historik |
+
+Rregulla shtesë: fjalëkalimi nuk shkruhet kurrë në HTML (as si `value=`) dhe tokeni nuk futet
+në DOM; kërkesa e app-it (≥8) është më e rreptë se e shërbyesit (`password_min_length = 6`),
+prandaj s'ka refuzime të papritura. *Live:* `POST /auth/v1/recover` me `redirect_to`-n tonë
+kthen `200 {}` si për email ekzistues ashtu dhe për jo-ekzistues (matet në
+`supabase/DEPLOY-LOG.md` §52); emails deri tani shkojnë vetëm te pronari i projektit
+(`smtp_host = null`) — hapi i mbetur është SMTP në panelin e Auth.
+
 ## 4. Kontrolli (para çdo shtytjeje)
 
 ```bash
-node tests/proto-test.mjs                     # 575 pika (§12 + §13 të futsura)
+node tests/proto-test.mjs                     # 590 pika (§12 + §13 + §14 të futsura)
 node .build/pdf-geo-check.mjs                 # gjeometria e PDF-ve të modeleve: 6/6 pastër
 python3 .build/install-fiskmodels.py --check   # moduli §12 1:1 me .build/fiskmodels.js
 python3 .build/install-nina.py --check         # moduli §13 (Nina) 1:1 me .build/nina.js
-python3 .build/splice-tests.py                 # rigjenero testet nga .build/tests{7,9,10,11,14,15,16}.mjs
+python3 .build/install-copy.py --check         # §14: 0 gjurmë zhvilluesi në faqe · fraqet e reja ×1
+python3 .build/reinstall-seam.py               # ripërsërit .build/sbseam.js (derë + rikthim) → index.html
+python3 .build/splice-tests.py                 # rigjenero testet nga .build/tests{7,9,10,11,14,15,16,17}.mjs
 DEMO_PW='…' node .build/realtime-tenant.mjs  # 14 pohime kohë-real (kanale + izolim tenantësh)
 DEMO_PW=$(cat /tmp/demopw) node .build/scope-live.mjs  # 32 pohime: ndërrues + ndarja e rreshtave + shkrim real në cloud
 DEMO_PW=$(cat /tmp/demopw) node .build/cash-live.mjs   # 16 pohime live: `cash_days` (RLS/role) + NIVF numerik nëpër REST

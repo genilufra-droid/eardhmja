@@ -1,17 +1,24 @@
-# Gjendja pas §12 + §13 (2026-11-28) — lokalë = `git log -1` (i pari i pashtypur), remote `d246a52`
+# Gjendja pas §12 + §13 + §14 (2026-11-28) — lokalë = `git log -1` (i pari i pashtypur), remote `d246a52`
 
 ## E mbyllur
 - **§12 — dy modelet zyrtare të faturës tatimore** (vetëfaturim Self Care + dokument i
   Platformës Qendrore, shitje **dhe** blerje): `.build/fiskmodels.js` (22 377 bait) inline në
   `index.html` me `.build/install-fiskmodels.py`; `node .build/pdf-geo-check.mjs` → **6/6
   pastër**; pohimet te blloku §15 i testeve (`python3 .build/install-fiskmodels.py --check`).
+- **§14 — teksti i faqes pa shënime ndërtuesi + «Harrova fjalëkalimin?»** (dera e hyrjes,
+  kartela e Migrimit, `vMigrate`, tooltip-e, Nina): `.build/sbseam.js` (derë + `sbGateView`,
+  `sbForgotSend`, `sbRecoverInfo`, `sbRecoverClean`, `sbPassCheck`, `sbResetApply`) +
+  `.build/install-copy.py` (idempotent · `--check`: 8 fraze të reja ×1 + 15 të vjetra larg).
+  Rikthimi: email → `#/rikthim` → fjalëkalim i ri → `updateUser` → `history.replaceState`
+  (pa token në URL); pa zbulim ekzistence (provë live: `POST /auth/v1/recover` → `200 {}` si
+  me email ekzistues ashtu jo); `rate_limit_email_sent = 2/orë`. **E hapur:** `smtp_host = null`.
 - **§13 — Nina** (asistentja në cepin e poshtëm djathtas mbi ç'do pamje, me 12 veprime reale):
   `.build/nina.js` inline me `.build/install-nina.py` (10 shenjues ×1 · 1:1 · rib-xhirrimi +0),
   hyrja „🤖 Asistenti AI‟ `hidden:1`, hook `ninaSync()` te `render()`, boot `ninaMount()` **pas**
   bllokut `hashchange`; pohimet te blloku §16 (16 pika).
-- `index.html` **510 895 kark · 518 098 bait · 5 631 rreshta** (§12 + §13; `node --check` mbi
-  `<script>` → OK). §12 + §13 + dokumentet komituan lokalisht (21 skedarë ·
-  +2 965/−326); **shtytja te GitHub dhe
+- `index.html` **521 615 kark · 528 991 bait · 5 833 rreshta (wc -l)** (§12 + §13 + §14; `node --check`
+  mbi `<script>` → OK). §12 + §13 komituan si `21 skedarë · +2 966/−326`; §14 + dokumentet
+  vijnë në commit-in pasues; **shtytja te GitHub dhe
   rindërtimi i Pages janë të hapura** (duhet token i ri fine-grained `Contents:write`+`Pages:write`).
 - 8 breshkat e `EASYPOS-MODELET.md` §10 janë të zbatuara: app-i (para §12: 465 629 kark ·
   5 003 rreshta, 19 nën-ndryshime me `.build/patch-market.py`) + struktura
@@ -25,7 +32,8 @@
 ## Kontrolli që duhet ribërë pas çdo ndryshimi
 ```
 python3 .build/reinstall-seam.py && python3 .build/splice-tests.py
-node tests/proto-test.mjs                     # 575 pika: 575 kaluan / 0 dështuan
+node tests/proto-test.mjs                     # 590 pika: 590 kaluan / 0 dështuan
+python3 .build/install-copy.py --check        # §14: asnjë gjurmë zhvilluesi në faqe · fraqet e reja ×1
 node .build/pdf-geo-check.mjs                 # gjeometria e PDF e modeleve: 6 dokumente · 0 anormale
 python3 .build/install-fiskmodels.py --check  # §12 1:1 me .build/fiskmodels.js (8 shenjues)
 python3 .build/install-nina.py --check        # §13 1:1 me .build/nina.js (10 shenjues)
@@ -73,6 +81,17 @@ node .build/cashday-live.mjs                  # live: 12/12 (veprim i app-it -> 
    kërkohet. Faqja e publikuar ende është 465 629 bait — §12/§13 s'janë shtyer.
 
 ## Kurthe që s'duhet përsëritur
+- **Zëvendësimi i një RRESHTI brenda template-literal**: rreshti i fundit i `sbCard()` mbaronte
+  me `</p>`;`; e zëvendësova me një rresht të ri pa `` ` ``+`; → template i pamylluar, dhe
+  gabimi u shfaq 20 rreshta më larg (`Unexpected identifier 'i'`). Pas ç'do zëvendësimi
+  rreshtash: `node --check` mbi të gjithë `<script>`-in (e kap menjëherë).
+- **`EX_NEW` pa presje në hyrje** bashkon tokenët fqinjë (`SB_AUTO_MAP` + `"NINA"` →
+  `SB_AUTO_MAPNINA`); `ast.parse` s'e kap — vetëm xhirrimi.
+- **Shqipja me `’` brenda stringjeve**: titujt e testeve me `'` të drejtë (`s'bëhet`) thyenin
+  sintaksën; në `.build/tests*.mjs` përdor vetëm `’`. Kontroll: `node --check .build/testsNN.mjs`
+  para `splice-tests.py`.
+- **`placeholder` s'lexohet si tekst**: testi që stripon tagjet (`txt()`) s'mund të kërkojë
+  udhëzimet që jepen si `placeholder` — ato maten në markup, tek i pastri vetëm përmbajtja.
 - **PDF**: `gap` te `{t:'text'}` **s'është** shtesë mbi `lh` (`y -= (it.gap || (lh+1))`) →
   `gap ≥ size + 6`; `pdfDoc` pa `wrap:true` nuk e mbështell kurrë tekstin (mbi ~608 pt del
   jashtë marinas); koka 2-rreshtore e tabelës kërkon `headUp` + `perHead` (p.sh.

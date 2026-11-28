@@ -155,7 +155,7 @@ function ninaToggle(v) {
 }
 function ninaStatus() {
   const c = ninaContext();
-  return (NINA.busy ? 'po shkruan…' : 'online') + ' · ' + c.n + ' dokumente · pa rrjet'
+  return (NINA.busy ? 'po shkruan…' : 'online') + ' · ' + c.n + ' dokumente'
 }
 /* ---------- pamja ---------- */
 function ninaBub(m, mi) {

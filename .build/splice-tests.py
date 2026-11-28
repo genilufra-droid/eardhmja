@@ -32,7 +32,10 @@ EX_NEW = ["pdfDoc", "SCOPE_TXT", "voiceCfg", "voiceSet", "voiceScript", "speak",
           "NINA", "NINA_CSS", "NINA_ACTIONS", "NINA_STARTERS", "ninaKey", "ninaThread", "ninaLate",
           "ninaFocus", "ninaContext", "ninaNextCompany", "ninaNextActivity", "ninaPdf", "ninaAsk",
           "ninaAskNow", "ninaSay", "ninaGreet", "ninaToggle", "ninaStatus", "ninaBub", "ninaCopy",
-          "ninaRetry", "ninaAct", "ninaMic", "ninaHtml", "ninaInner", "ninaPaint", "ninaSync", "ninaMount", "LS_KEY", "TODAY",]
+          "ninaRetry", "ninaAct", "ninaMic", "ninaHtml", "ninaInner", "ninaPaint", "ninaSync", "ninaMount", "LS_KEY", "TODAY",
+          "sbGateForgotHtml", "sbGateResetHtml", "sbGateView", "sbGateWire", "sbGateSubmit", "sbGateHelp",
+          "sbForgotCopy", "sbAuthMsg", "sbRecoverUrl", "sbRecoverInfo", "sbRecoverClean", "sbPassScore",
+          "sbPassCheck", "sbForgotSend", "sbResetApply", "SB_RECOVER_HASH",]
 src = '\n'.join(L)
 if EX_ANCHOR not in src:
     print('splice: anchori i EXPORTS s’u gjet'); sys.exit(2)
@@ -76,8 +79,8 @@ if len(uniq) != len(names):
 A = next(k for k, l in enumerate(L) if '============ 8. EKSPORTE' in l)
 B = next(k for k, l in enumerate(L) if l.startswith('fs.unlinkSync(tmp);'))
 parts = []
-for f in ('tests7.mjs', 'tests9.mjs', 'tests10.mjs', 'tests11.mjs', 'tests14.mjs', 'tests15.mjs', 'tests16.mjs'):
+for f in ('tests7.mjs', 'tests9.mjs', 'tests10.mjs', 'tests11.mjs', 'tests14.mjs', 'tests15.mjs', 'tests16.mjs', 'tests17.mjs'):
     parts += open('/home/user/.build/' + f, encoding='utf-8').read().rstrip('\n').split('\n')
 L[A:B] = parts
 open(run, 'w', encoding='utf-8').write('\n'.join(L))
-print('splice: %d..%d ← tests7+9+10+11+14+15+16 → %d rreshta gjithsej' % (A + 1, B, len(L)))
+print('splice: %d..%d ← tests7+9+10+11+14+15+16+17 → %d rreshta gjithsej' % (A + 1, B, len(L)))

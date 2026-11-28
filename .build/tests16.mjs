@@ -3,7 +3,7 @@
    ndan të njëjtën fijë me pamjen e vjetër (S.chat[chatKey()]) dhe ç'do chip thërret një
    VEPRIM të vërtetë të app-it. Testet lexojnë HTML-në e gjeneruar nga funksionet reale
    (ninaHtml/ninaBub/ninaGreet), ndryshimet që veprimet bëjnë në gjendje, dhe burimin e
-   modulit (offline / print-mode / pa rrjet). */
+   modulit (offline / print-mode / pa rrjet të brendshëm). */
 
 const NINA = M.NINA;
 const f16app = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
@@ -35,10 +35,10 @@ await t('NINA: Butoni në cep (fab) me avatar + emër; paneli hapet me ninaToggl
   return 'ok: mbyllur ' + closed.length + ' kark (fab) · hapur ' + open.length + ' kark (panel+dialog) · CSS 2 rregulla';
 });
 
-await t('NINA: koka ka avatar, emrin, statusin „online‟ dhe numrin e dokumenteve (pa rrjet)', () => {
+await t('NINA: koka ka avatar, emrin, statusin „online‟ dhe numrin e dokumenteve', () => {
   NINA.open = true;
   const c = M.ninaContext();
-  const h = f16need(f16view(), ['nina-head', '>Nina<', 'nina-live', 'online · ' + c.n + ' dokumente · pa rrjet'], 'koka');
+  const h = f16need(f16view(), ['nina-head', '>Nina<', 'nina-live', 'online · ' + c.n + ' dokumente'], 'koka');
   if (!h.includes('onclick="ttsToggle()"') || !h.includes('onclick="ninaToggle(false)"')) throw new Error('butonat e zërit/mbylljes mungojnë');
   if (/undefined|NaN/.test(h)) throw new Error('ka undefined/NaN në kokë: ' + (h.match(/.{0,50}(undefined|NaN)/) || [''])[0]);
   f16restore();
