@@ -40,7 +40,7 @@ def args():
 
 A = args()
 URL = A.get('url', DEFAULT_URL)
-SHOT = A.get('shot', '.build/proof/59-live-page.png')
+SHOT = A.get('shot', '.build/proof/59-live-nosession.png')
 
 STATUS_JS = """() => {
   const s = (typeof sbStatus === 'function') ? sbStatus() : null;
