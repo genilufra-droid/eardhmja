@@ -190,8 +190,10 @@ with sync_playwright() as pw:
         rec('rrëfimi vjen nga funksioni, jo nga ninaAsk lokalishte',
             'lokal+rrëfim' in str(v2.get('via')), v2.get('via'))
         rec('përgjigje me të dhëna NUK e lëviz pamjen pa pyetur',
-            base.get('view') == v2.get('view') and not v2.get('go'),
-            {'para': base.get('view'), 'pas': v2.get('view'), 'go': v2.get('go')})
+            base.get('view') == v2.get('view'), {'para': base.get('view'), 'pas': v2.get('view'), 'go': v2.get('go')})
+        rec('e njëjta përgjigje PROPONON pamjen përkatëse (st.go=vat)', v2.get('go') == 'vat', v2.get('go'))
+        pg.evaluate('() => { try { ntkCmd("jo") } catch (e) { } }')
+        pg.wait_for_timeout(500)
 
         pg.fill('#ntkIn', 'shto fature')
         pg.press('#ntkIn', 'Enter')

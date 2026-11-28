@@ -111,13 +111,21 @@ def main():
         okk = s == 200 and isinstance(a, dict) and a.get('intent') == want and (a.get('route') or a.get('needs'))
         rec('katalogu pa model → ' + want, okk, 'HTTP %s · intent=%s · route=%s' % (s, isinstance(a, dict) and a.get('intent'), isinstance(a, dict) and a.get('route')))
 
-    # cilësia e rrëfimit: emri i entitetit (jo data) dhe numra me格式 shqiptare
+    # cilësia e rrëfimit: emri i entitetit (jo data) dhe numra me format shqiptar
     for q, want in (('fitimi sipas aktiviteteve', 'Transport'), ('gjendja e stokut', 'Far')):
         s, j = call(url, key, FN, {'messages': [{'role': 'user', 'content': q}]}, tok)
         say3 = str((j or {}).get('say') or '') if isinstance(j, dict) else ''
         numra = bool(_re.search(r'\d{1,3}( \d{3})+(,\d+)?|\d+,\d{2}', say3))
         rec('rrëfim i lexueshëm → ' + q, s == 200 and want in say3 and numra,
             'say=„%s"' % say3[:126])
+
+    # propozimi i pamjes (si te Diella): përgjigja me të dhëna e OFRON pamjen, s'e detyron
+    s, j = call(url, key, FN, {'messages': [{'role': 'user', 'content': 'tvsh mujore'}]}, tok)
+    a6 = (j or {}).get('action') if isinstance(j, dict) else None
+    v6 = str(((j or {}).get('meta') or {}).get('via') or '') if isinstance(j, dict) else ''
+    rec('rrëfim + PROPOZIM pamjeje (route=vat · auto:false)',
+        s == 200 and isinstance(a6, dict) and a6.get('route') == 'vat' and a6.get('auto') is False and 'lokal+rrëfim' in v6,
+        'HTTP %s · action=%s · via=%s' % (s, a6, v6[:38]))
 
     bad = [r for r in rows if not r[1]]
     print('\n' + '=' * 64)
