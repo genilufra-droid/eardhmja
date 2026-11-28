@@ -1629,3 +1629,25 @@ marketing|menaxhere|pronare@autopilot.al`) s'janë të njohura — derisa të ve
 (c) `smtp_host = null` → pa SMTP, `mailer_autoconfirm` duhet `true` sa herë regjistrohen
 përdorues të rinj, përndryshe signup-i nuk mbyllet; (d) revokimi i tokenit GitHub (detyrë
 e përdoruesit); (e) faqja e publikuar ende shërben `a732066`, jo këtë raund.
+
+### 59a. Pas shtytjes: Edge Functions pa sekret shërbyes (28-11-2026, raundi i dytë)
+
+Matja tregoi një vonesë reale: `POST /functions/v1/assistant-sql` me JWT të vlefshëm
+përgjigjej `401 {"error":"JWT i pavlefshëm: auth 200: përdorues s'u gjet"}`. Shkaku:
+`SUPABASE_SERVICE_ROLE_KEY` në sekretet e projektit **s'është** kyç shërbyes (lista e
+`list_secrets` i kthen vlerat e mbuluara me hash; `SUPABASE_URL` = hash i URL-së dhe
+`CRON_SECRET` = hash i sekretit tonë u verifikuan me `sha256`, prandaj krahasimi ishte
+i mundur) — dhe connector-i refuzoi `create_secrets` me një JWT `eyJ…` si vlerë
+(„invalid_request · provider detail omitted"), siç duhet të bëjë një filtr sekretesh.
+
+Zgjidhja nuk kërkon sekret: `authorize()` në `_shared/auth.ts` tani verifikon identitetin
+**me klientin e përdoruesit** (`anon key` + `Bearer <jwt>` te `auth/v1/user`) dhe lexon
+`memberships` nën RLS-në e vet (rreshti i anësisë lejon leximin e tij); `adminClient()`
+mbetet vetëm për rrugën shërbyese (CRON_SECRET). Në `assistant-sql`, shkrimi i
+`audit_log` provohet së pari si përdorues dhe përgjigja tani mbart `audit: ok | refuzuar: …`
+(që gjendja të matet, pa heshtur).
+
+Artefaktet: `assets/fn/*.js` → 26 857 / 44 200 / 39 444 bait · `tsc pastër 3/3` ·
+`node --check 3/3` · 0 varësi të jashtme. Para kësaj raundi `--emit` kishte lënë trupat e
+vjetër (bashkimi ri-shkruhet vetëm nga `python3 .build/bundle-fn.py` pa flag) — receta e
+saktë është: `bundle-fn.py` → `--tsc` → `--emit` → `pages-export.py` → `deploy-fn.py <SHA>`.

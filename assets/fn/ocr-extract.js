@@ -323,8 +323,14 @@ async function authorize(req) {
     if (e.CRON_SECRET && raw === e.CRON_SECRET) {
         return { userId: null, isService: true, roles: {} };
     }
-    const sb = adminClient();
-    const { data, error } = await sb.auth.getUser(raw);
+    // Identiteti dhe anësia lexohen ME JWT-në e vetë përdoruesit (anon key + Bearer),
+    // jo me service key: `auth/v1/user` pranon ç'do key të vlefshme + tokenin e
+    // përdoruesit, ndërsa `memberships` ka politikë RLS ku rreshti vetë e lejon
+    // leximin e anësisë së tij. Kjo i bën funksionet të punojnë pa pasur nevojë
+    // për një sekret shërbyesi (që në këtë projekt s'ka vend ku të fihet).
+    const jwt = /^(?:[A-Za-z0-9_-]+\.){2}[A-Za-z0-9_-]+$/.test(raw) ? raw : '';
+    const sb = jwt ? userClient(jwt) : adminClient();
+    const { data, error } = await sb.auth.getUser(jwt || raw);
     if (error || !data?.user)
         throw new AuthError(401, 'JWT i pavlefshëm' + (error ? `: ${error.message}` : ''));
     const userId = data.user.id;

@@ -15,10 +15,11 @@ import os
 import sys
 import time
 
-for _base in ('/tmp/pwlibs', os.path.expanduser('~/.cache/pwlibs')):
+for _base in ('/home/user/.pwlibs', '/tmp/pwlibs', os.path.expanduser('~/.cache/pwlibs')):
     _libs = glob.glob(os.path.join(_base, '**', 'lib'), recursive=True) + glob.glob(os.path.join(_base, 'usr', 'lib', '*'))
+    _libs = [l for l in _libs if os.path.isdir(l)]
     if _libs:
-        os.environ['LD_LIBRARY_PATH'] = (os.environ.get('LD_LIBRARY_PATH', '') + ':' + ':'.join(_libs)).strip(':')
+        os.environ['LD_LIBRARY_PATH'] = (os.environ.get('LD_LIBRARY_PATH', '') + ':' + ':'.join(sorted(_libs))).strip(':')
         break
 
 from playwright.sync_api import sync_playwright  # noqa: E402
@@ -90,13 +91,20 @@ with sync_playwright() as pw:
                 errs.append('gate: ' + errtxt[:140])
                 break
             pg.wait_for_timeout(400)
-        pg.wait_for_timeout(2500)
-        for view in ('dash', 'vat', 'stock'):
+        # hydratarea: S.* mbushet pas JWT-së; presim scope-në «bazë» + rreshtat e parë
+        try:
+            pg.wait_for_function(
+                "() => { const s = (typeof sbStatus === 'function') ? sbStatus() : null;"
+                " return s && s.scope && s.scope.source === 'bazë' && s.hydrated; }", timeout=20000)
+        except Exception as e:  # noqa: BLE001
+            errs.append('pritja e hydratares: ' + str(e)[:80])
+        pg.wait_for_timeout(1200)
+        for view in ('dash', 'vat', 'stock', 'review'):
             try:
                 pg.evaluate("v => { try { go(v) } catch (e) {} }", view)
             except Exception:  # noqa: BLE001
                 pass
-        pg.wait_for_timeout(1200)
+        pg.wait_for_timeout(1500)
         rows = pg.evaluate("() => Array.from(document.querySelectorAll('table')).slice(0, 6).map(t => t.querySelectorAll('tbody tr').length)")
         gate = pg.evaluate("() => { const g = document.getElementById('sbGate'); return !!g && getComputedStyle(g).display !== 'none' }")
         after = dict(pg.evaluate(STATUS_JS) or {})

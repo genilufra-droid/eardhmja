@@ -198,9 +198,17 @@ Deno.serve((req: Request) => withCors(req, async (r) => {
   if (error) return json({ question, sql: plan.sql, why: plan.why, rejected: 'Postgres: ' + error.message }, 400);
   const rows = Array.isArray(data) ? (data as unknown[]) : [];
 
-  await adminClient().from('audit_log').insert({
-    actor: caller.userId, company_id: companyId, action: 'assistant.sql',
+  const auditRow = {
+    actor: caller.userId, company_id: companyId, action: 'assistant.sql' as const,
     payload: { question, sql: plan.sql, rows: rows.length, via, why: plan.why },
+  };
+  // Shkrimi i audit-it provohas me klientin e përdoruesit (RLS e lejon vetë
+  // regjistrimin e audit-it), dhe vetëm pastaj me atë shërbyes — në këtë mënyrë
+  // funksioni punon edhe kur projekti s'ka sekret shërbyesi.
+  const a1 = await user.from('audit_log').insert(auditRow);
+  const audit = a1.error ? await adminClient().from('audit_log').insert(auditRow) : a1;
+  return json({
+    question, sql: plan.sql, why: plan.why, via, rows: rows.slice(0, 200), count: rows.length,
+    audit: audit.error ? 'refuzuar: ' + audit.error.message : 'ok',
   });
-  return json({ question, sql: plan.sql, why: plan.why, via, rows: rows.slice(0, 200), count: rows.length });
 }));

@@ -53,3 +53,6 @@ __pycache__/
 
 # Sekrete vendosjeje (CRON_SECRET etj.) — ASNJËHERË në depo
 .build/.secrets/
+
+# libra rikutjeje për Chromium (të shkarkuar me dpkg-deb, jo pjesë e depos)
+.pwlibs/

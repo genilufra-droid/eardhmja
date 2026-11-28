@@ -20,7 +20,8 @@ Përdorimi (mjetet s'ruhen mes sesioneve në sandbox):
     for p in libxdamage1 libasound2t64 libatk1.0-0t64 libatk-bridge2.0-0t64 libatspi2.0-0t64 \
              libnspr4 libnss3 libxkbcommon0; do apt-get download "$p"; done
     mkdir -p /tmp/pwlibs && for f in /tmp/pwdeb/*.deb; do dpkg-deb -x "$f" /tmp/pwlibs; done
-    LD_LIBRARY_PATH=/tmp/pwlibs/usr/lib/x86_64-linux-gnu python3 .build/scan-e2e.py
+    LD_LIBRARY_PATH=~/.pwlibs/usr/lib/x86_64-linux-gnu python3 .build/scan-e2e.py
+    (scripti e ka si fallback: ~/.pwlibs, pastaj /tmp/pwlibs — njëra mjafton)
 Dalen:      .build/proof/16-scan-{empty,pdf,committed,photo,refused}.png
 """
 
@@ -30,8 +31,10 @@ import subprocess
 import sys
 import time
 
-if os.path.isdir('/tmp/pwlibs/usr/lib/x86_64-linux-gnu'):
-    os.environ['LD_LIBRARY_PATH'] = ('/tmp/pwlibs/usr/lib/x86_64-linux-gnu:' + os.environ.get('LD_LIBRARY_PATH', '')).rstrip(':')
+for _lib in ('/home/user/.pwlibs/usr/lib/x86_64-linux-gnu', '/tmp/pwlibs/usr/lib/x86_64-linux-gnu'):
+    if os.path.isdir(_lib):
+        os.environ['LD_LIBRARY_PATH'] = (_lib + ':' + os.environ.get('LD_LIBRARY_PATH', '')).rstrip(':')
+        break
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROOF = os.path.join(ROOT, '.build', 'proof')
