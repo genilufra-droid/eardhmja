@@ -1270,3 +1270,77 @@ gjallë `HTTP 200 · 596 216 bait` dhe **sha256 identike** me lokalin; në faqe:
 në `/tmp/ghtok` (`umask 077`) dhe u `shred`-ua; **duhet revokuar** nga github.com/settings/tokens.
 Ky shënim është komendë vetëm lokalis (`c18ba3e`) — shtytja e radhës e merr
 për pas (dokumenti nuk prek faqen).
+
+## 56. §16 — skaneri lexon realisht dokumentin (foto + PDF, pa rrjet, pa mostra) · 28-11-2026
+
+**Ç'u kërkua**: „skanimi ocr duhet me inteligjent skano foto pdf lexo pa sql pa tekste pa asgje"
+dhe dy vendime nga pyetja: të **dy** motorët (lokal + cloud me zbritje automatike) dhe **mostrat
+hiqen krejt**.
+
+**Si u ndërtua** (të gjitha ndryshimet kalonin nëpër `.build/install-ocr.py` → `index.html`;
+asnjë redaktim manual i faqes):
+
+- `OCR_SRC` = 7 literalë `./assets/ocr/…` (pdf.js + worker · tesseract.js + worker + core SIMD ·
+  `eng`/`sqi` `.traineddata.gz`) + `OCR_DIR`; `cacheMethod:'none'`, `workerBlobURL:false`,
+  `corePath` te `.wasm.js`, `langPath` direktori. Motorët u vinçuan në depo
+  (`assets/ocr/` · 9.5 MB) dhe `PROVENANCE.txt` mban versionet + sha256 + lejet (Apache-2.0).
+  `OCR_ASSET` (rruga e vjetër me URL) hoq — `NEGATIVES` e ka ndalim.
+- PDF: `pdf.js` → nëse ka shtresë teksti, **pa OCR** (345 ms); nëse s'ka, rasterizim + tesseract.
+  Mbi 12 faqe lexohen faqet 1–12 + e fundit (për `Prodhimi i skedarit`; `OCR_PDF_MAX_PAGES = 12`). `ocrPdfLines()` rindërton
+  rreshtat nga `transform[5]` (y) dhe **bashkon qelizat me dy hapësira** — kufiri i kolonës.
+- Foto: tesseract ~6 s për 150 dpi me anëzim 0°; besueshmëria e motorit matet (`OCR.imgConf`).
+- Fushat: `name`/`nipt` sipas seksionit (Furnitori mban, Klienti mohohet; NIPT-i yni
+  `K94431401T` e kthen dokumentin në `sale`), `nr`+`data` brenda ±2 rreshtave, shumat nga
+  etiketat zyrtare DPT; IBAN me mod-97; NSLF/NIVF 32-hex/UUID.
+- Artikuj: `ocrItemsCol` + fallback `ocrItemsRow` (kur rreshtat e tabelës bashkohen) — pranon
+  vetëm `sasi × çmim = vlerë`, refuzon hash/UUID, dhe një artikull i dyfishuar nga faqet e
+  përsëritura eliminohet me Map.
+- Guard në `ocrCommit`: total 0 → **refuzim** me `Totali s'u lexua (0) — plotësoje ose ruaje si
+  skanim i papërpunuar`; `Ruaj si skanim i papërpunuar` kalon me `extraction.raw = 1`.
+- Regjistrimi: `status 'review'` + `extraction {sha256, engine, ms, fields_low, prompt_version
+  'v4', decided_by 'pending'}` + `audit`. Autopilot vetëm me `S.autonomy ≥ 2` ∧ conf ≥ 0.97 ∧
+  ∑ ✓ ∧ pa dyshime jashtë `{nslf, nivf, iban}` ∧ pa përplasje regjistri.
+- Cloud: `✨ Saktësi maksimale (cloud)` → `supabase/functions/ocr-extract` + `_shared/vision.ts`
+  (`OcrFields` · `REQUIRED = [nr, date, party_name, total]`); `sbCall` hidh kur `!res.ok` →
+  zbrit te lokalja. Pa sekrete në depo.
+- UI: **5 rregulla `.ocr-drop*`** që instaluesi i fut te `CSS_ANCHOR`
+  (`.build/install-ocr.py:203`) — nuk ka skedar CSS i vetëm; nav «Skanim & hyrje»; `Ctrl+V` për
+  imazh të kopjuar (`paste` vetëm kur `S.view === 'ocr'`); `textarea` **0** në §16.
+
+**Instaluesi** u përmirësua: anchor-at `/* ==== §16 · SKANIMI I DOKUMENTEVE` …
+`/* ---------- Sinkronizim CIS`; SENTINELS 20 · NEGATIVES 8 · 0 URL vetëm brenda §16 ·
+kufij përmasash (7 skedarë + `PROVENANCE.txt`) · `verify()` konfirmon ç'do simbol të deklaruar
+në faqe. `--force` dështonte te `app.rindex("/* ==== §16", …)` → u ndryshua në
+`app.find("/* ==== §16 · SKANIMI I DOKUMENTEVE")`. `README.md` i aseteve u fshi (pages-export
+ndalon `.md` në deploy-out) → `PROVENANCE.txt`.
+
+**Matjet e radhës**: `index.html` **634 700 kark · 643 706 bait · 7 406 rreshta**
+(sha256 `70de7aa9262da74f…`); §16 në faqe **55 443 kark · 916 rreshta · 0 SQL · 0 URL**;
+`node --check` OK; `proto-test` **612 · 612 ✓ · 0 ✗** (+3 pikë: artikuj nga kolonat e PDF-së,
+refuzimi i totalit 0, struktura e §16); `install-ocr --check` „skanim real, 0 mostra, 7/7 motorë
+lokalë"; `pdf-geo-check` 6/6; `pages-sim` + `pages-export` 18 skedarë · 10 469 790 kark ·
+0 rrjedhje.
+
+**Prova reale në Chromium** (`python3 .build/scan-e2e.py`, e papërsëritshme pa
+`pip install playwright pymupdf`): PDF 5-faqësh e gjeneruar me motorin e app-it
+(`node .build/mkocrsample.mjs`) → `pdf→text · 345–397 ms · ~4.4 k shkronja · 84 rreshta ·
+name/nipt/num/date/wo/vat/tot/nslf/nivf ✓ · ∑ ✓ · conf 0.90 · low [iban] · 1 artikull
+(10 × 141,60 = 1 416,00)` → regjistrimi **hyri** (`added 1`, `status 'review'`,
+`extraction {engine 'pdf→text', ms 358, fields_low [iban], prompt_version 'v4', decided_by
+'pending'}`, audit „Skanimi u dergua në radhën e përjashtimeve · 287/2026"); foto e së njëjtës
+faqe 150 dpi (1 241×1 754 · 149 824 bait) → `image→ocr · 6.2 s · 2 152 shkronja · conf 0.45 ·
+low [total,total_wo_vat,totals_arith] · f_wo/f_tot të kuq · added 0` (refuzohet me mesazh).
+**13 kërkesa lokale · 0 të jashtme · 0 gabime faqeje · pamja 1 775 kark · 0 `textarea` ·
+2 hyrje file (njëra me `capture="environment"`)**. Proof:
+`.build/proof/16-scan-{empty,pdf,committed,photo,refused}.png`.
+
+**Dy kurthat e punës që u mbyllën gjatë matjes**: (a) `.build/bisect.py` (skript i vjetër
+nhitës) e errështonte `bisect`-in e bibliotekës standarde — ç'do `python3 .build/scan-e2e.py`
+nga rrënja dështonte me `ImportError: cannot import name 'bisect_left'`; u riemërua në
+`.build/patch1-bisect.py`. (b) një `http.server` i vjetër mantej portin 8099 dhe shërbente një
+`index.html` të vjetër → `typeof go === "undefined"`. Tani `scan-e2e.py` e liridon portin
+vete (`fuser -k`) para se të nisë serverin.
+
+**E hapur**: `ocr-extract` s'është i deployuar (cloud zbret te lokalja); §16 s'është shtyrë online
+(faqja e publikuar ende te `a9a42a1`); tokeni GitHub duhet revokuar.
+

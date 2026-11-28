@@ -85,7 +85,10 @@ def main():
 
     need = ['index.html', 'vendor/supabase-2.45.0.js', 'vendor/26.supabase.js', 'autopilot.supabase.json',
             'assets/brand/autopilot-lockup-dark.png', 'assets/brand/autopilot-lockup-light.png',
-            'assets/brand/autopilot-mark.png', 'assets/brand/autopilot-mark-light.png', 'assets/brand/favicon-32.png', 'assets/brand/favicon-180.png']
+            'assets/brand/autopilot-mark.png', 'assets/brand/autopilot-mark-light.png', 'assets/brand/favicon-32.png', 'assets/brand/favicon-180.png'] + \
+           ['assets/ocr/' + f for f in ('tesseract.min.js', 'tesseract.worker.min.js', 'tesseract-core-simd-lstm.wasm.js',
+                                        'eng.traineddata.gz', 'sqi.traineddata.gz', 'pdf.min.js', 'pdf.worker.min.js', 'PROVENANCE.txt')]
+    # §16: motorët e skanimit duhet të publikohen — pa ta pamja punon vetëm me «Saktësi maksimale»
     bad = [f for f in need if not os.path.exists(os.path.join(OUT, f))]
     leaks = [r for r in copied if r.startswith('supabase/') or r.endswith('.sql') or r.endswith('-MODELET.md')
              or r.startswith('tests/') or r.startswith('.build')

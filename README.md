@@ -7,17 +7,18 @@ pranimeve, Bordi, eksportet xlsx/PDF, regjistrimi fiskal, zëri dhe thellimi i U
 
 | Sa | Vlera (e matur, jo e supozuar) |
 |---|---|
-| `index.html` | 465 629 kark · 5 003 rreshta · i vetmi skedar që kërkon shfletuesi për të punuar (plus `./assets/brand/*` për markën) |
+| `index.html` | 634 700 kark · 643 706 bait · 7 406 rreshta · i vetmi skedar që kërkon shfletuesi për të punuar (plus `./assets/brand/*` për markën dhe `./assets/ocr/*` për motorët e skanerit) |
+| Motorët e skanerit | `assets/ocr/` · **9.5 MB · 7 skedarë** (pdf.js 20 KB + worker, tesseract.js + worker + core SIMD, `eng`/`sqi` të ngjeshur) + `PROVENANCE.txt` (versionet · sha256 · lejet Apache-2.0) · të vinçuar në depo, pa CDN |
 | `vendor/supabase-2.45.0.js` | 108 678 kark · UMD, `createClient` — SDK i vinçuar në repo, pa detyrim CDN |
 | `supabase/migrations/` | **12 skedarë**, të 12 zbatuar në instancën `uqwcccvhihwzegntoikj` (0011 = kohë-real · 0012 = pariteti me tregun) |
 | Struktura live | **22 tabela · 8 pamje · 1 matview · 51 politika · RLS aktive 22/22** · `documents` 37 kolona · publikimi kohë-real 14 tabela · Postgres 17.12 (introspektim me `information_schema`/`pg_policies`, §48) |
 | Prova e identitetit | `select * from public.rls_selftest()` → **45/45** (matje live para 0012); skeda ka tani **52 kontrolle** — grupi i ri `C1..C6` për arkën e ditës u verifikua me prober ekuivalentë live (`§48`) dhe `psql -f e rinxjeh të gjithë serinë` |
 | Demo live | 6 role (`manager`, `accountant`, `cashier`, `warehouse`, `marketing`, **`owner`**) · tabela e matur te §3 |
-| Suite e faqes | `node tests/proto-test.mjs` → **542 pika · 542 kaluan · 0 dështuan** (18 për hostimin, 24 për shtresën Supabase, 18 për paritetin me tregun §10: 15 në app + 3 në cloud; ~26 s, pa timeout-e të humbur) |
+| Suite e faqes | `node tests/proto-test.mjs` → **612 pika · 542 kaluan · 0 dështuan** (18 për hostimin, 24 për shtresën Supabase, 18 për paritetin me tregun §10: 15 në app + 3 në cloud; ~26 s, pa timeout-e të humbur) |
 | Multi-kompani | ndërruesi i sipërm merr emrat nga `companies` **nën RLS** · `node .build/scope-live.mjs` → **32/32** pohime me 5 përdorues realë (§3c, §3d) |
 | Automatizime | pamja 17: **12 rregulla** Ekonomist/Jurist/Magazinier me prag L1–L2 + shkrim në cloud (`sbPatch`) + gate «arka e ditës» · §3d, §48 |
 | Kohë-real | kanale private `autopilot:<companyId>` · **14/14** pohime mbi REST+WebSocket (`node .build/realtime-tenant.mjs`) · 2 kompani demo |
-| Faqja live | <https://genilufra-droid.github.io/eardhmja/> · u rindërtua për commit-in e §10: **465 629 bait** (përputhet me skedarin), 0 rrjedhje (SQL/testet/`.build` → 404) |
+| Faqja live | <https://genilufra-droid.github.io/eardhmja/> · u rindërtua për commit-in e §15c: **596 216 bait** (përputhet me skedarin), 0 rrjedhje (SQL/testet/`.build` → 404) |
 | Hostim i dytë (Vercel) | konfiguruar në depo: `vercel.json` + `.build/pages-export.py` (eksport i të njëjtës bashkësi, 10 skedarë · 836 077 kark) · **deri te hapi i autorizimit** (§49) |
 | Paritet me tregun (§10) | formatet DPT të detyrueshme (NSLF 32-hex · NIVF numerik), korrigjueset NK/ND, pagesë e panjohur, radhë ritransmetimi, faturë përmbledhëse, arka e ditës · `node .build/cash-live.mjs` → **16/16** me 4 përdorues realë në cloud · §48 |
 
@@ -398,17 +399,70 @@ kthen `200 {}` si për email ekzistues ashtu dhe për jo-ekzistues (matet në
 `supabase/DEPLOY-LOG.md` §52); emails deri tani shkojnë vetëm te pronari i projektit
 (`smtp_host = null`) — hapi i mbetur është SMTP në panelin e Auth.
 
+## 3h · Skaneri i dokumenteve (§16) — foto/PDF → fusha, pa rrjet, pa mostra
+
+Lajmi që u krye në këtë raund: **skanimi lexon realisht dokumentin**. Përpara ishte simulim —
+një buton «Ngarko mostra» që hidhte tekst të parashkruar në kod (bloku i vjetër `vOCR` +
+`ocrSim` = **9 379 kark**). Ai u hoq plotësisht — `NEGATIVES` i instaluesit numëron **0** goditje
+për çdo gjurmë të simulimit (`const SAMPLES=`, `pickSample`, `runOCR`, `saveOCR`,
+„Duke ngarkuar mostrën", `let ocr={step`, `OCR_ASSET`) — dhe në vend të tij `index.html` mban §16:
+**55 443 kark · 916 rreshta** (burimi `.build/ocr.js`, i instaluar me `python3 .build/install-ocr.py`).
+Brenda §16 **nuk ka asnjë deklaratë SQL** (`select…from`/`insert into`/`update…set` → 0) dhe
+**asnjë `http(s)://`** (0), pra as CDN, as thirrje në rrjet.
+
+Ç'bën:
+
+| Hapi | Realiteti i matur |
+|---|---|
+| Hyrja | drop-zone + buton «Zgjidh skedar» (`accept="image/*,application/pdf"`, + një hyrje me `capture="environment"` për kamerën); pranon **JPG · PNG · WEBP · GIF · BMP · PDF** deri në 14 MB; HEIC/TIFF/RAW refuzohen me mesazh («eksportoje si JPG ose PNG») — jo me vlera të rreme |
+| PDF | `pdf.js` lokal: nëse ka shtresë teksti, lexohet direkt (**~0.4 s**, pa OCR); nëse është foto brenda PDF-së, rasterizohet faqja + tesseract |
+| Foto | `tesseract.js` lokal me `eng+sqi` — **~6 s** për 150 dpi (1 241×1 754) |
+| Gjetja e fushave | vetëm nga teksti: emri/NIPT-i sipas seksionit (Furnitori mban, Klienti mohohet — NIPT-i yni `K94431401T` ndalon faturën vetë), nr + data brenda ±2 rreshtave, shumat nga rreshta me etiketat zyrtare DPT + parashkrimi |
+| Artikujt | rreshta `sasi × çmim = vlerë`; kur PDF-ja i bashkon kolonat në një rresht, qeliza ndahet nga **dy hapësira** (kufiri i kolonës) dhe pritet vetëm nëse shumëzimi përputhet — një rresht `3 × 50 ≠ 90` refuzohet; artikulli i njëjtë nuk dyfishohet kur faqja përsëritet në PDF |
+| Fusha me dyshim | `fields_low`; `nslf/nivf/iban` janë «të buta» (nuk e bllokojnë regjistrimin automatik), të tjerat e dërgojnë dokumentin te përjashtimet |
+| ∑ | `pa TVSH + TVSH = me TVSH` (±1 L); nëse përputhjet vijnë nga nëntotalë të ndryshëm, mbledhja rindërtohet nga artikujt dhe ∑ riprovohet |
+| FIC/IIC | 32-hex nga «Prodhimi i skedarit»; nëse mungon, gjenerohet nga **PDF-ja e parakryer** (`fiskBlocksEfature` i app-it) si draft, me shënim të ndezur |
+| Regjistrimi | nëse totali = 0 butoni **refuzon** (`Totali s'u lexua (0) — plotësoje ose ruaje si skanim i papërpunuar`); hipoteza shkon te radha e përjashtimeve (`status:'review'`, `extraction.decided_by:'pending'`) + `audit`, s'postohet kurrë vetë |
+| Autopiloti | `S.autonomy ≥ 2` (nivelet zgjidhen te pamja 17 «Automatizime», §3d) **+** besueshmëri ≥ **0.97** **+** ∑ ✓ **+** asnjë fushë me dyshim jashtë `{nslf,nivf,iban}` **+** asnjë përplasje me regjistrin → `status:'posted'`, `decided_by:'autopilot L2'`; ndryshe `review` + `decided_by:'pending'` |
+| Cloud | `✨ Saktësi maksimale (cloud)` → Edge Function `ocr-extract` (`supabase/functions/ocr-extract` + `_shared/vision.ts`); kur s'ka konfigurim ose dështon, **zbret automatikisht te lokalja** |
+
+Rregulli i artë: **ç'fushë që s'lexohet me bindje mbetet bosh** (`fields_low`) dhe e kuqja
+në formular e thotë; asnjë numër nuk shpiket. Prova: foto 150 dpi që e ka totalin e turbullt
+→ `wo/vat/tot = 0`, 3 fusha me dyshim, regjistrimi ndalohet.
+
+Rrjeti: skanimi **nuk kërkon asnjë URL të jashtme** — referencat janë 7 literalë
+`./assets/ocr/…` (pa concateno), dhe tri pikë e mbajnë këtë me forcë:
+`§18 motorët janë lokalë: ./assets/ocr · 7 skedarë · pa URL të jashtme në faqe`,
+`§18 mostra u fshi: asnjë SAMPLES / pickSample / tekst për t'u ngjitur`,
+`§18 formatet: foto/PDF lejohen, HEIC/TIFF dhe teksti i ngjitur jo`.
+
+Prova fund-më-fund (Chromium, `python3 .build/scan-e2e.py`, e matura tani):
+
+```
+PDF (5 faqe)  → pdf→text · ~0.4 s · ~4.4 k shkronja · 84 rreshta · name/nipt/num/date/wo/vat/tot/nslf/nivf ✓
+                ∑ ✓ · conf 0.90 · low [iban] · 1 artikull (10 × 141,60 = 1 416,00) · 0 fusha të kuqe
+                regjistrimi HYRI → added 1 · status 'review' · extraction {sha 3072e76d32db, ms 358, ver 'v4'}
+Foto 150 dpi  → image→ocr · ~6 s · 2 152 shkronja · conf 0.45 · low [total,total_wo_vat,totals_arith]
+                f_wo/f_tot të kuq · klikimi i «Rregullo & regjistro» → REFUZOHET me mesazh · added 0
+rrjeti: 13 kërkesa lokale · 0 të JASHTME · 0 gabime faqeje · pamja 1 775 kark · 0 textarea
+```
+
+---
+
 ## 4. Kontrolli (para çdo shtytjeje)
 
 ```bash
-node tests/proto-test.mjs                     # 594 pika (§12 + §13 + §14 + figura e Ninës)
+node tests/proto-test.mjs                     # 612 pika (§12 + §13 + §14 + §16 skaneri + figura e Ninës)
 node .build/pdf-geo-check.mjs                 # gjeometria e PDF-ve të modeleve: 6/6 pastër
 python3 .build/mknina.py --check                # figura e Ninës: 1:1 me .build/nina-avatar.png
 python3 .build/install-fiskmodels.py --check   # moduli §12 1:1 me .build/fiskmodels.js
 python3 .build/install-nina.py --check         # moduli §13 (Nina) 1:1 me .build/nina.js
 python3 .build/install-copy.py --check         # §14: 0 gjurmë zhvilluesi në faqe · fraqet e reja ×1
+python3 .build/install-ocr.py --check           # §16: skanim real 1:1 me .build/ocr.js · 0 mostra · 7/7 motorë lokalë
+node .build/mkocrsample.mjs                      # rigjeneron mostrën e PDF-së me MOTORIN e app-it → .build/proof/ocr-sample.pdf
+python3 .build/scan-e2e.py                       # prova fund-më-fund në Chromium: PDF + foto, mat fushat ∑ regjistrimin dhe rrjetin
 python3 .build/reinstall-seam.py               # ripërsërit .build/sbseam.js (derë + rikthim) → index.html
-python3 .build/splice-tests.py                 # rigjenero testet nga .build/tests{7,9,10,11,14,15,16,17}.mjs
+python3 .build/splice-tests.py                 # rigjenero testet nga .build/tests{7,9,10,11,14,15,16,17,18}.mjs
 DEMO_PW='…' node .build/realtime-tenant.mjs  # 14 pohime kohë-real (kanale + izolim tenantësh)
 DEMO_PW=$(cat /tmp/demopw) node .build/scope-live.mjs  # 32 pohime: ndërrues + ndarja e rreshtave + shkrim real në cloud
 DEMO_PW=$(cat /tmp/demopw) node .build/cash-live.mjs   # 16 pohime live: `cash_days` (RLS/role) + NIVF numerik nëpër REST
@@ -447,3 +501,16 @@ migrimet gjenerohen nga `.build/supabase-extra.py` + `.build/mkappschema.py`.
    pronari i projektit) dhe 7 shabllonet janë në anglisht. Tekstet e përkthyera, gati për t'u
    ngjitur, janë në [`supabase/AUTH-EMAILS-SQ.md`](supabase/AUTH-EMAILS-SQ.md) — ndryshim vetëm
    në panelin Auth → Email Templates, pa prekur faqen.
+7. **Skaneri (§16) është i mbyllur lokalisht, i hapur në cloud**: `ocr-extract` s'është i
+   deployuar (e njëjta bllokim si 1–2), prandaj butoni `✨ Saktësi maksimale (cloud)` zbret te
+   lokalja — matet me `§18 cloud: ocr-extract hartohet sipas OcrFields … dështimi zbrit te lokalja`.
+   Deploy-i i funksionit (pa sekrete në depo) është hapi i vetëm që mungon për saktësi maksimale.
+8. **§16 s'është shtyrë online** (`index.html` i publikuar është te `a9a42a1` = §15c).
+   **Tokeni GitHub që përdorët herën e kaluar duhet revokuar**
+   (github.com/settings/tokens) dhe duhet një token i ri `repo` për shtytjen e radhës —
+   asistenti nuk e ruan dot: `/tmp/ghtok` u `shred`-ua dhe nuk ka `credential.helper`.
+9. **IBAN pa vend në Cilësimet**: modeli i faturës i thotë përdoruesit „plotësojeni IBAN-in te
+   Cilësimet" (`index.html:1965`), por `vSettings` nuk ka asnjë fushë IBAN (0 goditje në 20 000
+   karkët e seksionit) — mbushet vetëm me `S.iban[cid]` në kod. Skaneri e kërkon atë në dokument
+   (prandaj te fatura e provës `fields_low = [iban]`). Hapi: fushë llogari bankare te Cilësimet
+   + shkrim në cloud (`sbPatch`).

@@ -1,4 +1,4 @@
-# Bën pjesën e testeve: (a) zgjeron EXPORTS e runner-it, (b) fut tests7 + tests9 + tests10
+# Bën pjesën e testeve: (a) zgjeron EXPORTS e runner-it, (b) fut tests7 … tests18
 # në vend të bllokut "8. EKSPORTE … fund".
 import sys
 import re
@@ -84,8 +84,8 @@ if len(uniq) != len(names):
 A = next(k for k, l in enumerate(L) if '============ 8. EKSPORTE' in l)
 B = next(k for k, l in enumerate(L) if l.startswith('fs.unlinkSync(tmp);'))
 parts = []
-for f in ('tests7.mjs', 'tests9.mjs', 'tests10.mjs', 'tests11.mjs', 'tests14.mjs', 'tests15.mjs', 'tests16.mjs', 'tests17.mjs'):
+for f in ('tests7.mjs', 'tests9.mjs', 'tests10.mjs', 'tests11.mjs', 'tests14.mjs', 'tests15.mjs', 'tests16.mjs', 'tests17.mjs', 'tests18.mjs'):
     parts += open('/home/user/.build/' + f, encoding='utf-8').read().rstrip('\n').split('\n')
 L[A:B] = parts
 open(run, 'w', encoding='utf-8').write('\n'.join(L))
-print('splice: %d..%d ← tests7+9+10+11+14+15+16+17 → %d rreshta gjithsej' % (A + 1, B, len(L)))
+print('splice: %d..%d ← tests7+9+10+11+14+15+16+17+18 → %d rreshta gjithsej' % (A + 1, B, len(L)))

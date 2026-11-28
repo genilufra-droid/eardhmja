@@ -1,0 +1,57 @@
+<!doctype html><meta charset="utf-8"><title>test motori OCR</title>
+<script src="/assets/ocr/pdf.min.js"></script>
+<script src="/assets/ocr/tesseract.min.js"></script>
+<body><pre id="o">…</pre>
+<script>
+const log = []; const out = document.getElementById('o');
+const say = (...a) => { log.push(a.join(' ')); out.textContent = log.join('\n'); };
+(async () => {
+  const R = { ok: {}, err: null };
+  try {
+    /* A · pdf.js (lokal) mbi një PDF që e prodhua motori ynë */
+    if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/ocr/pdf.worker.min.js';
+    const t0 = performance.now();
+    const buf = await (await fetch('/.build/proof/ocr-sample.pdf')).arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+    let txt = '';
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const pg = await pdf.getPage(i);
+      const tc = await pg.getTextContent();
+      txt += tc.items.map(x => x.str).join(' ') + '\n';
+    }
+    R.ok.pdf = { pages: pdf.numPages, chars: txt.length, ms: Math.round(performance.now() - t0),
+      hasHeader: /Fatur/.test(txt), hasNum: /287\/2026|28[0-9]\/2026/.test(txt), hasVat: /TVSH/.test(txt),
+      head: txt.slice(0, 90) };
+    /* B · tesseract.js (plotësisht offline) mbi një imazh të vizatuar në canvas */
+    const c = document.createElement('canvas'); c.width = 1500; c.height = 620;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#111'; g.font = '600 34px Inter, Arial';
+    const lines = ['ALBA-FOOD SH.P.K.   NIPT K11524002R',
+      'FATURE TATIMORE Nr. 4471/2026',
+      'Date: 24.11.2026    Bleresi: LALA COMPANY',
+      'Djathe i bardhe   kg   22  x 620 = 13,640.00',
+      'Mish vici         kg   15  x 1150 = 17,250.00',
+      'Vlera pa TVSH                 34,790.00',
+      'TVSH 20%                        6,958.00',
+      'TOTAL                          41,748.00'];
+    lines.forEach((l, i) => g.fillText(l, 40, 60 + i * 62));
+    const t1 = performance.now();
+    const w = await Tesseract.createWorker('eng', 1, {
+      workerPath: '/assets/ocr/tesseract.worker.min.js',
+      corePath: '/assets/ocr/tesseract-core-simd-lstm.wasm.js',
+      langPath: '/assets/ocr/',
+      workerBlobURL: false,
+      cacheMethod: 'none'
+    });
+    await w.setParameters({ tessedit_pageseg_mode: '6' });
+    const { data } = await w.recognize(c);
+    R.ok.ocr = { ms: Math.round(performance.now() - t1), conf: Math.round(data.confidence),
+      words: data.text.trim().split(/\s+/).length,
+      hasNum: /4471/.test(data.text), hasNipt: /K11524002R/.test(data.text.replace(/\s/g, '')),
+      hasTotal: /41,748/.test(data.text.replace(/\s/g, ' ')), text: data.text.slice(0, 220) };
+    await w.terminate();
+  } catch (e) { R.err = String(e && e.message || e); }
+  window.__R = R; out.textContent = JSON.stringify(R, null, 1);
+})();
+</script>

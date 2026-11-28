@@ -1,0 +1,46 @@
+assets/ocr — motorët e leximit që shërbehen nga i njëjti deghë (pa CDN, pa rrjet)
+====================================================================================================
+Pamja «Skanim & hyrje» e lexon vetë skedarin që jep përdoruesi: pdf.js për tekstin e
+PDF-së dhe tesseract.js (eng+sqi) për fotot. Që faqja të mbajë rregullin e saj
+(«asnjë CDN, asnjë URL e jashtme gjatë punës offline»), motorët janë skedarë të
+depo-s, të thirrur me shteg relativ si ./assets/brand/*. Pra skanimi funksionon pa
+çelës, pa rrjet dhe pa gjurmë të dokumentit jashtë pajisjes.
+
+Përmasat dhe sha256 (u shkarkua 2026-11-28; kontrollo me:  cd assets/ocr && sha256sum *):
+
+  tesseract.min.js                        66,695 bait
+                                                   sha256 a8e29918d098b2b06e1012bdaeffb4aec0445c5d5654709023e0bd1f442a80e8
+                                                   unpkg.com/tesseract.js@7.0.0/dist/tesseract.min.js
+  tesseract.worker.min.js                123,724 bait
+                                                   sha256 aca1229639fc9907d86f96e825955a2b7c5716d17f3bc3acd71f9c7ab66181fc
+                                                   unpkg.com/tesseract.js@7.0.0/dist/tesseract.worker.min.js
+  tesseract-core-simd-lstm.wasm.js     3,938,656 bait
+                                                   sha256 18797eef96bab787636c40b53efaa445cf5ca1c97abd735c4fd8dc3d03652959
+                                                   unpkg.com/tesseract.js-core@6.1.2/tesseract-core-simd-lstm.wasm.js
+  eng.traineddata.gz                   2,952,873 bait
+                                                   sha256 45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91
+  sqi.traineddata.gz                     962,962 bait
+                                                   sha256 a84023c64e1c0910f8fddc25d13f2dbe1157ce2f478abb48adc8013de9b108f1
+  pdf.min.js                             320,004 bait
+                                                   sha256 5b5799e6f8c680663207ac5b42ee14eed2a406fa7af48f50c154f0c0b1566946
+                                                   unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js
+  pdf.worker.min.js                    1,087,212 bait
+                                                   sha256 feabdf309770ed24bba31a5467836cdc8cf639c705af27d52b585b041bb8527b
+                                                   unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js
+
+Lejet
+  tesseract.js 7.0.0                 Apache-2.0
+  tesseract.js-core 6.1.2 (WASM)     Apache-2.0
+  pdfjs-dist 3.11.174                Apache-2.0
+  @tesseract.js-data/eng 1.0.0        Apache-2.0 (tessdata, proj. tesseract-ocr)
+  @tesseract.js-data/sqi 1.0.0       Apache-2.0 (modeli shqip, forma 4.0.0_best_int)
+
+Shënime praktike të matura (Playwright: .build/ocr-harness.html, 2026-11-28)
+  · ngarkesa bëhet nga detyra ocrLoadScript() në faqe — pa <script src> të pararendur,
+    që faqja të mos bllokohet kur motorët s'përdoren;
+  · corePath duhet si shteg I PLOTË deri te tesseract-core-simd-lstm.wasm.js: forma
+    .wasm e vetme dështon, sepse loaderi bën importScripts() te skedari .wasm.js;
+  · langPath është direktoria (tesseract i bashkon vetë <lang>.traineddata.gz);
+  · cacheMethod:'none' + workerBlobURL:false, që rifreskimi të mos varet nga IndexedDB;
+  · matja e ngarkesës: 9.1 MB gjithsej, dhe përdoret vetëm kur hapet pamja e skanimit
+    (faqja vetë nuk kërkon këta skedarë në ngarkim).

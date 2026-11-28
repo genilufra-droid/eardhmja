@@ -746,7 +746,10 @@ await t('HOSTIM: simulimi i ndërtimit Pages botohet me 0 rrjedhje (python3 .bui
   for (const a of ['assets/brand/autopilot-lockup-light.png', 'assets/brand/favicon-32.png'])
     if (need.indexOf(a) < 0) throw new Error('asete pa pritur në listë: ' + a);
   if (/[A-Za-z0-9_.-]+\.sql/.test(out.split('── përjashtuar')[0])) throw new Error('SQL në bllokun e publikuar');
-  if (bytes < 400000 || bytes > 1400000) throw new Error('përmasa e faqes: ' + bytes);
+  // Bashkësia e publikuar = faqja (≈630 KB) + vendor (≈109 KB) + motorët e §16 (≈9.1 MB)
+  const idxB = fs.statSync(path.join(root, 'index.html')).size;
+  if (idxB < 400000 || idxB > 950000) throw new Error('index.html: ' + idxB + ' bait');
+  if (bytes < 400000 || bytes > 12000000) throw new Error('përmasa e faqes: ' + bytes);
   return 'ok: ' + n + ' skedarë · ' + bytes + ' kark · 0 rrjedhje · asetete markë ' + need.filter(x => x.startsWith('assets/')).length;
 });await t('HOSTIM: Vercel merr të njëjtën bashkësi me Pages (vercel.json + pages-export)', () => {
   const v = JSON.parse(sbRead('vercel.json'));
@@ -787,10 +790,16 @@ await t('HOSTIM: marka e faqes — asetete relative, favicon, rrëzim tekstual',
   for (const r of new Set(refs)) {
     const f = path.join(root, r.slice(2));
     if (!fs.existsSync(f)) throw new Error('mungon aseteti: ' + r);
+    if (fs.statSync(f).isDirectory()) throw new Error('referenca është dosje, jo skedar: ' + r);
     const b = fs.readFileSync(f);
-    if (b.slice(0, 8).toString('hex') !== '89504e470d0a1a0a') throw new Error('jo PNG: ' + r);
-    if (b.length < 400) throw new Error('PNG bosh: ' + r);
+    if (r.endsWith('.png')) {
+      if (b.slice(0, 8).toString('hex') !== '89504e470d0a1a0a') throw new Error('jo PNG: ' + r);
+      if (b.length < 400) throw new Error('PNG bosh: ' + r);
+    } else if (b.length < 1000) throw new Error('asetet ' + b.length + ' bait: ' + r);
   }
+  /* §16: motorët e skanimit thirren nga faqe me shteg relativ dhe duhet të ekzistojnë */
+  for (const e of ['tesseract.min.js', 'tesseract-core-simd-lstm.wasm.js', 'eng.traineddata.gz', 'sqi.traineddata.gz', 'pdf.min.js'])
+    if (!refs.some(x => x.endsWith('/' + e))) throw new Error('referenca mungon: assets/ocr/' + e);
   // favicon + apple-touch + theme-color te koka
   for (const need of ['rel="icon"', 'sizes="32x32" href="./assets/brand/favicon-32.png"', 'rel="apple-touch-icon"', 'name="theme-color" content="#0f3c36"'])
     if (src.indexOf(need) < 0) throw new Error('koka pa: ' + need);

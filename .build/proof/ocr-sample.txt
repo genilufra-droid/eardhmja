@@ -1,0 +1,177 @@
+Faturë Elektronike
+PLATFORMA QENDRORE E FATURAVE
+Shitës
+Emri: Green Life Company sh.p.k.
+Emri tregtar: Green Life Company sh.p.k.
+NIPT: M24404401R
+Adresa: Lushnje
+Qyteti dhe Kodi postar: Lushnje
+Shteti: Albania
+Personi i kontaktit: Fatjon R.
+Adresa elektronike: 
+INFORMACIONE TË FATURËS
+Kodi / Emri i llojit të faturës
+388 / Faturë tatimore
+Specifikimi i standardit
+urn:cen.eu:en16931:2017
+Lloji i Procesit
+P1 Faturimi i dërgesave të mallrave dhe shërbimeve kundrejt porosive të blerjes
+Faturë borxh i keq
+False
+TË DHËNAT E FATURËS
+Numri i faturës
+287/2026
+Data dhe ora e lëshimit të faturës
+26.11.2026 10:30
+Monedha e faturës
+ALL
+Data e fillimit të periudhës së faturimit
+26.11.2026
+Data e mbarimit të periudhës së faturimit
+26.11.2026
+Kodi i vendit të ushtrimit të veprimtarisë së biznesit
+ (ska kod në DPT për këtë kompani)
+Kodi i operatorit
+Fatjon R. (pa kod operatori)
+NIVF
+2fad4c2b-fe59-c3aa-d8ce-47eb1b41aafc
+NSLF
+86B8EC61653C05BF969C6B8F14B10CC3
+BLERËSI / KLIENTI
+Emri: Konsumator fundor (kesh)
+Emri tregtar: Konsumator fundor (kesh)
+NIPT: 
+Adresa: Tiranë
+Qyteti dhe Kodi postar: Tiranë
+Shteti: 
+Personi i kontaktit: 
+Adresa elektronike: 
+Për të gjitha informacionet dhe ndihmë kontaktoni: Drejtoria e Përgjithshme e Tatimeve · Numri i Telefonit: 0800 14 14
+E-Mail: einvoice_support@tatime.gov.al · Adresa: Rruga Gjin Bue Shpata, Tirana 1000, Albania
+AKSHI · Rr. Papa Gjon Pali i II, Nr 3, Tirana 1003 · Numri i Telefonit: +355 422 77750 · E-Mail: einvoice_support@akshi.gov.al · faqja 1/5
+ARTIKUJT E FATURËS
+Nr.
+Përshkrimi i Mallit ose Shërbimit
+Njësia e
+Matjes
+Sasia
+Çmimi
+neto për
+njësi
+Çmimi
+bruto për
+njësi
+Ulja e
+çmimit
+Vlera e
+shtesës
+Vlera neto
+pa TVSH
+Kodi i
+TVSH
+Shkalla e
+TVSH
+1
+Kastravec kg
+copë
+10
+141,60
+169,92
+0,00
+0,00
+1 416,00
+S-VAT
+20
+SHPËRNDARJA E TVSH-SË
+Kodi i TVSH-së
+Shkalla e TVSH-së
+Vlera e tatueshme
+Shuma e TVSH-së
+S-VAT
+20
+14 716,88
+2 943,38
+TOTAL NË ALL
+Shumat totale neto të artikujve
+ALL 1 416,00
+Shuma totale pa TVSH
+ALL 14 716,88
+Shuma totale e TVSH-së
+ALL 2 943,38
+Shuma totale me TVSH
+ALL 17 660,26
+Shuma totale e mbetur për tu paguar
+ALL 17 660,26
+PARALAJMËRIM: rreshtat e artikujt (ALL 1 416,00) <> totali neto i dokumentit (ALL 14 716,88)  rregullojeni para dërgesës.
+Për të gjitha informacionet dhe ndihmë kontaktoni: Drejtoria e Përgjithshme e Tatimeve · Numri i Telefonit: 0800 14 14
+E-Mail: einvoice_support@tatime.gov.al · Adresa: Rruga Gjin Bue Shpata, Tirana 1000, Albania
+AKSHI · Rr. Papa Gjon Pali i II, Nr 3, Tirana 1003 · Numri i Telefonit: +355 422 77750 · E-Mail: einvoice_support@akshi.gov.al · faqja 2/5
+INFORMACIONI I PAGESËS
+Afati i pagesës
+26.11.2026
+Mënyra e pagesës
+Para në dorë
+Emri i llogarisë
+Green Life Company sh.p.k.(ALL)
+IBAN
+AL35214112090111100799020112
+SWIFT
+
+Emri i bankës
+
+Përshkrimi i pagesës
+ACCOUNT
+Për të gjitha informacionet dhe ndihmë kontaktoni: Drejtoria e Përgjithshme e Tatimeve · Numri i Telefonit: 0800 14 14
+E-Mail: einvoice_support@tatime.gov.al · Adresa: Rruga Gjin Bue Shpata, Tirana 1000, Albania
+AKSHI · Rr. Papa Gjon Pali i II, Nr 3, Tirana 1003 · Numri i Telefonit: +355 422 77750 · E-Mail: einvoice_support@akshi.gov.al · faqja 3/5
+Të gjitha informacionet në lidhje me këtë faturë mund të shihen në këtë
+Kod QR
+Kodi QR i faturës (verifikimi te DPT)
+Të gjitha informacionet e nevojshme për pagesën e kësaj fature mund të
+gjenden në këtë kod QR
+Kodi QR i pagesës
+Për të gjitha informacionet dhe ndihmë kontaktoni: Drejtoria e Përgjithshme e Tatimeve · Numri i Telefonit: 0800 14 14
+E-Mail: einvoice_support@tatime.gov.al · Adresa: Rruga Gjin Bue Shpata, Tirana 1000, Albania
+AKSHI · Rr. Papa Gjon Pali i II, Nr 3, Tirana 1003 · Numri i Telefonit: +355 422 77750 · E-Mail: einvoice_support@akshi.gov.al · faqja 4/5
+Specifikimi i hollësishëm i artikullit të faturës
+Nr.
+Përshkrimi i Mallit ose Shërbimit
+Njësia e
+Matjes
+Sasia
+Çmimi
+neto për
+njësi
+Çmimi
+bruto për
+njësi
+Ulja e
+çmimit
+Vlera e
+shtesës
+Vlera neto
+pa TVSH
+Kodi i
+TVSH
+Shkalla e
+TVSH
+1
+Kastravec kg
+copë
+10
+141,60
+169,92
+0,00
+0,00
+1 416,00
+S-VAT
+20
+Shuma bazë
+141.6000
+Sasia
+10
+Njësia e Matjes
+copë
+Për të gjitha informacionet dhe ndihmë kontaktoni: Drejtoria e Përgjithshme e Tatimeve · Numri i Telefonit: 0800 14 14
+E-Mail: einvoice_support@tatime.gov.al · Adresa: Rruga Gjin Bue Shpata, Tirana 1000, Albania
+AKSHI · Rr. Papa Gjon Pali i II, Nr 3, Tirana 1003 · Numri i Telefonit: +355 422 77750 · E-Mail: einvoice_support@akshi.gov.al · faqja 5/5
