@@ -50,10 +50,11 @@ backslash-at → `missing ) after argument list`). Shkruaj bllokun në skedar t�
 (`/tmp/*.js`, `node --check` aty) dhe kopjo tekstin, ose shmang regex-in në patch.
 
 ## E hapur
-1. **Publikimi**: Pages është te `fbc0add` (556 498 bait) — faqja e re **s'është shtyer**.
-   Duhet token i ri GitHub (të vjetrat u `shred`-uan; `umask 077` + `/tmp/ghtok` + `shred -u`,
-   shtytje vetëm `git push --porcelain https://x-access-token:…@github.com/genilufra-droid/eardhmja.git main:main`),
-   pastaj konfirmo `pages/builds/latest` = `built` + `sha256` të faqes së gjallë.
+1. **Publikimi — bërë**: `fbc0add → 8bb587f`, Pages `built`, faqja e gjallë 593 503 bait me
+   **sha256 identike** me lokalin. Ç'do raund i ri kërkon token nga përdoruesi (të vjetrat u
+   `shred`-uan); radha: `umask 077` + `/tmp/ghtok` → `GIT_TERMINAL_PROMPT=0 git -c credential.helper=
+   push --porcelain https://x-access-token:${TOK}@…/eardhmja.git main:main` → `pages/builds/latest`
+   → `shred -u /tmp/ghtok`. Tokeni i fundit duhet revokuar nga github.com/settings/tokens.
 2. **QR i pagesës** kërkon IBAN: `S.iban[company_id]` vendoset te Cilësimet (`waIban`), nuk është
    në seed as në skemën live — sjellje e qëllimshme (s'shpiket llogari bankare).
 3. `smtp_host = null` + 7 shabllonet angleze të Auth (tekstet gati në `supabase/AUTH-EMAILS-SQ.md`).

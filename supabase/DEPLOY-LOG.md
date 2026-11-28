@@ -1205,7 +1205,11 @@ aplikacioni/Nina `display:none`, `faqja 4` me **2 QR** sapëset IBAN-i te Cilës
 IBAN del 1 QR dhe shënimi pse mungon (s'falloset asnjë llogari); Ctrl+P me modalin e hapur →
 `modal_visible true · buttonsVisible 0 · tables 1`, pa `pageerror`.
 
-**E hapur.** Asnjë nga ky raund **s'është publikuar**: GitHub Pages është ende te `fbc0add`
-(556 498 bait) — shtytja kërkon token të ri (të vjetrat u `shred`-uan). Të dhënat `S.iban`
+**Shtytja (e kryer):** `fbc0add → 8bb587f`; Pages `builds/latest` `building` (11:09:20Z) →
+**`built`**; matja e faqes së gjallë: `HTTP 200 · 593 503 bait` dhe **sha256 identike** me lokalin
+(`305a72eb…946bc`), me `fp-on` ×7 · `beforeprint` ×1 · `ninaAskEn` ×2 ·
+`button,select,input[type=file]` ×1 — pra fleta e printimit dhe Nina dygjuhëshe janë online.
+Tokeni i përdorur u shkrua vetëm në `/tmp/ghtok` (`umask 077`), u jepte `x-access-token` dhe u
+`shred`-ua menjëherë; **duhet revokuar** nga github.com/settings/tokens. Të dhënat `S.iban`
 (vlerat e llogarive të kompanisë) janë konfigurim në Cilësime, jo në seed, prandaj në instalim të
 pushtetit QR e pagesës dhe rreshtat e bankës duken vetëm pasi përdoruesi t'i vendosë.
