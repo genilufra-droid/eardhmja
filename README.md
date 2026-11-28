@@ -18,6 +18,7 @@ pranimeve, Bordi, eksportet xlsx/PDF, regjistrimi fiskal, zëri dhe thellimi i U
 | Automatizime | pamja 17: **12 rregulla** Ekonomist/Jurist/Magazinier me prag L1–L2 + shkrim në cloud (`sbPatch`) + gate «arka e ditës» · §3d, §48 |
 | Kohë-real | kanale private `autopilot:<companyId>` · **14/14** pohime mbi REST+WebSocket (`node .build/realtime-tenant.mjs`) · 2 kompani demo |
 | Faqja live | <https://genilufra-droid.github.io/eardhmja/> · u rindërtua për commit-in e §10: **465 629 bait** (përputhet me skedarin), 0 rrjedhje (SQL/testet/`.build` → 404) |
+| Hostim i dytë (Vercel) | konfiguruar në depo: `vercel.json` + `.build/pages-export.py` (eksport i të njëjtës bashkësi, 10 skedarë · 836 077 kark) · **deri te hapi i autorizimit** (§49) |
 | Paritet me tregun (§10) | formatet DPT të detyrueshme (NSLF 32-hex · NIVF numerik), korrigjueset NK/ND, pagesë e panjohur, radhë ritransmetimi, faturë përmbledhëse, arka e ditës · `node .build/cash-live.mjs` → **16/16** me 4 përdorues realë në cloud · §48 |
 
 ---
@@ -258,6 +259,7 @@ DEMO_PW=$(cat /tmp/demopw) node .build/scope-live.mjs  # 32 pohime: ndërrues + 
 DEMO_PW=$(cat /tmp/demopw) node .build/cash-live.mjs   # 16 pohime live: `cash_days` (RLS/role) + NIVF numerik nëpër REST
 DEMO_PW=$(cat /tmp/demopw) node .build/cashday-live.mjs # 12 pohime: veprim i app-it → `cash_days` → `sbLoad` (end-to-end, pa mockime)
 python3 supabase/tools/check_migrations.py    # 221 pohime · 0 gabime · 2 paralajmërime placeholder
+python3 .build/pages-export.py                     # deploy-out/ (10 skedarë, të njëjtë me Pages) · --check për krahasim
 node .build/pgparse.mjs                       # gramatika reale e Postgres për 177 deklarata
 node .build/parse-selftest.mjs && node .build/check-plans.mjs   # degjenerojnë në PARALAJMËRIM pa libpg-query
 ./supabase/tools/typecheck.sh                 # Edge Functions (Deno)

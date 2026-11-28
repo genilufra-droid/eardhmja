@@ -792,3 +792,37 @@ në një terminal me të drejta `create user` (52 kontrolle, përfshirë C1..C6)
 magazinë (0012 e mban ditën në nivel kompanie, si app-i — kërkon `warehouse_id` në kyçin
 `cashDayKey`); (4) `pay_state` të ushqehet nga bankomati/terminali kur të lidhet API-ja e
 bankës.
+
+## 49. Hostim i dytë: Vercel — u përgatit në depo, ndalet te autorizimi (2026-11-27)
+
+Pse duhej punë shtesë: Vercel **s'ekzekuton Jekyll**. Tek Pages, `_config.yml` ishte
+deklarata e vetme midis «repo e plotë» dhe «faqe»; në Vercel një deploy pa hap ndërtimi
+do të serviste ç'do të gjente në depo — `supabase/migrations/*.sql`, `seed.sql`, testet,
+gjeneruesit. Prandaj u ndërtua një hap eksporti që ripërdor **të njëjtat** rregulla:
+
+· `.build/pages-export.py` thërset `.build/pages-sim.py`, kopjon `.pages-preview/` →
+  `deploy-out/`, dhe pastaj verifikon vetë që në dalje s'ka `.sql`/`.mjs`/`.py`/`.md`,
+  që `autopilot.supabase.json` mban vetëm `url` + `anonKey` (pa `service_role`/JWT), dhe
+  numëron përmasat (të 10 skedarët · 836 077 kark, identikë me Pages);
+· `vercel.json`: `framework: null`, `buildCommand: python3 .build/pages-export.py`,
+  `outputDirectory: deploy-out`, `installCommand: "true"` (s'ka varësi ndërtimi —
+  `pg`/`typescript`/`libpg-query` janë mjete testimi, jo të faqes), header-at
+  `no-store` për `autopilot.supabase.json` (që ndryshimi i konfigurimit të shihet
+  menjëherë), `max-age=0, must-revalidate` për faqen, afatgjatë për `./vendor`+`./assets`,
+  dhe **pa CSP** (faqja është një `<script>` inline; një CSP do t'a bllokonte);
+· `_config.yml` shtoi `vercel.json` dhe `deploy-out` te `exclude:` → Pages mbetet me 10
+  skedarë si para (e matura: `pages-sim` 10 · 836 077 · 0 rrjedhje);
+· testi 543 (`HOSTIM: Vercel merr të njëjtën bashkësi me Pages`) i përcakton numrat e
+  matura nga dy skriptat dhe refuzon ç'do skedar jofaqe në `deploy-out` — pra devijimi
+  midis hostimeve thyhet në test, jo në prodhim.
+
+**Ndalimi aktual:** `create_project` me `git_repository: genilufra-droid/eardhmja` u
+refuzua nga Vercel me `400 · Failed to link … You need to add a Login Connection to your
+GitHub account first` — llogaria `rlushnje-6218` (team `parcelat`, plan `hobby`) nuk ka
+autorizuar app-in e Vercel-it në GitHub, prandaj as API-ja s'mund ta lidhë repo-n, dhe
+deploy pa-git s'bën (connector-i kërkon përmbajtjen e skedarëve inline; `index.html` është
+465 629 bait). Dy rrugët që e çlirjnë: (a) `vercel.com/github` → instalo app-in për
+repo-n, pastaj projekti rindërtohet vetë në çdo `push`; (b) një Vercel API token, me të
+cilin `deploy-out/` derdhet një herë me CLI (pa auto-deploy). Asnjë sekret nuk u vendos
+në depo për këtë: token-i i GitHub-it u shkrua vetëm në `/tmp/ghtok` (u fshi me `shred`),
+dhe `git diff --cached | grep -c 'ghp_'` → **0**.
