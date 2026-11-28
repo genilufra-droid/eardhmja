@@ -50,3 +50,6 @@ __pycache__/
 
 # Bundle-t e Edge Function-eve (rigjenerohen: python3 .build/bundle-fn.py) + kopja e kontrollit tsc
 .build/functions/
+
+# Sekrete vendosjeje (CRON_SECRET etj.) — ASNJËHERË në depo
+.build/.secrets/

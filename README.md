@@ -497,23 +497,49 @@ migrimet gjenerohen nga `.build/supabase-extra.py` + `.build/mkappschema.py`.
    19 rregullat e automatizmit që tregu i paraqet. Payload-et reale të shkrimit
    (vlerat e `pendingType`/`confirmType`) mbeten të paspecifikuara: hyrja me
    kredencialet e dhënë u refuzua nga `auth-service` (400 `InvalidCredentials`).
-2. Edge Functions **s' janë të deployuara**: `POST https://uqwcccvhihwzegntoikj.supabase.co/functions/v1/sync-cis` → `404 NOT_FOUND` (i matur). Burimet janë në `supabase/functions/`; `supabase functions deploy` kërkon `EASYPOS_BASE` si sekret projekti.
-3. `seed.sql` (351 430 kark) s'është ngarkuar — u zgjodh struktura vetëm.
+2. **Edge Functions janë të deployuara (3/3)** — `ocr-extract`, `sync-cis`, `assistant-sql`,
+   të gjallë në `https://uqwcccvhihwzegntoikj.supabase.co/functions/v1/<slug>` (të matur 2026-11-28:
+   `GET ocr-extract` → `405 {"error":"Vetëm POST (ngarkesë dokumenti)"}` · `POST` me `path` të
+   gabuar → `400 path i papranuar…` (85 ms) · `POST sync-cis` pa Bearer → `401 Mungon Bearer` ·
+   `POST sync-cis` me `Bearer $CRON_SECRET` + `{"dryRun":true}` → `200` me
+   `{"companies":0,"errors":["Demo AutoPilot sh.p.k.: pa token easyPos…","Demo Retail sh.p.k.: …"],"ms":1242}`).
+   Formati i trupit të deploy-it dhe kufizimi i runtime-it janë në `supabase/DEPLOY-LOG.md` ## 58:
+   Edge runtime-i i Supabase-it i zgjidh importet `https://` në fazën e kompilimit **pa rrjet**,
+   prandaj `@supabase/supabase-js` u hoq dhe u zëvendësua me `_shared/rest.ts` (PostgREST/GoTrue
+   mbi `fetch`); trupi që deployohet është një ngarkues 14-rreshtor që merr
+   `assets/fn/<slug>.js` (artefakt i gjeneruar, i pinjuar te SHA) me `import('data:…')`.
+   Ripërsëritim: `python3 .build/bundle-fn.py && python3 .build/bundle-fn.py --emit`, pastaj
+   `python3 .build/deploy-fn.py <SHA>` → trupi i njehjehët te `update_edge_function`.
+   `EASYPOS_BASE` s'është më i detyrueshëm (pa të, `sync-cis` raporton „pa token easyPos" për
+   kompani; `EASYPOS_TOKENS` + `Spike J0` mbeten hap për burimin CIS).
+3. `seed.sql` (351 430 kark) s'është ngarkuar — u zgjodh struktura vetëm. Në bazë janë vetëm
+   rreshtat e migrimeve: `companies` 2 · `documents` 2 · `goods_receipts` 2 (nga `pg_class.reltuples`,
+   i matur); `authenticated` ka GRANT në 30 tabela, `anon` në 0 (prandaj leximet nisin pas hyrjes).
 4. Te 0009, `cron.schedule('sync-cis', …)` ka `<PROJECT_REF>` (përdoruesi duhet ta zëvendësojë); `refresh-mv-pnl` është aktiv çdo 15 min.
 5. `vision.ts` (UI e Android-a) thërret të njëjtat Edge Functions → bllokohet nga 1.
 6. **Email-et e Auth**: `smtp_host = null` (deri të vendoset SMTP, dërgesat shkojnë vetëm te
    pronari i projektit) dhe 7 shabllonet janë në anglisht. Tekstet e përkthyera, gati për t'u
    ngjitur, janë në [`supabase/AUTH-EMAILS-SQ.md`](supabase/AUTH-EMAILS-SQ.md) — ndryshim vetëm
    në panelin Auth → Email Templates, pa prekur faqen.
-7. **Skaneri (§16) është i mbyllur lokalisht, i hapur në cloud**: `ocr-extract` s'është i
-   deployuar (e njëjta bllokim si 1–2), prandaj butoni `✨ Saktësi maksimale (cloud)` zbret te
-   lokalja — matet me `§18 cloud: ocr-extract hartohet sipas OcrFields … dështimi zbrit te lokalja`.
-   Deploy-i i funksionit (pa sekrete në depo) është hapi i vetëm që mungon për saktësi maksimale.
-8. **§16 s'është shtyrë online** (`index.html` i publikuar është te `a9a42a1` = §15c).
-   **Tokeni GitHub që përdorët herën e kaluar duhet revokuar**
-   (github.com/settings/tokens) dhe duhet një token i ri `repo` për shtytjen e radhës —
-   asistenti nuk e ruan dot: `/tmp/ghtok` u `shred`-ua dhe nuk ka `credential.helper`.
-9. **IBAN pa vend në Cilësimet**: modeli i faturës i thotë përdoruesit „plotësojeni IBAN-in te
+7. **Skaneri (§16): funksioni është i deployuar, por pa model vizioni s'ka ç'të bëjë**.
+   `ocr-extract` përgjigjet (matjet te 2); hapi tjetër janë sekretet `LLM_API_URL` / `LLM_API_KEY`
+   / `LLM_MODEL` (Deri atëherë thirrja me Bearer të vlefshëm kthen `400 OCR i pa konfiguruar:
+   mungojnë sekretet LLM_API_URL / LLM_API_KEY / LLM_MODEL`, dhe butoni
+   `✨ Saktësi maksimale (cloud)` zbret te lokalja — matet me
+   `§18 cloud: ocr-extract hartohet sipas OcrFields … dështimi zbrit te lokalja`).
+8. **§16 është online**: `origin/main` = `04fbd91` dhe `index.html` i publikuar është verifikuar
+   bait-për-bait me lokalin (sha256 `5c7f3fd969633ceb…` · 652 547 bait · HTTP 200); pas kësaj raunde
+   `origin/main` përputhet sërish me komitin e fundit lokal (verifikimi përsëritet me të njëjtin matje).
+   **Tokeni GitHub që u përdor këtu duhet revokuar**
+   (github.com/settings/tokens) — u ngjit dy herë në bisedë; asistenti nuk e ruan dot
+   (`/tmp/ghtok` u `shred`-ua, pa `credential.helper`), por historia e depos duhet kontrolluar
+   nga ju pas revokimit.
+9. **Rrugëtimi i hyrjes nuk është mbyllur ende me matje**: `uri_allow_list`/`site_url` te Auth
+    dhe fjalëkalimet e 6 përdoruesve demo (`menaxhere@autopilot.al` … ) s'i kam — `.build/role-matrix.mjs`
+    lexon `DEMO_PW` nga mjedisi (s'është në depo, me të drejtë). Me `DEMO_PW` matet
+    `hyrje → JWT → lexim live i `documents` me RLS`; pa të, faqja qëndron në
+    «pa sesion · shtyp «Hyr» te Migrimi» (sjellje e matur në testet 615/615).
+10. **IBAN pa vend në Cilësimet**: modeli i faturës i thotë përdoruesit „plotësojeni IBAN-in te
    Cilësimet" (`index.html:1965`), por `vSettings` nuk ka asnjë fushë IBAN (0 goditje në 20 000
    karkët e seksionit) — mbushet vetëm me `S.iban[cid]` në kod. Skaneri e kërkon atë në dokument
    (prandaj te fatura e provës `fields_low = [iban]`). Hapi: fushë llogari bankare te Cilësimet

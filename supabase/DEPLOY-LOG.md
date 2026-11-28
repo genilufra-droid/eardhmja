@@ -1417,3 +1417,89 @@ rruga e thjeshtuar). Faqja e gjallë `HTTP 200 · 652 547 bait` me **sha256 iden
 Cilësimet; **tokeni GitHub duhet revokuar** (github.com/settings/tokens). Ky shënim është
 komendë vetëm lokalis — shtytja e radhës e merr për pas (dokumenti nuk prek faqen).
 
+
+---
+
+## 58. Edge Function-et u nisen: `@supabase/supabase-js` u zëvendësua me klient `fetch` (28-11-2026)
+
+**Ç'u kërkua**: „supabase eshte gati te jap anon dhe url" — pra lidhja e faqes me bazën reale,
+dhe `ocr-extract` (404) të nisej. U takua një pengesë platforme që e ndryshoi arkitekturën.
+
+**Diagnoza (e matur, jo hamendë)** — `update_edge_function` pranon një trup të vetëm; variantet
+e mundshme u testuan një nga një në trupin `ocr-extract` (probe → `curl` → lexim):
+
+| varianti | rezultati i matur |
+|---|---|
+| `import 'https://raw.githubusercontent.com/…/index.ts'` | `BOOT_ERROR: Function failed to start` (503) |
+| e njëjta rrugë, por me `await import()` + `try/catch` | `Module not found: https://raw.githubusercontent.com/…` |
+| `assets/fn/*.js` në **jsdelivr** (SHA-pinned, `content-type: application/javascript` · 200 nga sandbox-i) | `Module not found` edhe këtu |
+| `esm.sh/@supabase/supabase-js@2.45.0` · `deno.land/std@0.220.0/version.ts` · `jsdelivr/npm` · `jsr:@supabase/supabase-js@2` | `Module not found` (të 4) |
+| `npm:@supabase/supabase-js` (+ `@2`, `@2.45.0`, `@2.39.3`) | `Could not find constraint … in the list of packages.` (lista bosh) |
+| **`fetch('https://api.github.com/…')` brenda funksionit** | `200 · 278 ms · 91 817 bait` ✓ |
+| **`fetch` te `POST /rest/v1/companies?select=id&limit=1` me `service_role`** | `200 · 47 bait` (rresht real) ✓ — me `anon`/publishable: `401 {"code":"42501", … "Grant the required privileges"}` |
+| **`await import('data:text/javascript,export const v = 41 + 1;')`** | `42` ✓ |
+
+Përfnimi: Edge runtime-i i këtij projekti i zgjidh modulet e jashtme **në fazën e kompilimit**
+(`file:///var/tmp/sb-compile-edge-runtime/src/index.ts:4:3`), që nuk ka rrjet; `fetch` në
+runtime e ka. Prandaj asnjë import i jashtëm s'mund të jetë në trup — dhe zinxhiri
+`index.ts → _shared/*.ts` s'mund të shkruhet si import i njëartefakti.
+
+**Kodi i ri**
+
+1. `supabase/functions/_shared/rest.ts` — `createRestClient(url, key, extraHeaders)`:
+   `from(t).select(cols)` + `eq/neq/gt/gte/lt/lte/like/ilike/in/is/not/or/and/order/limit/range`,
+   `insert/upsert/update/delete` (`.select()` pas shkrim shton `Prefer: return=representation`,
+   si SDK-ja), `single()/maybeSingle()` (që ngushton tipin `T[] → T`), `rpc(emër, param)`,
+   `storage.from(b).upload/download/remove` (me `x-upsert`), `auth.getUser(jwt)`; kthimet
+   `{ data, error, count }` ku `count` vjen nga `content-range`. Rreshtat janë `SBRow = any`
+   — fiks sjellja e `@supabase/supabase-js` pa gjenerikë, që ~40 vendthirrjet ekzistues të mos preken.
+2. `_shared/admin.ts`: `createClient(esm.sh)` → `createRestClient`; `userClient(jwt)` vendos
+   `authorization: Bearer <jwt>` — RLS + `security invoker` vijnojnë të zbatohen tek klienti i
+   përdoruesit. `EASYPOS_BASE` u bë opsional te `config.ts` (pa të, `sync-cis` raporton pa token,
+   s'është më 500).
+3. `.build/bundle-fn.py`: bashkon `index.ts` + `_shared/*.ts` (varësi me radhë DFS, `export`-ët
+   hiqen, `(ri)eksportet `export type { … }` hidhen poshtë — shkak i një `type { RestClient };`
+   të pavlefshëm që u kap me `--tsc`); `--tsc` i kompilon veç me `deno.d.ts` + shim-e;
+   `--emit` prodhon `assets/fn/<slug>.js` me `tsc` (tipet hiqen) **dëhton nëse artefaktit i
+   mbetet ndonjë `import … 'https://'`** — invariant i matshëm.
+4. `.build/deploy-fn.py <SHA>`: trupi = ngarkues 14-rreshtor (`fetch` + `import('data:text/javascript;base64,…')`)
+   që pikon URL-në e jsdelivr me SHA; ripërsëritja pas ç'do ndryshimi: `--emit` + `deploy-fn.py <SHA>`.
+
+**Deploy-i dhe matjet e gjalla** (SHA `d0d9f6327074…`, artefakte 25 868 / 43 658 / 38 902 bait ·
+0 varësi të jashtme; `curl -I` në jsdelivr → `200 · application/javascript · immutable`):
+
+- `GET /functions/v1/ocr-extract` → **405** `{"error":"Vetëm POST (ngarkesë dokumenti)"}`
+- `POST /functions/v1/ocr-extract` me `{"path":"pam"}` → **400** `path i papranuar; forma e pritur: docs/<company_uuid>/<sha256>.<jpg|png|webp|pdf>` · 85 ms
+- `GET|POST /functions/v1/sync-cis` pa Bearer → **401** `Mungon Bearer (jwt i përdoruesit ose svc key)`
+- `POST /functions/v1/sync-cis` me `Bearer $CRON_SECRET` · `{"dryRun":true}` → **200** `{"from":"2026-11-21","to":"2026-11-28","companies":0,"fetched":0,"errors":["Demo AutoPilot sh.p.k.: pa token easyPos (sekreti EASYPOS_TOKENS, sipas NIPT / easypos_token_ref)","Demo Retail sh.p.k.: …"],"ms":1242,"dryRun":true}` · 1.82 s gjithsej
+  → kjo provon qarkun e plotë: `authorize()` (degës CRON_SECRET), `env()`, **LEXIM REAL** i
+  `companies` me klientin e ri (2 rreshta me emra), logjika e tokenit, përmbledhja.
+- `GET /functions/v1/assistant-sql` → **405** `Vetem POST` · `POST {"q":"…"}` → **400** `Pyetja mungon (fusca "question")`
+- Parastruga CORS nga `https://genilufra-droid.github.io` → `200 · access-control-allow-origin: * · allow-headers: authorization, apikey, content-type, x-client-info · allow-methods: POST, GET, OPTIONS`
+
+**Sekrete**: `CRON_SECRET` u gjenerua (48 kark) dhe u vendos si sekret projekt; vlera
+`.build/.secrets/cron_secret` (0600) + `.build/.secrets/` në `.gitignore`. Asnjë kyç s'ka
+hyrë në depo: `pages-sim`/`pages-export` → „✓ asnjë rrjedhje"; në `index.html` s'ka
+`sb_publishable_*` (testi HOSTIM e ruan si rregull).
+
+**Konfigurimi i faqes**: `autopilot.supabase.json` = `url` + `anonKey` (kyçi *publishable*
+`pages_site`, jo `anon` JWT) + `ready` = 17 tabela (prerja `SB_TABLES` ∩ 22 tabelat live;
+`vat_rates`/`currencies`/`chart_of_accounts` **s'ekzistojnë** në këtë skemë — u mat me
+`pg_class`) + `autoload: true`. `autoload: true` është i sigurt sepse `sbAutoload()` ndalon te
+„pa sesion · shtyp «Hyr» te Migrimi" pa bërë kërkesë: `anon` ka **0 GRANT** (30 për
+`authenticated`), pra leximet bëhen vetëm si `authenticated` + RLS.
+
+**Provat**: `node tests/proto-test.mjs` → **615 · 615 ✓ · 0 ✗** (fillimisht 1 dështoi me
+„skedarë në faqe: 21 (prishej 18)" — tripwire-i i saktë: 3 artefaktet e reja ishin publikuar
+pa u deklaruar; u shtuan te `need` te `.build/pages-sim.py` + guard që `assets/fn/` të përmbajë
+saktësisht 3 skedarët) · `install-ocr.py --check` → „Gjendja përputhet · 7/7 motorë" ·
+`bash supabase/tools/typecheck.sh` → OK · `bundle-fn.py --tsc` → 3/3 pastër · `pdf-geo-check` 6/6.
+
+**E hapur**: (a) `DEMO_PW` (fjalëkalimet demo nuk janë në depo) që të matet
+`hyrje → JWT → lexim live` — pa të faqja qëndron „pa sesion"; (b) `LLM_API_*` për
+`saktësi maksimale` te skaneri; (c) `EASYPOS_TOKENS`/`EASYPOS_BASE` (Spike J0) për
+`sync-cis` me burim; (d) `seed.sql` (351 430 kark) s'është ngarkuar; (e) UI: hollësitë
+teknike (`#ocrlog`, «Teksti i lexuar») të flihen nën „Hollësi teknike"; (f) revokimi i
+tokenit GitHub.
+
+**Shtytja** (rend historik): `c2f849c` (`EASYPOS_BASE` opsionale + `bundle-fn.py`/`deploy-fn.py`) → `27734d0` (artefaktet `assets/fn/`) → `d0d9f63` (`rest.ts` + ngarkuesi) → ky dokument; të gjithë në `origin/main`, me faqen e publikuar të verifikuar bait-për-bait.

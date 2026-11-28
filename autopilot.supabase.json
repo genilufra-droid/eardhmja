@@ -3,8 +3,23 @@
   "anonKey": "sb_publishable_zaOsXwN-ZLC6xkOmwxMsUA_xk_C6Rbs",
   "ready": [
     "documents",
+    "document_items",
+    "counterparties",
+    "articles",
+    "stock_movements",
+    "stock_batches",
     "goods_receipts",
+    "goods_receipt_lines",
+    "production_orders",
+    "production_inputs",
+    "campaigns",
+    "audit_log",
+    "sync_runs",
+    "extraction_runs",
+    "export_log",
+    "wa_messages",
     "cash_days"
   ],
-  "autoload": false
+  "autoload": true,
+  "_shenim": "Konfigurim publik për faqen në GitHub Pages. `anonKey` është kyç PUBLISHABLE (RLS zbret rolin `anon`, pa të drejta shkrimi). `ready` = tabelat që ekzistojnë në skemën live (22 tabela; 17 nga lista e faqes). Leximet nisin vetëm pasi ka sesion: `sbAutoload()` ndalon me 'pa sesion' — prandaj `autoload: true` s'gjeneron kërkesa si `anon`. Rolet `authenticated` i kanë GRANT-et (30 tabela) dhe RLS filtron sipas `memberships`. URL-ja/kyçi vendosen një herë; riprodhim: python3 .build/pages-export.py"
 }
