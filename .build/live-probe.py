@@ -1,67 +1,120 @@
 #!/usr/bin/env python3
-"""Mat faqen e GJALLË (GitHub Pages) me Chromium: a lexohet konfigurimi cloud, sa kërkesa
-bëhen te Supabase para hyrjes, dhe ç'shkruan `#sbState`.
+"""Mat faqen e GJALLË (GitHub Pages) me Chromium: konfigurimi cloud, gjendja e seam-it
+(`sbStatus()`), dhe — me `--login` — rrugëtimi i plotë hyrje → JWT → lexim live me RLS.
 
-    python3 .build/live-probe.py [URL]
+    python3 .build/live-probe.py                        # vetëm ngarkesa (pa sesion)
+    python3 .build/live-probe.py --login arjan.lala@autopilot.al --pwfile .build/.secrets/demo_pw
+    python3 .build/live-probe.py --url http://127.0.0.1:8099/index.html …   # lokalja
 
-Duhet Playwright + Chromium (shih .build/scan-e2e.py për bootstrap-in e librave pa root).
+Duhet Playwright + Chromium (bootstrap pa root: shih docstring-in e .build/scan-e2e.py).
+Asnjë fjalëkalim nuk printohet; lexohet nga skedari (0600, i përjashtuar nga depoja).
 """
 import glob
 import json
 import os
 import sys
+import time
 
-for base in ('/tmp/pwlibs', os.path.expanduser('~/.cache/pwlibs')):
-    libs = glob.glob(os.path.join(base, '**', 'lib'), recursive=True) + glob.glob(os.path.join(base, 'usr', 'lib', '*'))
-    if libs:
-        os.environ['LD_LIBRARY_PATH'] = (os.environ.get('LD_LIBRARY_PATH', '') + ':' + ':'.join(libs)).strip(':')
+for _base in ('/tmp/pwlibs', os.path.expanduser('~/.cache/pwlibs')):
+    _libs = glob.glob(os.path.join(_base, '**', 'lib'), recursive=True) + glob.glob(os.path.join(_base, 'usr', 'lib', '*'))
+    if _libs:
+        os.environ['LD_LIBRARY_PATH'] = (os.environ.get('LD_LIBRARY_PATH', '') + ':' + ':'.join(_libs)).strip(':')
         break
 
 from playwright.sync_api import sync_playwright  # noqa: E402
 
-URL = sys.argv[1] if len(sys.argv) > 1 else 'https://genilufra-droid.github.io/eardhmja/index.html'
+DEFAULT_URL = 'https://genilufra-droid.github.io/eardhmja/index.html'
+
+
+def args():
+    a, i, out = sys.argv[1:], 0, {}
+    while i < len(a):
+        if a[i] in ('--login', '--pwfile', '--url', '--shot'):
+            out[a[i][2:]] = a[i + 1]
+            i += 2
+        else:
+            i += 1
+    return out
+
+
+A = args()
+URL = A.get('url', DEFAULT_URL)
+SHOT = A.get('shot', '.build/proof/59-live-page.png')
+
+STATUS_JS = """() => {
+  const s = (typeof sbStatus === 'function') ? sbStatus() : null;
+  const hide = (x) => (x && typeof x === 'object' && Object.keys(x).some(k => /key|token|jwt/i.test(k))) ? '‹mbuluar›' : x;
+  if (!s) return null;
+  return {
+    configured: s.configured, sdk: s.sdk, client: s.client, web: s.web,
+    source: s.source, sdkFrom: s.sdkFrom, ready: (s.ready || []).length,
+    local: (s.local || []).length, scope: s.scope,
+    hydrated: s.hydrated ? Object.fromEntries(Object.entries(s.hydrated).map(([k, v]) => [k, Array.isArray(v) ? v.length : v])) : null,
+    at: s.at, me: s.me ? { email: s.me.email || s.me.e || null, role: s.me.role || null } : null,
+    boot: s.boot || null,
+  };
+}"""
 
 with sync_playwright() as pw:
     b = pw.chromium.launch(args=['--no-sandbox'])
-    pg = b.new_page(viewport={'width': 1360, 'height': 940})
-    sb_reqs, errs, all_reqs = [], [], []
-    pg.on('request', lambda r: all_reqs.append(r.url) if 'supabase.co' in r.url or 'jsdelivr' in r.url or 'esm.sh' in r.url else None)
-    pg.on('requestfailed', lambda r: sb_reqs.append('DËSHTOI ' + r.url[:110]) if 'supabase.co' in r.url else None)
-    pg.on('pageerror', lambda e: errs.append(str(e)[:160]))
+    pg = b.new_page(viewport={'width': 1420, 'height': 980})
+    seen, errs = [], []
+    pg.on('request', lambda r: seen.append(r.url))
+    pg.on('pageerror', lambda e: errs.append(str(e)[:170]))
     pg.goto(URL, wait_until='domcontentloaded', timeout=45000)
     try:
-        pg.wait_for_function("() => window.__sbBootInfo !== undefined || window.__sbClient", timeout=25000)
+        pg.wait_for_function("() => window.__sbBootInfo !== undefined || (typeof sbStatus === 'function' && sbStatus().client)", timeout=25000)
     except Exception as e:  # noqa: BLE001
-        errs.append('pritja për __sbBootInfo: ' + str(e)[:80])
-    pg.wait_for_timeout(2500)
-    out = pg.evaluate("""() => {
-      const t = (id) => { const el = document.getElementById(id); return el ? (el.textContent || '').trim().slice(0, 140) : null };
-      const cfg = (typeof sbCfg === 'function') ? sbCfg() : null;
-      const gate = document.getElementById('sbGate');
-      return {
-        boot: window.__sbBootInfo === undefined ? "pa __sbBootInfo" : window.__sbBootInfo,
-        ready: cfg ? (cfg.ready || []).length : null,
-        autoload: cfg ? cfg.autoload : null,
-        source: cfg ? cfg.source || null : null,
-        url_ok: cfg ? /supabase\\.co$/.test(cfg.url || '') : false,
-        key_form: cfg ? (String(cfg.anonKey || '').slice(0, 15) + '…') : null,
-        isWeb: (typeof sbIsWeb === 'function') ? sbIsWeb() : null,
-        client: !!window.__sbClient,
-        sbLive: t('sbLive'),
-        sbLiveCls: (() => { const el = document.getElementById('sbLive'); return el ? String(el.className) : null })(),
-        cfgTxt: t('sbCfgTxt'),
-        gateVisible: !!gate && (gate.className || '').indexOf('hidden') < 0 && getComputedStyle(gate).display !== 'none',
-        me: window.__sbMe ? Object.keys(window.__sbMe) : null,
-      };
-    }""")
-    shots = {'supabase.co': sum(1 for u in all_reqs if 'supabase.co' in u),
-             'jsdelivr': sum(1 for u in all_reqs if 'jsdelivr' in u),
-             'esm.sh': sum(1 for u in all_reqs if 'esm.sh' in u)}
-    pg.screenshot(path='.build/proof/58-live-page.png', full_page=False)
+        errs.append('pritja e boot: ' + str(e)[:90])
+    pg.wait_for_timeout(1500)
+    before = pg.evaluate(STATUS_JS)
+
+    after = None
+    if A.get('login'):
+        pw_value = open(A['pwfile'], encoding='utf-8').read().strip() if A.get('pwfile') else None
+        if not pw_value:
+            sys.exit('SPËRMA: --login kërkon --pwfile <skedar>')
+        pg.fill('#sbgEmail', A['login'])
+        pg.fill('#sbgPass', pw_value)
+        pw_value = None
+        pg.evaluate("() => { const f = document.querySelector('#sbGate form'); if (f) f.requestSubmit(); else document.getElementById('sbgGo').click(); }")
+        t0 = time.time()
+        ok = False
+        while time.time() - t0 < 25:
+            me = pg.evaluate("() => window.__sbMe || null")
+            if me:
+                ok = True
+                break
+            errtxt = pg.evaluate("() => { const el = document.getElementById('sbgErr'); return el ? (el.textContent || '').trim() : '' }")
+            if errtxt:
+                errs.append('gate: ' + errtxt[:140])
+                break
+            pg.wait_for_timeout(400)
+        pg.wait_for_timeout(2500)
+        for view in ('dash', 'vat', 'stock'):
+            try:
+                pg.evaluate("v => { try { go(v) } catch (e) {} }", view)
+            except Exception:  # noqa: BLE001
+                pass
+        pg.wait_for_timeout(1200)
+        rows = pg.evaluate("() => Array.from(document.querySelectorAll('table')).slice(0, 6).map(t => t.querySelectorAll('tbody tr').length)")
+        gate = pg.evaluate("() => { const g = document.getElementById('sbGate'); return !!g && getComputedStyle(g).display !== 'none' }")
+        after = dict(pg.evaluate(STATUS_JS) or {})
+        after.update({'login_ok': ok, 'gate_visible': gate, 'tabelat_rreshta': rows})
+
+    pg.screenshot(path=SHOT)
     b.close()
 
-print('── faqja e gjallë: %s ──' % URL)
-print(json.dumps(out, ensure_ascii=False, indent=2))
-print('kërkesa: %s · gabime faqeje: %d %s' % (json.dumps(shots), len(errs), ('· ' + ' | '.join(errs[:3])) if errs else ''))
-for r in sb_reqs[:6]:
-    print('   ', r)
+buckets = {}
+for u in seen:
+    if 'supabase.co' not in u:
+        continue
+    p = u.split('supabase.co')[1].split('/')[1] if 'supabase.co/' in u else '?'
+    buckets[p] = buckets.get(p, 0) + 1
+print('── %s ──' % URL)
+print('pari  :', json.dumps(before, ensure_ascii=False))
+if after is not None:
+    print('pas   :', json.dumps(after, ensure_ascii=False))
+print('kërkesa te supabase.co:', json.dumps(buckets, ensure_ascii=False), '· gjithsej:', len([u for u in seen if 'supabase.co' in u]))
+print('gabime faqeje:', len(errs), ('· ' + ' | '.join(errs[:4])) if errs else '')
+print('prova:', SHOT)

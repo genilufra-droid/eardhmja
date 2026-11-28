@@ -51,6 +51,12 @@ CSS_NEW2 = (
     "  .ocr-progline b{color:var(--accent);font-variant-numeric:tabular-nums}\n"
     "  .ocr-more{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}\n"
     "  .ocr-read{display:grid;gap:6px;margin:0 0 10px}\n"
+    "  .ocr-tech{margin-top:10px;border:1px solid var(--line);border-radius:10px;background:#fbfdfe;padding:0 10px}\n"
+    "  .ocr-tech > summary{cursor:pointer;padding:8px 0;font-size:12px;color:var(--muted);list-style:none}\n"
+    "  .ocr-tech > summary::-webkit-details-marker{display:none}\n"
+    "  .ocr-tech[open]{padding-bottom:10px}\n"
+    "  .ocr-tech pre.log{max-height:150px;overflow:auto;font-size:10.5px;margin:0}\n"
+    "  details.ocr-tech:not([open]) > :not(summary){display:none !important}\n"
     "  .ocr-read-row{display:grid;grid-template-columns:104px 1fr;gap:1px 10px;padding:7px 10px;"
     "border:1px solid var(--line);border-radius:10px;background:#fff}\n"
     "  .ocr-read-row .k{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);align-self:center}\n"
@@ -125,6 +131,9 @@ SENTINELS = [
     ("bledhu i progresit", ".ocr-bar{", 1),
     ("«Ç'u lexua»", 'class="ocr-read"', 1),
     ("etiketa e anës", VIEW_NEW, 1),
+    ("«Hollësi teknike» e palidhur", 'class="ocr-tech"', 1),
+    ("CSS i kartelës teknike", ".ocr-tech{", 1),
+    ("rregulli mbrojtës i mbylljes", "details.ocr-tech:not([open]) > :not(summary){display:none !important}", 1),
 ]
 # gjërat që nuk duhet të ketë MËS në faqe
 NEGATIVES = [

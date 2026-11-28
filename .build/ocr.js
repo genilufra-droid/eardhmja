@@ -900,8 +900,10 @@ function vOCR() {
       <button class="btn sm ghost" ${has ? '' : 'disabled'} onclick="ocrRetry()">↻ Rishkano (cilësim tjetër)</button>
       <button class="btn sm ghost" ${has ? '' : 'disabled'} onclick="ocrCloud()">✨ Saktësi maksimale (cloud)</button>
     </div>`}
-    <pre class="log" id="ocrlog" style="margin-top:10px">${esc(OCR.log.join('\n') || '# rruga: sha256 → dedupe → tekst/OCR → nxjerrje fushash → validim aritmetik → regjistër')}</pre>
-    ${OCR.text ? `<details style="margin-top:8px"><summary class="small muted">Teksti i lexuar (${OCR.text.replace(/\s+/g, ' ').length} shkronja)</summary><pre class="small" style="white-space:pre-wrap;max-height:180px;overflow:auto;margin-top:6px">${esc(OCR.text)}</pre></details>` : ''}
+    <details class="ocr-tech"><summary class="small muted">⚙ Hollësi teknike${OCR.log.length ? ` (${OCR.log.length} rreshta)` : ''}${OCR.text ? ` · ${OCR.text.replace(/\s+/g, ' ').length} shkronja` : ''}</summary>
+      <pre class="log" id="ocrlog" style="margin-top:8px">${esc(OCR.log.join('\n') || '# rruga: sha256 → dedupe → tekst/OCR → nxjerrje fushash → validim aritmetik → regjistër')}</pre>
+      ${OCR.text ? `<details style="margin-top:8px"><summary class="small muted">Teksti i lexuar</summary><pre class="small" style="white-space:pre-wrap;max-height:180px;overflow:auto;margin-top:6px">${esc(OCR.text)}</pre></details>` : ''}
+    </details>
     ${OCR.err ? `<div class="notice" style="margin-top:10px">⚠ ${esc(OCR.err)}${OCR.dupId ? ` · <a href="#" onclick="showDoc('${OCR.dupId}');return false">hape</a>` : ''}</div>` : ''}
   </div>`;
   let right = `<div class="card"><h3>Fushat e nxjerra</h3><div class="empty">${OCR.busy ? 'Duke lexuar dokumentin …' : 'Hidh një faturë dhe fushat mbushen vetë.<br><span class="small">Aplikacioni nuk llogarit asgjë vetë: shumat merren nga teksti i lexuar dhe verifikohen aritmetikisht (pa_tvsh + tvsh = total).</span>'}</div></div>`;

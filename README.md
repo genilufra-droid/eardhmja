@@ -512,13 +512,20 @@ migrimet gjenerohen nga `.build/supabase-extra.py` + `.build/mkappschema.py`.
    `python3 .build/deploy-fn.py <SHA>` → trupi i njehjehët te `update_edge_function`.
    `EASYPOS_BASE` s'është më i detyrueshëm (pa të, `sync-cis` raporton „pa token easyPos" për
    kompani; `EASYPOS_TOKENS` + `Spike J0` mbeten hap për burimin CIS).
-3. `seed.sql` (351 430 kark) s'është ngarkuar — u zgjodh struktura vetëm. Në bazë janë vetëm
-   rreshtat e migrimeve: `companies` 2 · `documents` 2 · `goods_receipts` 2 (nga `pg_class.reltuples`,
-   i matur); `authenticated` ka GRANT në 30 tabela, `anon` në 0 (prandaj leximet nisin pas hyrjes).
+3. **`seed.sql` është ngarkuar** (2026-11-28, i gjithi, pa dalë nga baza: `pg_net.http_get` mbi
+   `raw.githubusercontent.com/…/<SHA>/supabase/seed.sql` + `DO $$ … execute s $$`, me zëvendësimin e
+   10 UUID-ve të seed-it me UUID-t reale të GoTrue). Numërimi pas ngarkesës: `companies` 2 ·
+   `documents` 253 · `document_items` 281 · `stock_movements` 370 · `goods_receipts` 70 ·
+   `goods_receipt_lines` 120 · `production_orders` 63 · `production_inputs` 215 · `stock_batches` 26 ·
+   `campaigns` 35 · `counterparties` 27 · `articles` 54 · `audit_log` 49 · `memberships` 13 ·
+   `user_profiles` 10 · `activities` 5 · `warehouses` 5 · `mv_activity_pnl_monthly` 15 · `cash_days` 0
+   (seed s'e mbush). Receta, guardat dhe dështimet (`500` te INSERT manual në `auth.users`,
+   `400 22P02` te `doc_status:"draft"`) janë në `supabase/DEPLOY-LOG.md` ## 59.
 4. Te 0009, `cron.schedule('sync-cis', …)` ka `<PROJECT_REF>` (përdoruesi duhet ta zëvendësojë); `refresh-mv-pnl` është aktiv çdo 15 min.
 5. `vision.ts` (UI e Android-a) thërret të njëjtat Edge Functions → bllokohet nga 1.
 6. **Email-et e Auth**: `smtp_host = null` (deri të vendoset SMTP, dërgesat shkojnë vetëm te
-   pronari i projektit) dhe 7 shabllonet janë në anglisht. Tekstet e përkthyera, gati për t'u
+   pronari i projektit; prandaj ç'do regjistrim i ri kërkon `mailer_autoconfirm:true` përkohësisht —
+   me `false` dhe pa SMTP, përdoruesi s'konfirmohet dot) dhe 7 shabllonet janë në anglisht. Tekstet e përkthyera, gati për t'u
    ngjitur, janë në [`supabase/AUTH-EMAILS-SQ.md`](supabase/AUTH-EMAILS-SQ.md) — ndryshim vetëm
    në panelin Auth → Email Templates, pa prekur faqen.
 7. **Skaneri (§16): funksioni është i deployuar, por pa model vizioni s'ka ç'të bëjë**.
@@ -527,18 +534,29 @@ migrimet gjenerohen nga `.build/supabase-extra.py` + `.build/mkappschema.py`.
    mungojnë sekretet LLM_API_URL / LLM_API_KEY / LLM_MODEL`, dhe butoni
    `✨ Saktësi maksimale (cloud)` zbret te lokalja — matet me
    `§18 cloud: ocr-extract hartohet sipas OcrFields … dështimi zbrit te lokalja`).
-8. **§16 është online**: `origin/main` = `04fbd91` dhe `index.html` i publikuar është verifikuar
-   bait-për-bait me lokalin (sha256 `5c7f3fd969633ceb…` · 652 547 bait · HTTP 200); pas kësaj raunde
-   `origin/main` përputhet sërish me komitin e fundit lokal (verifikimi përsëritet me të njëjtin matje).
+8. **§16 është online** (`index.html` i publikuar verifikohet bait-për-bait me lokalin; matja e
+   fundit: sha256 `255d2ac995b407ff…` · 653 194 bait · `tests/proto-test.mjs` **616 ✓ · 0 ✗**).
+   Nga ky raund hollësitë teknike të skanerit (`#ocrlog`, «Teksti i lexuar») flihen nën
+   «⚙ Hollësi teknike» — kartelë e mbyllur, e mbrojtur edhe me `details.ocr-tech:not([open]) >
+   :not(summary){display:none !important}` (Chromium headless nuk e detyron mbylljen e `<details>`),
+   me test statik + matje në shfletues (`scan-e2e.py`: `log i fshehur = True` · `hapet dhe logu del`).
+   Verifikimi pas shtytjes: `curl -s https://genilufra-droid.github.io/eardhmja/index.html | sha256sum`.
    **Tokeni GitHub që u përdor këtu duhet revokuar**
    (github.com/settings/tokens) — u ngjit dy herë në bisedë; asistenti nuk e ruan dot
    (`/tmp/ghtok` u `shred`-ua, pa `credential.helper`), por historia e depos duhet kontrolluar
    nga ju pas revokimit.
-9. **Rrugëtimi i hyrjes nuk është mbyllur ende me matje**: `uri_allow_list`/`site_url` te Auth
-    dhe fjalëkalimet e 6 përdoruesve demo (`menaxhere@autopilot.al` … ) s'i kam — `.build/role-matrix.mjs`
-    lexon `DEMO_PW` nga mjedisi (s'është në depo, me të drejtë). Me `DEMO_PW` matet
-    `hyrje → JWT → lexim live i `documents` me RLS`; pa të, faqja qëndron në
-    «pa sesion · shtyp «Hyr» te Migrimi» (sjellje e matur në testet 615/615).
+9. **Rrugëtimi i hyrjes është mbyllur me matje** (2026-11-28): 10 persona `@autopilot.al` u
+   regjistruan me `POST /auth/v1/signup` (fjalëkalimi nga `.build/.secrets/demo_pw`, 0600, s'është
+   në depo); `POST /auth/v1/token?grant_type=password` → JWT 966 kark · `role=authenticated` · `exp 3600`;
+   `.build/live-probe.py --login … --pwfile …` mbi faqen e gjallë: `me = arjan.lala@autopilot.al`,
+   `scope.source = "bazë"` me `{companies:2, activities:5, warehouses:5, memberships:13}`,
+   `S.remote.rows = documents 253 · goods_receipts 70 · articles 54 · stock_movements 370 ·
+   stock_batches 26 · campaigns 35 · audit_log 48 · cash_days 0`, 14 kërkesa (`auth` 2 · `rest` 12),
+   0 gabime (provat `.build/proof/59-live-*.png`). RLS u mat në të dyja anët: pa anëtesi →
+   `documents` 0 · `companies` 0, `POST /rest/v1/documents` → `403 42501`, kurse si anëtar → `201`.
+   **Mbetet e hapur**: 6 demo-t e vjetër (`menaxhere@…` …) s'kanë fjalëkalim të njohur, prandaj
+   `.build/role-matrix.mjs` s'xhirohet dot (zgjidhja: `update auth.users set encrypted_password =
+   extensions.crypt($DEMO_PW, extensions.gen_salt('bf',10))` për to).
 10. **IBAN pa vend në Cilësimet**: modeli i faturës i thotë përdoruesit „plotësojeni IBAN-in te
    Cilësimet" (`index.html:1965`), por `vSettings` nuk ka asnjë fushë IBAN (0 goditje në 20 000
    karkët e seksionit) — mbushet vetëm me `S.iban[cid]` në kod. Skaneri e kërkon atë në dokument

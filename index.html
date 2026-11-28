@@ -43,6 +43,12 @@
   .btn.primary:hover{background:#0b5f59}
   .btn.danger{color:var(--bad);border-color:#f3c3c3}
   .btn.sm{padding:5px 9px;font-size:12px}
+  details.ocr-tech:not([open]) > :not(summary){display:none !important}
+  .ocr-tech{margin-top:10px;border:1px solid var(--line);border-radius:10px;background:#fbfdfe;padding:0 10px}
+  .ocr-tech > summary{cursor:pointer;padding:8px 0;font-size:12px;color:var(--muted);list-style:none}
+  .ocr-tech > summary::-webkit-details-marker{display:none}
+  .ocr-tech[open]{padding-bottom:10px}
+  .ocr-tech pre.log{max-height:150px;overflow:auto;font-size:10.5px;margin:0}
   button.ocr-go{width:100%;padding:16px 18px;font-size:16px;font-weight:700;letter-spacing:.2px;border-radius:14px;margin-top:12px}
   .ocr-bar{height:8px;border-radius:99px;background:#e6ebf1;overflow:hidden;margin-top:12px}
   .ocr-bar > i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent2),var(--accent));transition:width .18s ease-out}
@@ -4810,8 +4816,10 @@ function vOCR() {
       <button class="btn sm ghost" ${has ? '' : 'disabled'} onclick="ocrRetry()">↻ Rishkano (cilësim tjetër)</button>
       <button class="btn sm ghost" ${has ? '' : 'disabled'} onclick="ocrCloud()">✨ Saktësi maksimale (cloud)</button>
     </div>`}
-    <pre class="log" id="ocrlog" style="margin-top:10px">${esc(OCR.log.join('\n') || '# rruga: sha256 → dedupe → tekst/OCR → nxjerrje fushash → validim aritmetik → regjistër')}</pre>
-    ${OCR.text ? `<details style="margin-top:8px"><summary class="small muted">Teksti i lexuar (${OCR.text.replace(/\s+/g, ' ').length} shkronja)</summary><pre class="small" style="white-space:pre-wrap;max-height:180px;overflow:auto;margin-top:6px">${esc(OCR.text)}</pre></details>` : ''}
+    <details class="ocr-tech"><summary class="small muted">⚙ Hollësi teknike${OCR.log.length ? ` (${OCR.log.length} rreshta)` : ''}${OCR.text ? ` · ${OCR.text.replace(/\s+/g, ' ').length} shkronja` : ''}</summary>
+      <pre class="log" id="ocrlog" style="margin-top:8px">${esc(OCR.log.join('\n') || '# rruga: sha256 → dedupe → tekst/OCR → nxjerrje fushash → validim aritmetik → regjistër')}</pre>
+      ${OCR.text ? `<details style="margin-top:8px"><summary class="small muted">Teksti i lexuar</summary><pre class="small" style="white-space:pre-wrap;max-height:180px;overflow:auto;margin-top:6px">${esc(OCR.text)}</pre></details>` : ''}
+    </details>
     ${OCR.err ? `<div class="notice" style="margin-top:10px">⚠ ${esc(OCR.err)}${OCR.dupId ? ` · <a href="#" onclick="showDoc('${OCR.dupId}');return false">hape</a>` : ''}</div>` : ''}
   </div>`;
   let right = `<div class="card"><h3>Fushat e nxjerra</h3><div class="empty">${OCR.busy ? 'Duke lexuar dokumentin …' : 'Hidh një faturë dhe fushat mbushen vetë.<br><span class="small">Aplikacioni nuk llogarit asgjë vetë: shumat merren nga teksti i lexuar dhe verifikohen aritmetikisht (pa_tvsh + tvsh = total).</span>'}</div></div>`;

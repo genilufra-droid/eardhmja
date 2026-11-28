@@ -1515,3 +1515,117 @@ teknike (`#ocrlog`, «Teksti i lexuar») të flihen nën „Hollësi teknike"; (
 tokenit GitHub.
 
 **Shtytja** (rend historik): `c2f849c` (`EASYPOS_BASE` opsionale + `bundle-fn.py`/`deploy-fn.py`) → `27734d0` (artefaktet `assets/fn/`) → `d0d9f63` (`rest.ts` + ngarkuesi) → ky dokument; të gjithë në `origin/main`, me faqen e publikuar të verifikuar bait-për-bait.
+
+## 59. Hyrja u mbyll me përdorues të regjistruar në Auth; `seed.sql` u ngarkua në bazë; §16 i pastruar (28-11-2026)
+
+Ky raund i mbyll dy hapat që ## 58 i la „të hapur”: (a) prova e hyrjes me përdorues
+**realisht të regjistruar** te GoTrue, (b) ngarkesa e plotë e `supabase/seed.sql` me numërim
+për tabelë. Shtohej edhe pastërtia e pamjes së skanerit (§16).
+
+### 1. Hyrja — 10 persona me `POST /auth/v1/signup`, jo me INSERT
+
+Rruga e parë u provë e dështuar dhe regjistrohet që të mos përsëritet: INSERT manual në
+`auth.users` + `auth.identities` me `extensions.crypt(pwd, extensions.gen_salt('bf',10))`,
+`aud/role='authenticated'`, `email_confirmed_at`, `email_verified:true` — GoTrue kthen
+`500 unexpected_failure · „Database error querying schema"` **edhe për fjalëkalim të gabuar**,
+pra rrjedhimi i shtimit manual nuk pranohet. U fshinë rreshtat e mbetur
+(`delete from auth.users where …` → `users 6 · identities 6`) dhe u ndoq rruga e vetme e
+mbështetur: konfigurimi u çel përkohësisht me `update_auth_config`
+(`disable_signup:false`, `mailer_autoconfirm:true` — i domosdoshëm sepse `smtp_host = null`,
+prandaj nuk ka email konfirmimi), pastaj 10× `POST /auth/v1/signup` me
+`{"email":"<emri>@autopilot.al","password":"$DEMO_PW","data":{"name":…}}` → 10× `200` me UUID.
+
+**Sinjalizimi i mbylljes:** pas signup-it konfigurimi u kthyer ashtu siç ishte
+(`disable_signup:true`, `mailer_autoconfirm:false`, `site_url`/`uri_allow_list`/`jwt_exp:3600`).
+Kur të hapet përsëri për një tjetër ngarkese personazhesh, `update_auth_config` i zerón
+fushat që nuk dërgohen (`rate_limit_email_sent`, `sms_provider`, `security_captcha_provider`,
+`sessions_inactivity_timeout`, `sessions_timebox`) — `get_auth_config` pas tij për krahasim.
+
+Prova: `POST /auth/v1/token?grant_type=password` për `arjan.lala@autopilot.al` →
+`{"access_token": …966 kark…, "token_type":"bearer", "expires_in":3600}` me
+`role=authenticated` dhe `amr=[{"method":"password","timestamp":1795885751}]` — JWT e
+nxjerrë nga vetë GoTrue-ja, jo e nënshkruar dorazi.
+
+Mapa UUID vjetër→e re ruhet në `.build/seed-persona-map.json` (10 çifte, 23 paraqitje në
+seed); fjalëkalimet nuk hyjnë në depo (`.build/.secrets/demo_pw`, 0600).
+
+### 2. `seed.sql` u ngarkua i GJITHË, pa dalë nga baza
+
+Klienti i connector-it njeh vetëm `execute_query {project_ref, query}`, prandaj ngarkesa u
+bë brenda Postgres-it me `pg_net` (0.20.4; `dblink`/`http`/`postgres_fdw` s'janë të instaluar):
+
+1. `select net.http_get('https://raw.githubusercontent.com/genilufra-droid/eardhmja/<SHA e shtyrë>/supabase/seed.sql')`
+   → `200`, `349 218` kark (me SHA të gabuar → `404`, kjo e bën SHA-në pjesë të recetës);
+2. `DO $$ … $$` merr `content` nga `net._http_response` (`timed_out = false` — s'ka kolonë
+   `completed`), me guarda: `length(s) is distinct from 349218 → raise`; hiqen `^begin;` /
+   `^commit;` me `regexp_replace(s,'(?m)^(begin|commit)\s*;\s*$','')` (sepse transaksioni e
+   mbajtimiz) `execute s`;
+3. zëvendësimi i 10 UUID-ve të seed-it me UUID-t reale të GoTrue: **duhet `chr(39)`**, sepse
+   në plpgsql një `'uuid'` i ndërtuar me `''''||p.a||''''` përputhet 0 herë **pa asnjë
+   gabim** — guardi `if n <> 23 then raise 'zëvendësime: n (prishej 23)'` e zbuloi.
+
+Numërimi pas ngarkesës (një `execute_query`, `count(*)` për tabelë):
+
+    companies 2 · documents 253 · document_items 281 · stock_movements 370
+    goods_receipts 70 · goods_receipt_lines 120 · production_orders 63 · production_inputs 215
+    stock_batches 26 · campaigns 35 · counterparties 27 · articles 54 · audit_log 49
+    memberships 13 · user_profiles 10 · activities 5 · warehouses 5 · mv_activity_pnl_monthly 15
+
+`cash_days` 0 (seed s'e mbush) — dhe kjo u parë te faqja: 8 tabela `ready`, 7 me rreshta.
+
+### 3. RLS u mat në të dyja anët, lexim **dhe** shkrim
+
+Me `apikey: <publishable>` + `Authorization: Bearer <JWT>` te PostgREST:
+
+| identiteti | `documents` | `companies` | `counterparties` |
+|---|---|---|---|
+| `arjan.lala@autopilot.al` (anëtar i 2 kompanive) | `200` · 253 (107 + 146) | `200` · 2 | `200` · 27 |
+| `blerina.cela@autopilot.al` | `200` · 253 | — | — |
+| `rls.asnjekompani@autopilot.al` (pa anëtesi) | `200` · **0** | `200` · **0** | `200` · 27 |
+
+Shkrimi: `POST /rest/v1/documents` si `rls.asnjekompani` → **`403 · 42501 „new row violates
+row-level security policy for table "documents"`"**; i njëjti trup si `arjan.lala` →
+**`201`** me `id` (pastaj `DELETE … ?inv_num=eq.PROBE-2` → `200 · u fshinë: 1`,
+`documents` u kthye në 253, pra provë që la gjendjen siç e gjente). Kujdes me enum-et:
+`doc_status` = `posted|review|rejected` (s'ka `draft`), `doc_kind` = `sale|purchase|expense`,
+`doc_source` = `cis|ocr|email|manual` — një `status:"draft"` dështon me `400 22P02`.
+
+### 4. Faqja e gjallë: `hyrje → JWT → lexim live`, e matur me Chromium
+
+`.build/live-probe.py` u dhuruar me `--login/--pwfile`: pa sesion → `{configured:true,
+client:true, ready:17, source:"./autopilot.supabase.json", sdkFrom:"./vendor/supabase-2.45.0.js",
+boot:{skipped:"pa sesion · shtyp «Hyr» te Migrimi"}}` dhe **0 kërkesa te `supabase.co`**; me
+hyrje → dera hiqet pas 4.8 s, `scope.source:"bazë"` me `{companies:2, activities:5,
+warehouses:5, memberships:13, hidden:0}`, `S.remote.rows` = `documents 253 · goods_receipts 70 ·
+articles 54 · stock_movements 370 · stock_batches 26 · campaigns 35 · audit_log 48 · cash_days 0`,
+14 kërkesa (`auth` 2 · `rest` 12), 0 gabime faqeje. Provat:
+`.build/proof/59-live-nosession.png`, `.build/proof/59-live-login.png`.
+
+### 5. §16: hollësitë teknike u flijuan
+
+`#ocrlog` dhe „Teksti i lexuar" tani jetojnë brenda një `details.ocr-tech` i mbyllur me
+parazgjedhje („⚙ Hollësi teknike (N rreshta) · M shkronja"); asnjë `open` në §16. U shtua
+rregulli `details.ocr-tech:not([open]) > :not(summary){display:none !important}` sepse
+**Chromium headless (headless_shell) nuk e detyron mbylljen e `<details>`**: pa të,
+`offsetWidth`/`getClientRects()` e `#ocrlog` ishin ende jo-zero (`.build/scan-e2e.py` e kapi
+me 2/2 kampionë „i dukshëm"). Testet: njëri statik (`tests/proto-test.mjs` · kërkon
+kartelën, mungesën e `open`, pozicionin pas përmbledhjes, dhe 4 rregullat CSS), njëri në
+shfletues (`scan-e2e.py` · e mbyllur gjatë leximit → `log i fshehur = True`, dhe
+`hapja manuale: hapet dhe logu del`).
+
+### 6. Matjet e raundit
+
+* `node tests/proto-test.mjs` → **616 ✓ · 0 ✗** (615 + testi i ri i fshehjes).
+* `python3 .build/scan-e2e.py` → **8/8 · PËRFUNDIM: ✓** · 0 kërkesa të jashtme · 0 gabime.
+* `python3 .build/install-ocr.py --check` → përputhet · 7/7 motorë lokalë.
+* `python3 .build/pages-export.py && .build/pages-sim.py` → **21 skedarë · 10 588 528 kark ·
+  0 rrjedhje** (`index.html` 653 194 bait · sha256 `255d2ac995b407ff…`).
+* Edge Functions s'prekën: `assets/fn/*.js` të pandryshuara (ndryshoi vetëm sjellja e UI-së).
+
+**E hapur pas ## 59**: (a) fjalëkalimet e 6 demo-ve të vjetër (`kase|kontabilitet|magaziniere|
+marketing|menaxhere|pronare@autopilot.al`) s'janë të njohura — derisa të vendoset
+`update auth.users set encrypted_password = extensions.crypt($DEMO_PW, …)` për to,
+`.build/role-matrix.mjs` s'xhirohet; (b) `LLM_API_*` / `EASYPOS_*` (vendimi: më vonë);
+(c) `smtp_host = null` → pa SMTP, `mailer_autoconfirm` duhet `true` sa herë regjistrohen
+përdorues të rinj, përndryshe signup-i nuk mbyllet; (d) revokimi i tokenit GitHub (detyrë
+e përdoruesit); (e) faqja e publikuar ende shërben `a732066`, jo këtë raund.

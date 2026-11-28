@@ -5297,6 +5297,30 @@ await t('§18 skedari lexohet me të njëjtën rrugë edhe pa rrjet: rruga e faz
   if (!/logger:\s*\(m\)/.test(seg)) throw new Error('progresi i tesseract s’është i lidhur me shiritin');
   return 'ok: ' + (seg.length / 1024).toFixed(1) + ' KB logjikë lokale · ' + stages.length + ' faza (' + stages.slice(0, 4).join(' → ') + ' …) · 0 rete të parespektozuara';
 });
+
+await t('§16 hollësitë teknike (logu + teksti i lexuar) flihen gjatë leximit', async () => {
+  const src = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const seg = src.slice(src.indexOf('§16 · SKANIMI I DOKUMENTEVE'), src.indexOf('/* ---------- Sinkronizim CIS'));
+  const openTag = '<details class="ocr-tech">';
+  const i = seg.indexOf(openTag);
+  if (i < 0) throw new Error('kartela „Hollësi teknike“ s’gjendet në §16');
+  if (seg.indexOf(openTag, i + 1) >= 0) throw new Error('më shumë se një kartelë teknike');
+  const end = seg.indexOf('</details>', seg.indexOf('id="ocrlog"', i));
+  if (end < 0) throw new Error('mbyllja e „Hollësi teknike“ s’gjendet');
+  const box = seg.slice(i, end);
+  if (!box.includes('id="ocrlog"')) throw new Error('logu s’është brenda kartelës teknike');
+  if (!box.includes('Teksti i lexuar')) throw new Error('teksti i lexuar s’është brenda kartelës teknike');
+  if (/\bopen\b/.test(box.slice(0, openTag.length))) throw new Error('kartela hapat me „open“ — duhet e mbyllur');
+  if (/<details[^>]*\sopen[\s>]/.test(seg)) throw new Error('ka details me open në §16 (gjithçka duhet e mbyllur)');
+  const pre = seg.slice(0, i).split('\n');
+  const para = pre.slice(-2).join(' ');
+  if (para.includes('id="ocrlog"')) throw new Error('logu del para kartelës teknike');
+  for (const css of ['.ocr-tech{', '.ocr-tech > summary{', '.ocr-tech pre.log{',
+    'details.ocr-tech:not([open]) > :not(summary){display:none !important}'])
+    if (!src.includes(css)) throw new Error('CSS pa rregull: ' + css);
+  if (!/OCR\.log\.length/.test(box)) throw new Error('përmbajtja e kartelës s’numërohet te përmbledhja');
+  return 'ok: ' + box.length + ' kark brenda „Hollësi teknike“ · 0 `open` · logu + teksti të dyja brenda';
+});
 fs.unlinkSync(tmp);
 console.log(`\n=${'='.repeat(52)}=\n  Pikë testimi: ${pass + fail} · kaluan: ${pass} · dështuan: ${fail}\n=${'='.repeat(52)}=`);
 if (bad.length) { console.log('\nPROBLEME (' + bad.length + '):'); for (const b of [...new Set(bad)].slice(0, 40)) console.log('  ✗ ' + b) }

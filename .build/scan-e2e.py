@@ -76,6 +76,13 @@ JS_STATE = """() => ({
       nslf: (OCR.out.nslf || '').slice(0, 8), nivf: (OCR.out.nivf || '').slice(0, 8) },
   } : null,
   log: OCR.log.slice(-4),
+  tech: (() => {
+    const l = document.getElementById('ocrlog');
+    const d = l ? l.closest('details') : null;
+    return l ? { logVisible: !!(l.offsetWidth || l.offsetHeight || l.getClientRects().length),
+                 open: d ? !!d.open : null, sum: d ? (d.querySelector('summary') || {}).textContent.trim() : null }
+             : { logVisible: null, open: null, sum: null };
+  })(),
 })"""
 
 
@@ -135,13 +142,14 @@ def main():
         pg.wait_for_timeout(200)
 
         def read_and_watch(label, path, mid=None):
-            samples = []; shot = [False]
+            samples = []; tech_seen = []; shot = [False]
             pg.set_input_files('#ocrFile', path)
             t0 = time.time()
             while time.time() - t0 < 120:
                 st = pg.evaluate(JS_STATE)
                 if st['busy']:
                     samples.append((st['prog'], (st['stage'] or st['label'] or '').strip()))
+                    tech_seen.append(bool((st.get('tech') or {}).get('logVisible')))
                     if mid and not shot[0] and st['prog'] >= 0.2:
                         shot[0] = True
                         pg.screenshot(path=mid)  # pamja e progresit gjatë leximit real
@@ -175,6 +183,7 @@ def main():
             reds = pg.evaluate("""() => ['f_wo','f_vat','f_tot','f_name','f_num','f_date','f_nipt']
               .filter(id => (document.getElementById(id)||{className:''}).className.includes('low'))""")
             print('   e kuqe në formular: %s' % (reds or '—'))
+            st['tech_seen'] = tech_seen
             return st
 
         # 3 · PDF
@@ -182,6 +191,24 @@ def main():
         pg.screenshot(path=os.path.join(PROOF, '16-scan-pdf.png'))
         if not st['out'] or st['out']['fields']['tot'] <= 0:
             fails.append('PDF: totali s’u lexua')
+
+        # 3b · hollësitë teknike duhet të jenë të fshehura (përmbledhje e mbyllur)
+        t = st.get('tech') or {}
+        print('   hollësi teknike: log i fshehur = %s · përmbledhja = «%s» · i hapur = %s'
+              % (t.get('logVisible') is False, (t.get('sum') or '')[:34], t.get('open')))
+        if any(st.get('tech_seen') or []):
+            fails.append('logu teknik qe i dukshëm gjatë leximit (%d/%d kampionë)'
+                         % (sum(1 for x in st['tech_seen'] if x), len(st['tech_seen'])))
+        if t.get('logVisible') is not False:
+            fails.append('pas leximit: #ocrlog nuk rezultoi i fshehur (%r)' % (t.get('logVisible'),))
+        if t.get('open') is not False:
+            fails.append('pas leximit: kartela „Hollësi teknike“ s’është e mbyllur (%r)' % (t.get('open'),))
+        st2 = pg.evaluate("""() => { const d = document.querySelector('.ocr-tech'); if (!d) return 'pa kartelë';
+          d.open = true; const l = document.getElementById('ocrlog');
+          const vis = !!(l.offsetWidth || l.offsetHeight || l.getClientRects().length); d.open = false; return vis ? 'hapet dhe logu del' : 'hapet por logu s’del'; }""")
+        print('   hapja manuale: %s' % st2)
+        if st2 != 'hapet dhe logu del':
+            fails.append('hapja e kartelës: ' + str(st2))
 
         # 4 · regjistrimi
         act = pg.evaluate("""() => {

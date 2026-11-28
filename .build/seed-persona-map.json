@@ -1,0 +1,16 @@
+{
+  "_shenim": "Mapë përhershme personazhe: UUID-të e mbinjtë të seed-it (që nuk mund të futen dorazi në auth.users — GoTrue 2 i kthen me 500 „Database error querying schema\") → UUID-të e krijuar me POST /auth/v1/signup për email-et përkatës. Ngarkimi: .build/seed-load.py (pg_net + plpgsql EXECUTE me këto zëvendësime).",
+  "email_domain": "autopilot.al",
+  "map": {
+    "e363cd60-4a4e-45c2-8af3-4da4f827f23e": "e5a9338b-66dc-4a05-9e2f-018548df9150",
+    "e363cc60-4a4e-440f-84e8-d0a506d9ee27": "8e2ea9f9-b395-4102-a0ff-ce5912ecd4f7",
+    "e363cb60-4a4e-425c-8b5e-a7a50132b864": "600cee2d-726f-4618-87bf-0a6ce7d373e5",
+    "e363ca60-4a4e-40a9-8555-12a50fe63e85": "4cff13f3-824e-456a-b6b6-bff943fd107b",
+    "e363c960-4a4e-4ef6-8d98-f9a50bc7802a": "48811131-85f0-4875-a0bd-881055c5ff5a",
+    "e363c860-4a4e-4d43-86b5-5ca519c154f3": "8c712d92-9e53-4c6d-bf5a-0ce214e537ab",
+    "e363c760-4a4e-4b90-8e05-33a514d3c2f0": "64ac94f2-d272-4f25-b784-1223b4fafa05",
+    "e363d660-4a4f-450d-88d3-bea5243dbd31": "cb929297-6dd7-4e96-a319-861abf0ce2a1",
+    "e363d560-4a4f-435a-803f-85a51f688ab6": "e301769b-b08e-4933-bc0f-236a0c5a47a7",
+    "b18bec9e-442b-4a36-8437-4951ebdc00ae": "be5dafa3-c64c-49f2-9c32-6c03246414bf"
+  }
+}
