@@ -5473,6 +5473,15 @@ await t('R2 SINK: dedup me nënshkrim · vetëm ndryshimet shkruhen · konflikti
   if (rpc[0].args.p_if_updated_at !== '2026-11-01T09:00:00+00:00') throw new Error('p_if_updated_at: ' + rpc[0].args.p_if_updated_at)
   if (d1._ua !== '2026-11-28T10:00:00+00:00') throw new Error('_ua s’u përditësua: ' + d1._ua)
   if (M.SB_SYNC.sent !== 1) throw new Error('sent: ' + M.SB_SYNC.sent)
+  // (provat e mëparshme lënë debounce-e 500 ms me radhë: i lirim para se të kërkojmë
+  // «0 shkrime të kota», përndryshe një skanim i vjetër numërohet si i yni)
+  await new Promise(r => setTimeout(r, 700))
+  M.SB_SYNC.q.clear()
+  for (const d of M.S.docs) {
+    let row; try { row = M.sbDocRow(d) } catch (e) { continue }
+    const sg = M.SB_SYNC.sig.get('documents|' + (row.id || d.id))
+    if (sg !== M.sbSigOf(row)) throw new Error('dedup: ' + (row.inv_num || d.id) + ' jashtë nënshkrimit (' + sg + ' ≠ ' + M.sbSigOf(row) + ')')
+  }
   if (M.sbSyncScan() !== 0) throw new Error('dedup: i njëjti ndryshim u radhit përsëri')
   // konflikt: serveri ka shkuar përpara → ndalo, shëno, mos përsërit
   d2.total = (+d2.total || 0) + 5;
@@ -5683,6 +5692,31 @@ await t('R2 PROVË LIVE: proverja e zinxhirit ekziston, mban 30+ pohime dhe pa s
   if (!pr.includes("pw()") || /sb_secret_|eyJ[A-Za-z0-9._-]{20,}/.test(pr)) throw new Error('sekret i brendshëm në prover')
   if (!pr.includes("'--keep'")) throw new Error('prova s’ka rrugë pastrimi')
   return 'ok: ' + n + ' pohime live · 0 sekrete · rruga e pastrimit e hapur'
+})
+
+await t('R2 PORTA E ZËRIT: nina-talk kërkon JWT dhe katalogu ka 19 ndjesa pa model', () => {
+  const f = path.join(root, 'assets/fn/nina-talk.js')
+  const js = fs.readFileSync(f, 'utf8')
+  if (!/Mungon Bearer \(JWT i përdoruesit\)/.test(js)) throw new Error('mungon refuzimi pa JWT (kishim 200 pa sesion)')
+  if (!/if \(!raw \|\| !\/\^\(\?:\[A-Za-z0-9_-\]\+\\.\)\{2\}/.test(js)) throw new Error('formati i tokenit s’kontrollohet')
+  if (!/LLM_API_KEY\/LLM_BASE_URL/.test(js)) throw new Error('mesazhi i fallback ka emër çelësi të gabuar')
+  const n = (js.match(/id: '[a-z]+\.[a-z.]+'/g) || []).length
+  if (n < 19) throw new Error('katalog ka ' + n + ' ndjesa (prishej ≥19)')
+  if (!/function normQ/.test(js) || !/normalize\('NFD'\)/.test(js)) throw new Error('pa normalizim diacritikësh (të folura kthen «fjalakalim»)')
+  for (const k of ['auth.signup', 'auth.reset', 'join.code', 'invite.new', 'sync.realtime', 'voice.use', 'security.audit']) {
+    if (js.indexOf("'" + k + "'") < 0) throw new Error('mungon ndjesa ' + k)
+  }
+  const VIEWS = ['dash', 'inbox', 'review', 'auto', 'ocr', 'match', 'stock', 'cash', 'vat', 'suppliers', 'wa', 'group', 'assist', 'reports', 'mobile', 'settings', 'migrate']
+  for (const mt of js.match(/route: '([a-z]+)'/g) || []) {
+    const r = mt.slice(8, -1)
+    if (r && VIEWS.indexOf(r) < 0) throw new Error('route e pavlefshme në katalog: ' + r)
+  }
+  const app = r2read('index.html')
+  if (!/function ntkCmd/.test(app)) throw new Error('faqja s’ka shtresën e urdhrave')
+  if (!/st\.go = rt/.test(app)) throw new Error('faqja s’e mban pamjen e propozuar për «shko»')
+  if (!/\{ say: 'Hapa «' \+ v \+ '»/.test(app)) throw new Error('urdhri shko s’konfirmon')
+  if (!/VIEWS\.some\(\(x\) => x\.id === v\)/.test(app)) throw new Error('pa validim të pamjes para go()')
+  return 'ok: JWT i detyrueshëm · ' + n + ' ndjesa · route të gjitha në VIEWS · urdhra shko/jo/përsërit/ndalo'
 })
 
 console.log(`\n=${'='.repeat(52)}=\n  Pikë testimi: ${pass + fail} · kaluan: ${pass} · dështuan: ${fail}\n=${'='.repeat(52)}=`);

@@ -8044,7 +8044,7 @@ const NTK = { on: false, mode: 'off', ac: null, stream: null, node: null, src: n
   noise: 0.004, loud: 0, silent: 0, thr: 0.012, started: 0, lastFinal: 0, seg: '', fin: '', gen: 0, speaking: false,
   turns: 0, barges: 0, words: 0, wakeMiss: 0, asr: 'none', mic: 'none', llm: 'off', handsfree: true, armed: 0,
   wake: /\b(?:nina|ninë|ninae|dina|mina|lina|ninja|kina)\b/i, tail: 700, cap: null, err: '', abort: null, ctx: [], t: 0 };
-function ntkSt() { return window.__ninaTalk || (window.__ninaTalk = { state: 'off', mode: 'off', asr: 'none', mic: 'none', llm: 'off', worklet: false, turns: 0, barges: 0, words: 0, wakeMiss: 0, rms: 0, thr: 0, last: null, err: null, peers: 0 }) }
+function ntkSt() { return window.__ninaTalk || (window.__ninaTalk = { state: 'off', mode: 'off', asr: 'none', mic: 'none', llm: 'off', worklet: false, turns: 0, barges: 0, words: 0, wakeMiss: 0, rms: 0, thr: 0, last: null, err: null, peers: 0, go: null, lastSay: '' }) }
 function ntkSet(d, k, v) { try { if (d && d.setAttribute) d.setAttribute(k, String(v)) } catch (e) { } }
 function ntkUi(t, st) {
   const d = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('ninaTalk') : null;
@@ -8269,6 +8269,15 @@ function ntkBarge() {
 /* ── truri: Edge Function → (pa të) ninaAsk lokal ─────────────────────────────── */
 async function ntkAsk(text) {
   const st = ntkSt(), c = (typeof sbCfg === 'function') ? sbCfg() : null;
+  const cmd = ntkCmd(text);
+  if (cmd) {
+    NTK.ctx.push({ role: 'user', content: String(text).slice(0, 200) });
+    NTK.ctx.push({ role: 'assistant', content: String(cmd.say).slice(0, 900) });
+    if (NTK.ctx.length > 12) NTK.ctx.shift();
+    st.last = { at: new Date().toISOString(), q: String(text).slice(0, 90), say: String(cmd.say).slice(0, 200), via: 'urdhër', action: null };
+    ntkPush('a', cmd.say); ntkSay(cmd.say);
+    return cmd.say
+  }
   NTK.ctx.push({ role: 'user', content: String(text).slice(0, 900) });
   if (NTK.ctx.length > 12) NTK.ctx.shift();
   let say = '', via = 'lokal', action = null;
@@ -8284,19 +8293,44 @@ async function ntkAsk(text) {
         body: JSON.stringify({ lang: (typeof NINA !== 'undefined' && NINA.lang) || 'sq', company_id: (S && S.companyId !== 'all') ? S.companyId : undefined, messages: NTK.ctx }),
       });
       const j = await r.json().catch(() => ({}));
-      if (r.ok && j && j.say) { say = String(j.say); action = j.action || null; via = (j.meta && j.meta.via) || 'nina-talk' }
+      if (r.ok && j && j.say) {
+        say = String(j.say); action = j.action || null; via = (j.meta && j.meta.via) || 'nina-talk'
+        // udhëzim si te Diella: propozimi i pamjes bëhet urdhër me zë, jo klikim i detyrueshëm
+        const rt = action && action.route ? String(action.route) : ''
+        if (rt && typeof VIEWS !== 'undefined' && VIEWS.some((x) => x.id === rt)) {
+          st.go = rt
+          if (say.length < 700) say += ' Thuaj «shko» për ta hapur, ose «jo» për të qëndruar këtu.'
+        }
+      }
       else NTK.err = SB_FN_TALK + ' ' + r.status + ': ' + String((j && (j.error || j.message)) || '').slice(0, 80);
     } catch (e) { NTK.err = String((e && e.message) || e).slice(0, 80) }
     NTK.abort = null;
   }
   if (!say) { say = ntkLocal(text); via = 'lokal:ninaAsk' }
   NTK.llm = via; st.llm = via;
+  st.lastSay = String(say).slice(0, 900);
   NTK.ctx.push({ role: 'assistant', content: String(say).slice(0, 900) });
   if (NTK.ctx.length > 12) NTK.ctx.shift();
   st.last = { at: new Date().toISOString(), q: String(text).slice(0, 90), say: String(say).slice(0, 200), via, action: action ? (action.intent || null) : null };
   ntkPush('a', say);
   ntkSay(say);
   return say;
+}
+/** Urdhra vendase (pa model gjuhe): «shko» → pamja që Nina propozoi, «jo», «përsërit», «ndalo». */
+function ntkCmd(text) {
+  const n = String(text == null ? '' : text).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!n) return null;
+  const st = ntkSt();
+  if (/^(ndalo|ndal|mbyll nines|mbylle nines|stop)( |$)/.test(n)) { try { ninaTalkStop() } catch (e) { } return { say: 'Të ndalova. Kur të duash, shtyp «Fol» përsëri.' } }
+  if (/^(jo|mos shko|prit)( |$)/.test(n)) { st.go = null; return { say: 'Nuk shkova. Ç’tjetër dëshiron?' } }
+  if (/^perserit( |$)/.test(n)) return st.lastSay ? { say: st.lastSay, repeat: true } : { say: 'S’ka ç’të përsëris ende.' }
+  if (st.go && /^(shko|hape|hap|ejto|leviz)( |$)/.test(n)) {
+    const v = String(st.go); st.go = null;
+    if (typeof VIEWS === 'undefined' || !VIEWS.some((x) => x.id === v)) return { say: 'S’ka pamje „' + v + '” në këtë aplikacion.' }
+    try { go(v) } catch (e) { return { say: 'Pamja „' + v + '” s’u hap dot: ' + String((e && e.message) || e).slice(0, 50) } }
+    return { say: 'Hapa «' + v + '». Thuaj «ndalo» kur të mbarosh.' }
+  }
+  return null
 }
 function ntkLocal(text) {
   try {
@@ -8477,6 +8511,7 @@ if (typeof window !== 'undefined') {
 
 try { ninaMount() } catch (e) { }
 try { ntkEnsure(); ntkFoot() } catch (e) { }
+try { window.__ninaTalk = Object.assign(ntkSt(), { cmd: ntkCmd }) } catch (e) { }
 </script>
 </body>
 </html>

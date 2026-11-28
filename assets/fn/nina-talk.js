@@ -48,93 +48,115 @@ function repairTranscript(t) {
 }
 const INTENTS = [
     {
-        id: 'invite.new',
-        say: /\b(fte[js]?[a-e]?|kod\s+ftese|an[eë]tar|[eë]shto|shto)\b.*\b(punonj|perdorues|kolleg|an[eë]tar|fte)/i,
-        needs: 'rolli',
-        route: 'org',
-        help: 'Te llogaria e kompanisë → «Anëtarët» → «Ftesë e re»: zgjidh rolin dhe kopjo kodin. Punonjësi e hedh kodin te dera, në «Bashkohu me ftesë» — pa email, pa minuta.',
-    },
-    {
-        id: 'org.create',
-        say: /\b(krijo|regjistro|hap)\b.*\b(kompani|organizat|biznes)/i,
-        needs: 'emër + NIPT',
-        route: 'org',
-        help: 'Te dera e hyrjes ka «Regjistro kompani të re»: emri, NIPT (L12345678R ose 8 shifra) dhe aktiviteti. Ti del pronar; të dhënat e tua nuk shihen nga kompanitë e tjera.',
-    },
-    {
-        id: 'cash.open',
-        say: /\b(hap|hapje)\b.*\b(ark|dit)/i,
-        needs: 'data + para në nisje',
-        route: 'cash',
+        id: 'cash.open', a: ['ark', 'xeha', 'dita e ark'], b: ['hap', 'nis', 'cel', 'nje'],
+        needs: 'data + para në nisje', route: 'cash',
         help: 'Te Kasa: zgjidh ditën, shkruaj paratë në arkë në hapje dhe shtyp «Hap arkën». Xehën e mbledh vetë nga arkë-biletat e asaj dite.',
     },
     {
-        id: 'cash.close',
-        say: /\b(mbyll|mbyllje)\b.*\b(ark|dit)/i,
-        needs: 'numërimi i mbrëmjes',
-        route: 'cash',
+        id: 'cash.close', a: ['ark', 'xeha'], b: ['mbyll', 'mbush', 'numero'],
+        needs: 'numërimi i mbrëmjes', route: 'cash',
         help: 'Te Kasa → «Mbyll ditën»: shkruaj sa numërove. Nëse ka diferencë, kërkohet arsye para mbylljes — shkarkimi shkon në audit.',
     },
     {
-        id: 'fisk.resend',
-        say: /\b(rigjell|rid[eë]rgo|d[eë]rgo|rip[eë]s)\b.*\b(fiskal|byr|radh)/i,
-        needs: 'dokumenti',
-        route: 'docs',
-        help: 'Te fatura → «Ridërgo tek BYR». Shkon në radhën e sync-cis; gjendja dhe gabimi shfaqen te zinxhiri i auditi.',
-    },
-    {
-        id: 'stock.adjust',
-        say: /\b(rregullo|korrigjo|shto|hiq)\b.*\b(stok|magazin|sasi)/i,
-        needs: 'artikulli + sasia reale',
-        route: 'stock',
+        id: 'stock.adjust', a: ['stok', 'magazin', 'artikull', 'sasi'], b: ['rregullo', 'korrigjo', 'shto', 'hiq', 'mungon', 'numero'],
+        anti: ['sa ', 'cilat'], needs: 'artikulli + sasia reale', route: 'stock',
         help: 'Te Stoku → «Rregullim»: artikulli, sasia reale dhe arsyeja. Lëvizja shënohet me burim manual dhe u shfaq të gjithëve brenda sekondës.',
     },
     {
-        id: 'doc.pay',
-        say: /\b(sh[eë]no|regjistro|konfirmo)\b.*\b(pages|paguar|pagim)/i,
-        needs: 'fatura',
-        route: 'docs',
-        help: 'Te Faturat zgjidh dokumentin → «Shëno e paguar». Afati dhe statusi rifreskojnë raportin e mbshtetjeve.',
+        id: 'doc.pay', a: ['pages', 'paguar', 'pagim'], b: ['sheno', 'regjistro', 'konfirmo', 'hyri'],
+        needs: 'fatura', route: 'cash',
+        help: 'Te Faturat (Dokumentet) zgjidh dokumentin → «Shëno e paguar». Afati dhe statusi rifreskojnë raportin e mbshtetjeve.',
     },
     {
-        id: 'report.vat',
-        say: /\b(tvsh|moms|tatim\s+mbi\s+vler)/i,
-        needs: '—',
-        route: 'report',
-        help: '',
+        id: 'fisk.resend', a: ['fiskal', 'byr', 'radh'], b: ['rigjej', 'ridergo', 'dergo', 'riperserit', 'dergeso'],
+        needs: 'dokumenti', route: 'inbox',
+        help: 'Te fatura → «Ridërgo tek BYR». Shkon në radhën e sync-cis; gjendja dhe gabimi shfaqen te zinxhiri i auditi.',
     },
     {
-        id: 'report.margin',
-        say: /\b(fitim|marz|performanc|aktivitet)/i,
-        needs: '—',
-        route: 'report',
-        help: '',
+        id: 'invite.new', a: ['ftes', 'anetar', 'punonjes', 'perdorues', 'kolleg'], b: ['shto', 'ftejo', 'fteso', 'jep', 'kod', 'roli', 'menaxhe', 'kontabilitet', 'arkite', 'hyrje', 'duhet'],
+        anti: ['harrova', 'fjalakalim'], needs: 'rolli', route: 'settings',
+        help: 'Te ⚙️ Autonomia & përdoruesit ka kartën «Ftesat»: zgjidh rolin, shtyp «Ftesë e re» dhe kopjo kodin AP-XXXX-XXXX. Kolegu e hedh atë kod te dera, në «Bashkohu me ftesë» — pa email dhe pa hyrje në panel.',
     },
     {
-        id: 'report.stock',
-        say: /\b(stok|gjendje\s+(?:(magazin|artikull))|sasi\s+mungon)/i,
-        needs: '—',
-        route: 'stock',
-        help: '',
+        id: 'join.code', a: ['bashkohu', 'merr pjese', 'kod ftes', 'kod i ftes'],
+        needs: 'kodi i ftesës', route: '',
+        help: 'Te dera e hyrjes zgjidh «Bashkohu me ftesë» dhe shkruaj kodin AP-XXXX-XXXX që të dha pronari. Anëtaresia lind menjëherë; të dhënat e kompanive të tjera s’të duken.',
     },
     {
-        id: 'report.debt',
-        say: /\b(mbetje|hulur|mang[së]ta|detyrim|kujdes)/i,
-        needs: '—',
-        route: 'report',
-        help: '',
+        id: 'org.create', a: ['kompani', 'organizat', 'biznes', 'nipt'], b: ['krijo', 'regjistro', 'hap', 'themelo'],
+        needs: 'emër + NIPT', route: 'migrate',
+        help: 'Te dera e hyrjes ka «Regjistro kompani të re»: emri, NIPT (L12345678R ose 8 shifra) dhe aktiviteti. Ti del pronar; kompanitë e tjera s’i sheh dot.',
     },
+    {
+        id: 'auth.signup', a: ['krijo llogari', 'regjistro llogari', 'hap llogari', 'regjistrim', 'member'], b: ['llogari', 'mua', 'nga zero', 'fare', 'si'],
+        needs: 'email + fjalëkalim', route: '',
+        help: 'Te dera: «Krijo llogari» — email + fjalëkalim (të paktën 6 karaktere) + emri i shfaqjes. Regjistrimi bëhet direkt me Supabase Auth, pa shkruar njeri. Pas tij zgjidh «Regjistro kompani» ose «Bashkohu me ftesë».',
+    },
+    {
+        id: 'auth.reset', a: ['harrova', 'harruar', 'fjalakalim', 'reset', 'fjalekalim'],
+        needs: 'email + kod', route: '',
+        help: 'Te dera: «Harrova fjalëkalimin» → shkruaj emailin → merr kodin 6-shifror → vendos fjalëkalimin e ri. Kodi vlen një herë dhe skadon; në këtë instancë (pa SMTP) kodet dalin te paneli «Email-e demo».',
+    },
+    {
+        id: 'sync.realtime', a: ['sinkron', 'realtime', 'real time', 'kohes reale', 'ngadal', 's perkthehet', ' nuk p'],
+        needs: '—', route: 'migrate',
+        help: 'Shkrimet bëhen me put_document (dokumenti + artikuj + audit) dhe çdo tab merr njoftim nga Supabase Realtime: ndryshimi i një kolegu shfaqet brenda ~1 sekondë, pa rifreskim. Konflikti ndalohet me versionin updated_at.',
+    },
+    {
+        id: 'voice.use', a: ['me ze', 'me z', 'microfon', 'zes', 'flaka', 'fli me'],
+        needs: '—', route: 'assist',
+        help: 'Shtyp butonin e gjelbër „Fol" në cep (ose thuaj «përshëndetje Nina»). Ajo dëgjon deri sa të pushosh së foluri, dhe ti e ndërpren duke folur gjatë përgjigjes. Pa mikrofon (Firefox/desktop) mbetet dritarja me tekst.',
+    },
+    {
+        id: 'scan.doc', a: ['skano', 'skanim', 'foto', 'pdf', 'ngarko', 'fature e re', 'shto fature'],
+        b: ['fature', 'dokument', 'skano', 'foto', 'pdf', 'ngarko', 'ura'], needs: 'skedar ose foto', route: 'ocr',
+        help: 'Te 📷 Skanim & hyrje: foto ose PDF → modeli lokal i OCR nxjerr fushat (nr., data, NIPT, TVSH, artikuj) → ti ripare → regjistrohet. Asnjë imazh nuk del nga pajisja për OCR.',
+    },
+    {
+        id: 'security.audit', a: ['audit', 'gjurm', 'kush e ndryshoi', 'siguri', 'privatesi', 'kush sheh', 'revo'],
+        needs: '—', route: 'settings',
+        help: 'Ç’do shkrim shkon në audit_log (kush, kur, çfarë). RLS e kufizon leximin në kompanitë ku je anëtar; dokumentet e kompanive të tjera s’të duken as në pyetje. Ndryshimet e rolit bëhen nga pronari me ftesë të re.',
+    },
+    { id: 'report.vat', a: ['tvsh', 'moms', 'tatim mbi vler', 'libra'], needs: '—', route: 'vat', help: '' },
+    { id: 'report.margin', a: ['fitim', 'marz', 'performanc', 'aktivitet'], needs: '—', route: 'reports', help: '' },
+    { id: 'report.stock', a: ['stok', 'gjendje magazin', 'sasi'], needs: '—', route: 'stock', help: '' },
+    { id: 'report.debt', a: ['mbetje', 'hulur', 'mangesa', 'detyrim', 'vonesa'], needs: '—', route: 'cash', help: '' },
+    { id: 'report.campaign', a: ['fushat', 'marketing', 'kampanj'], needs: '—', route: 'reports', help: '' },
 ];
+function normQ(t) {
+    return String(t || '')
+        .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function hitsQ(n, ws) {
+    for (const w of ws)
+        if (w && n.indexOf(w) >= 0)
+            return true;
+    return false;
+}
 function detectIntent(t) {
-    for (const it of INTENTS)
-        if (it.say.test(t))
-            return it;
+    const n = normQ(t);
+    if (!n)
+        return null;
+    for (const it of INTENTS) {
+        if (!hitsQ(n, it.a))
+            continue;
+        if (it.b && !hitsQ(n, it.b))
+            continue;
+        if (it.anti && hitsQ(n, it.anti))
+            continue;
+        return it;
+    }
     return null;
 }
 // ── JWT → user id (si te assistant-sql, raundi 59c: GoTrue kthen {id,…}) ─────────
 async function userFromJwt(raw, url, anon) {
-    if (!raw || !url)
-        return '';
+    // ashtu si te _shared/auth.ts: pa Bearer të vlefshëm s'ka përgjigje — kjo portë
+    // nuk shërben si chatbot publik. (Para këtij ndreqjeje: POST pa JWT → 200, i matur.)
+    if (!url)
+        throw new Error('SUPABASE_URL mungon');
+    if (!raw || !/^(?:[A-Za-z0-9_-]+\.){2}[A-Za-z0-9_-]+$/.test(raw))
+        throw new Error('Mungon Bearer (JWT i përdoruesit)');
     const r = await fetch(url + '/auth/v1/user', {
         headers: { apikey: anon || raw, authorization: 'Bearer ' + raw },
     });
@@ -426,7 +448,7 @@ async function handle(req) {
         meta: {
             via,
             model: cfg ? cfg.model : null,
-            fallback: cfg ? null : 'LLM_API_KEY/LlmM_API_URL s\'janë të konfiguruar → përgjigjet nga plani lokal (kufizimi i matur në 59d)',
+            fallback: cfg ? null : 'LLM_API_KEY/LLM_BASE_URL s\'janë të konfiguruar → përgjigjet nga plani lokal (kufizimi i matur në 59d)',
             rows: data && data.ok ? data.rows.length : local && typeof local.count === 'number' ? local.count : 0,
             chars,
             turns: msgs.length,
