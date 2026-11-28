@@ -22,8 +22,17 @@ EX_NEW = ["pdfDoc", "SCOPE_TXT", "voiceCfg", "voiceSet", "voiceScript", "speak",
           "IIC_RE", "FIC_RE", "normIic", "normFic", "fiscalIssues", "corrDoc", "payUnknown", "payKnown",
           "retransmitFisk", "summarizeCash", "cashDayKey", "cashDayOf", "cashXeh", "cashDayOpenOk", "cashDayExpect",
           "cashDayDeclare", "cashDayMove", "cashDayClose", "cashDayReopen", "autoFlag", "cashCard", "AUTO_RULES",
+          "FISK_MODELS", "FISK_MODEL_DEFAULT", "FISK_E16931", "FISK_DOC_TYPES", "FISK_ID_LABELS", "FISK_SET_CO",
+          "fiskVatCode", "fiskNumSq", "fiskNumDot", "fiskQty", "fiskModelOk", "fiskModelLabel", "fiskModelFor",
+          "fiskModelSet", "fiskIds", "fiskIdSet", "fiskDocType", "fiskCur", "fiskRateOf", "fiskLines", "fiskSplit",
+          "fiskPay", "fiskQrs", "fiskParties", "fiskPartyLines", "fiskBlocksSelfcare", "fiskBlocksEfature",
+          "pdfFiskModel", "fiskPdf", "pdfWrap", "pdfWidth", "pdfFit",
           "autoCtx", "autoItems", "autoExec", "autoRunAll", "docNorm",
-          "sbGateHtml", "sbGateShow", "sbGateHide", "sbGateCss", "SB_GATE_ID", "sbMark", "sbLiveBadge", "sbGateCss", "renderShell", "sbSnapLocal", "sbApplyScope", "sbRestoreScope", "sbLoadScope", "sbScopeLabel", "sbScopeCounts", "SB_SCOPE", "GROUP_NIPTS", "__sbScopeApi", "ghost", "co", "act", "wh", "AUTO_RULES", "autoItems", "autoCtx", "autoExec", "autoRunAll", "autoCount", "autoOpen", "autoCan", "autoTap", "autoDoneToday", "autoSc", "vAuto", "skado", "sbPatch", "sbAutoAfter", "SB_AUTO_MAP"]
+          "sbGateHtml", "sbGateShow", "sbGateHide", "sbGateCss", "SB_GATE_ID", "sbMark", "sbLiveBadge", "sbGateCss", "renderShell", "sbSnapLocal", "sbApplyScope", "sbRestoreScope", "sbLoadScope", "sbScopeLabel", "sbScopeCounts", "SB_SCOPE", "GROUP_NIPTS", "__sbScopeApi", "ghost", "co", "act", "wh", "AUTO_RULES", "autoItems", "autoCtx", "autoExec", "autoRunAll", "autoCount", "autoOpen", "autoCan", "autoTap", "autoDoneToday", "autoSc", "vAuto", "skado", "sbPatch", "sbAutoAfter", "SB_AUTO_MAP",
+          "NINA", "NINA_CSS", "NINA_ACTIONS", "NINA_STARTERS", "ninaKey", "ninaThread", "ninaLate",
+          "ninaFocus", "ninaContext", "ninaNextCompany", "ninaNextActivity", "ninaPdf", "ninaAsk",
+          "ninaAskNow", "ninaSay", "ninaGreet", "ninaToggle", "ninaStatus", "ninaBub", "ninaCopy",
+          "ninaRetry", "ninaAct", "ninaMic", "ninaHtml", "ninaInner", "ninaPaint", "ninaSync", "ninaMount", "LS_KEY", "TODAY",]
 src = '\n'.join(L)
 if EX_ANCHOR not in src:
     print('splice: anchori i EXPORTS s’u gjet'); sys.exit(2)
@@ -67,8 +76,8 @@ if len(uniq) != len(names):
 A = next(k for k, l in enumerate(L) if '============ 8. EKSPORTE' in l)
 B = next(k for k, l in enumerate(L) if l.startswith('fs.unlinkSync(tmp);'))
 parts = []
-for f in ('tests7.mjs', 'tests9.mjs', 'tests10.mjs', 'tests11.mjs', 'tests14.mjs'):
+for f in ('tests7.mjs', 'tests9.mjs', 'tests10.mjs', 'tests11.mjs', 'tests14.mjs', 'tests15.mjs', 'tests16.mjs'):
     parts += open('/home/user/.build/' + f, encoding='utf-8').read().rstrip('\n').split('\n')
 L[A:B] = parts
 open(run, 'w', encoding='utf-8').write('\n'.join(L))
-print('splice: %d..%d ← tests7+9+10+11+14 → %d rreshta gjithsej' % (A + 1, B, len(L)))
+print('splice: %d..%d ← tests7+9+10+11+14+15+16 → %d rreshta gjithsej' % (A + 1, B, len(L)))

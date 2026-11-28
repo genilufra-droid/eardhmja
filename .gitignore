@@ -38,3 +38,6 @@ Unselected files/
 
 # dalja e ndërtimit për Vercel (gjenërues: .build/pages-export.py)
 deploy-out/
+
+# ngarkesat e bisedës (fatura reale, screenshot) — s'publikohen e s'komitohen kurrë
+uploads/

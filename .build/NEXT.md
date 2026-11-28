@@ -1,7 +1,19 @@
-# Gjendja pas commit-it `c16dacc` (2026-11-27)
+# Gjendja pas §12 + §13 (2026-11-28) — lokalë = `git log -1` (i pari i pashtypur), remote `d246a52`
 
 ## E mbyllur
-- 8 breshkat e `EASYPOS-MODELET.md` §10 janë të zbatuara: app-i (`index.html`, 465 629 kark ·
+- **§12 — dy modelet zyrtare të faturës tatimore** (vetëfaturim Self Care + dokument i
+  Platformës Qendrore, shitje **dhe** blerje): `.build/fiskmodels.js` (22 377 bait) inline në
+  `index.html` me `.build/install-fiskmodels.py`; `node .build/pdf-geo-check.mjs` → **6/6
+  pastër**; pohimet te blloku §15 i testeve (`python3 .build/install-fiskmodels.py --check`).
+- **§13 — Nina** (asistentja në cepin e poshtëm djathtas mbi ç'do pamje, me 12 veprime reale):
+  `.build/nina.js` inline me `.build/install-nina.py` (10 shenjues ×1 · 1:1 · rib-xhirrimi +0),
+  hyrja „🤖 Asistenti AI‟ `hidden:1`, hook `ninaSync()` te `render()`, boot `ninaMount()` **pas**
+  bllokut `hashchange`; pohimet te blloku §16 (16 pika).
+- `index.html` **510 895 kark · 518 098 bait · 5 631 rreshta** (§12 + §13; `node --check` mbi
+  `<script>` → OK). §12 + §13 + dokumentet komituan lokalisht (21 skedarë ·
+  +2 965/−326); **shtytja te GitHub dhe
+  rindërtimi i Pages janë të hapura** (duhet token i ri fine-grained `Contents:write`+`Pages:write`).
+- 8 breshkat e `EASYPOS-MODELET.md` §10 janë të zbatuara: app-i (para §12: 465 629 kark ·
   5 003 rreshta, 19 nën-ndryshime me `.build/patch-market.py`) + struktura
   (`supabase/migrations/0012_market_fiscal.sql`) + shtresa cloud (`.build/sbseam.js`).
 - Suita: `node tests/proto-test.mjs` → **542 · 542 · 0** (`tests/proto-test.mjs` gjenerohet
@@ -13,7 +25,10 @@
 ## Kontrolli që duhet ribërë pas çdo ndryshimi
 ```
 python3 .build/reinstall-seam.py && python3 .build/splice-tests.py
-node tests/proto-test.mjs                     # 543 pika: 543 kaluan / 0 dështuan
+node tests/proto-test.mjs                     # 575 pika: 575 kaluan / 0 dështuan
+node .build/pdf-geo-check.mjs                 # gjeometria e PDF e modeleve: 6 dokumente · 0 anormale
+python3 .build/install-fiskmodels.py --check  # §12 1:1 me .build/fiskmodels.js (8 shenjues)
+python3 .build/install-nina.py --check        # §13 1:1 me .build/nina.js (10 shenjues)
 awk '/<script>/{f=1;next} /<\/script>/{f=0} f' index.html > /tmp/all.js && node --check /tmp/all.js
 node .build/mkseed.mjs && node .build/mkseed.mjs --check
 python3 supabase/tools/check_migrations.py    # 221 pohime · 0 gabime · 2 paralajmërime
@@ -52,9 +67,28 @@ node .build/cashday-live.mjs                  # live: 12/12 (veprim i app-it -> 
    dhe `/fiscalisation-service/v1/invoice/pdf` (tani shënohen në radhë).
 5. Arka për **magazinë** (tani një ditë për kompani; `cash_days` ka `unique (company_id, day)`).
 6. `pay_state` të ushqehet nga API e bankës/terminalit.
-7. **Asistenti virtual** (detyra (e) e përdoruesit) — ende i hapur.
+7. ~~Asistenti virtual~~ **MBYLLUR (§13)**: paneli i Ninës mbi ç'do pamje me 12 veprime. E
+   hapur: lidhja e butonave me hyrjet live të cloud-it (WhatsApp/eksporte tani punojnë mbi
+   të dhënat e faqes), dhe `askUser` për modelet e reja (p.sh. „Faturë proforme‟) kur të
+   kërkohet. Faqja e publikuar ende është 465 629 bait — §12/§13 s'janë shtyer.
 
 ## Kurthe që s'duhet përsëritur
+- **PDF**: `gap` te `{t:'text'}` **s'është** shtesë mbi `lh` (`y -= (it.gap || (lh+1))`) →
+  `gap ≥ size + 6`; `pdfDoc` pa `wrap:true` nuk e mbështell kurrë tekstin (mbi ~608 pt del
+  jashtë marinas); koka 2-rreshtore e tabelës kërkon `headUp` + `perHead` (p.sh.
+  `Math.max(27, it.hH + 5) + headUp`) përndryshe rreshti i parë fshihet poshtë saj.
+- **Instalues të rinj**: çdo zëvendësim `sub()` duhet të ruajë numërimin e kllapave (humba një
+  `}` → `render()` u gjymtua dhe `node --check` dha `Unexpected end of input`); riparo me
+  `git checkout -- index.html` → `install-fiskmodels.py` → `install-nina.py` → `--check`.
+  Boot-i i ri vihet **pas** bllokut `hashchange` (testi i §11 e kërkon `render();` + `if (typeof
+  window !== 'undefined')` rreshta fqinjë).
+- **`splice-tests.py`**: blloqi i ri në `EX_NEW` duhet të nisë me **presje** — pa të Python
+  bashkon tokenët fqinjë (`'SB_AUTO_MAP'` + `"NINA"` → `SB_AUTO_MAPNINA`) dhe skripta del me
+  „përshikasi“; `ast.parse` s'e kap, vetëm xhirrimi.
+- **shim-i i testeve** nuk implementon `outerHTML` → `ninaPaint`/`ninaMount` shkruajnë
+  `innerHTML` te `#ninaLayer`, dhe dukshmëria bëhet vetëm me CSS (`#ninaLayer.open …`).
+- **shqipja në Python**: stringje me `’` + `''` brenda thonjëzash të thjeshta → `SyntaxError`;
+  përdor `"` jashtë. Tek `pip install`/`/tmp/*` nuk ruhen midis mesazheve (`pypdf`, `/tmp/app.js`).
 - Çdo zëvendësues i `uuid()` në seed duhet të thithë **32 vizata** (`nivo` me 14 e rrëzoi
   stream-in → 256/376/66 vs 253/370/63). `LIMIT=n` te `patch-market.py` + `cp
   /tmp/pre-market-index.html index.html` = mjeti për ndarjen e fajit.

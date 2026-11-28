@@ -978,7 +978,7 @@ for (let i = 0; i <= 9; i++) W_REG['' + i] = 556;
 'abcdefghijklmnopqrstuvwxyz'.split('').forEach(c => { W_REG[c] = { i: 222, j: 222, l: 222, f: 278, t: 278, m: 833, r: 333, s: 500, c: 500, u: 556, v: 500, w: 722, x: 500, y: 500, z: 500 }[c] || 556 });
 'ëçéèàáâäîïóòöõùúûüÿ'.split('').forEach(c => { W_REG[c] = 'ç'.includes(c) ? 500 : 556 });
 W_REG['—'] = 1000; W_REG['–'] = 556; W_REG['…'] = 1000; W_REG['·'] = 250; W_REG['±'] = 584; W_REG['“'] = 333; W_REG['”'] = 333; W_REG['‘'] = 222; W_REG['’'] = 222; W_REG['€'] = 556;
-const W_MAP = { '\u2192': '->', '\u2190': '<-', '\u2212': '-', '\u2212\u2009': '-', '\u2265': '>=', '\u2264': '<=', '\u2260': '<>', '\u00b1': '\xb1', '\u2713': 'v', '\u2715': 'x', '\u2211': 'Sum', '\u25b2': '+', '\u25bc': '-', '\u26a0': '!', '\u00b7': '\xb7', '\u2014': '\x97', '\u2013': '\x96', '\u2026': '\x85', '\u201c': '\x93', '\u201d': '\x94', '\u2018': '\x92', '\u2019': '\x91', '\u20ac': '\x80', '\u00d7': 'x', '\u00a0': ' ' };
+const W_MAP = { '\u00b2': '2', '\u00b3': '3', '\u00d7': 'x', '\u2022': '-', '\u2192': '->', '\u2190': '<-', '\u2212': '-', '\u2212\u2009': '-', '\u2265': '>=', '\u2264': '<=', '\u2260': '<>', '\u00b1': '\xb1', '\u2713': 'v', '\u2715': 'x', '\u2211': 'Sum', '\u25b2': '+', '\u25bc': '-', '\u26a0': '!', '\u00b7': '\xb7', '\u2014': '\x97', '\u2013': '\x96', '\u2026': '\x85', '\u201c': '\x93', '\u201d': '\x94', '\u2018': '\x92', '\u2019': '\x91', '\u20ac': '\x80', '\u00d7': 'x', '\u00a0': ' ' };
 function pdfText(s) {
   let o = String(s == null ? '' : s);
   o = o.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '');
@@ -987,6 +987,23 @@ function pdfText(s) {
 }
 function pdfWidth(s, size, bold) { let w = 0; for (const ch of s) w += (bold ? (W_REG[ch] || 600) * 1.07 : (W_REG[ch] || 556)); return w / 1000 * size }
 function pdfFit(s, max, size, bold) { if (pdfWidth(s, size, bold) <= max) return s; let t = s; while (t.length > 1 && pdfWidth(t + '...', size, bold) > max) t = t.slice(0, -1); return t }
+/*FISKPDF2*/
+function pdfWrap(s0, max, size, bold) {
+  const words = String(s0 == null ? '' : s0).split(/\s+/).filter(w => w.length);
+  if (!words.length) return [''];
+  const out = []; let cur = '';
+  for (let w of words) {
+    if (pdfWidth(w, size, bold) > max) {            /* fjalë më e gjerë se kolona → pritet me forcë */
+      let piece = '';
+      for (const ch of w) { if (piece && pdfWidth(piece + ch, size, bold) > max) { out.push(piece); piece = ch } else piece += ch }
+      w = piece;
+    }
+    const t = cur ? cur + ' ' + w : w;
+    if (cur && pdfWidth(t, size, bold) > max) { out.push(cur); cur = w } else cur = t;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
 function pdfDoc(o) {
   const landscape = o.landscape !== false;
   const W = landscape ? 841.89 : 595.28, H = landscape ? 595.28 : 841.89;
@@ -996,13 +1013,46 @@ function pdfDoc(o) {
   const items = [];
   for (const b of (o.blocks || [])) {
     if (b.t === 'title') items.push({ k: 'title', s: b.s });
-    else if (b.t === 'text') items.push({ k: 'text', s: b.s, size: b.size || size, bold: b.bold, gap: b.gap });
-    else if (b.t === 'kv') items.push({ k: 'kv', rows: b.rows });
-    else if (b.t === 'table') items.push({ k: 'table', head: b.head, rows: b.rows, numFrom: b.numFrom || 999 });
+    else if (b.t === 'text') items.push({ k: 'text', s: b.s, size: b.size || size, bold: b.bold, gap: b.gap, align: b.align });
+    else if (b.t === 'kv') items.push({ k: 'kv', rows: b.rows, lw: b.lw, boldVal: b.boldVal });
+    else if (b.t === 'table') items.push({ k: 'table', head: b.head, rows: b.rows, numFrom: b.numFrom || 999, wrap: !!b.wrap, cwRel: b.cwRel });
     else if (b.t === 'qr') items.push({ k: 'qr', payload: b.payload, lines: b.lines || [], box: b.box || 96 });
+    else if (b.t === 'h1') items.push({ k: 'h1', s: b.s, size: b.size || 14, bold: b.bold !== false, align: b.align || 'center', gap: b.gap, color: b.color });
+    else if (b.t === 'rule') items.push({ k: 'rule', gap: b.gap == null ? 5 : b.gap, w: b.w || 0.8, dark: b.dark });
+    else if (b.t === 'cols') items.push({ k: 'cols', cols: b.cols, box: b.box !== false, gap: b.gap, size: b.size || size, pad: b.pad == null ? 7 : b.pad, cwRel: b.cwRel, titleAlign: b.titleAlign || 'left', align: b.align });
+    else if (b.t === 'qrrow') items.push({ k: 'qrrow', items: (b.items || []).filter(x => x && x.payload), box: b.box || 84, gap: b.gap == null ? 12 : b.gap, labelSize: b.labelSize || 7.2 });
   }
   /* gjerësitë e kolonave për tabelë */
   const prep = items.map(it => {
+    if (it.k === 'text' && (it.align === 'center' || it.align === 'right')) it = Object.assign({}, it, { tx: it.align === 'center' ? M + (avail - pdfWidth(String(it.s == null ? '' : it.s), it.size, it.bold)) / 2 : W - M - pdfWidth(String(it.s == null ? '' : it.s), it.size, it.bold) });
+    if (it.k === 'cols' || it.k === 'qrrow') {
+      const list = it.k === 'cols' ? (it.cols || []) : it.items;
+      const n = Math.max(1, list.length);
+      const rel = (it.k === 'cols' && it.cwRel && it.cwRel.length === n) ? it.cwRel : new Array(n).fill(1);
+      const rs = rel.reduce((a, x) => a + x, 0) || 1;
+      const gw = it.k === 'cols' ? 8 : (it.gap == null ? 12 : it.gap);
+      const span = avail - gw * (n - 1);
+      let cs = [];
+      if (it.k === 'cols') {
+        cs = list.map((c, i) => {
+          const w = span * rel[i] / rs, pad = it.pad, inner = Math.max(26, w - pad * 2);
+          const lsz = c.size || Math.max(6.9, it.size - 0.4);
+          const lines = (c.lines || []).map(x0 => Array.isArray(x0) ? String(x0[0]).replace(/:\s*$/, '') + ': ' + String(x0[1]) : String(x0));
+          const out = [];
+          if (c.title) pdfWrap(String(c.title), inner, it.size, true).forEach(s0 => out.push({ s: s0, size: it.size, bold: true }));
+          lines.forEach(s1 => pdfWrap(s1, inner, lsz, false).forEach(s2 => out.push({ s: s2, size: lsz, align: c.align })));
+          const qrs = (c.qr || []).filter(q0 => q0 && q0.payload);
+          const qb = qrs.length ? Math.min(c.qrBox || 78, Math.max(38, (inner - (qrs.length - 1) * 10) / qrs.length)) : 0;
+          const hh = out.reduce((a, x) => a + x.size + 3.1, 0) + (qb ? qb + 14 : 0);
+          return { w, lines: out, qrs, qrBox: qb, pad, align: c.align, titleAlign: it.titleAlign, h: hh };
+        });
+      } else {
+        const box = Math.min(it.box, Math.max(38, (span) / n));
+        cs = list.map((c, i) => ({ w: box, box, payload: c.payload, label: c.label || '', labelSize: it.labelSize, lines: [], qrs: [] }));
+      }
+      const h = cs.reduce((m0, c0) => Math.max(m0, c0.h || (c0.box ? c0.box + 13 : 0)), 0);
+      return Object.assign({}, it, { cs, ch: h + (it.k === 'cols' ? (it.pad || 7) * 2 : 0), gw, vg: it.k === 'cols' ? (it.gap == null ? 9 : it.gap) : 10 });
+    }
     if (it.k !== 'table') return it;
     const n = it.head.length;
     const ws = new Array(n).fill(0);
@@ -1014,16 +1064,25 @@ function pdfDoc(o) {
     let w2 = ws.map(x => Math.min(Math.max(x + 8, 34), cap));
     let t2 = w2.reduce((a, b3) => a + b3, 0);
     if (t2 > avail) { const sc = avail / t2; w2 = w2.map(x => x * sc) }
-    return Object.assign({}, it, { cw: w2, n });
+    if (!it.wrap) return Object.assign({}, it, { cw: w2, n });
+    if (it.cwRel && it.cwRel.length === n) { const rs = it.cwRel.reduce((a, x) => a + x, 0) || 1; w2 = it.cwRel.map(x => avail * x / rs) }
+    const hl = it.head.map((h0, i) => pdfWrap(String(h0 == null ? '' : h0), Math.max(18, w2[i] - 6), size, true));
+    const hMax = hl.reduce((a, x) => Math.max(a, x.length), 1);
+    const cells = it.rows.map(r => { const o = []; for (let i = 0; i < n; i++) o.push(pdfWrap(String(r[i] == null ? '' : r[i]), w2[i] - 6, size, false)); return o });
+    const rowh = cells.map(cs3 => Math.max(1, cs3.reduce((a, c3) => Math.max(a, c3.length), 1)));
+    return Object.assign({}, it, { cw: w2, n, cells, rowh, hl, hH: 7 + hMax * (size + 2.4) });
   });
   /* faqësim */
   const pages = []; let cur = []; let y = H - M;
   const newPage = () => { if (cur.length) pages.push(cur); cur = []; y = H - M };
   for (const it of prep) {
     if (it.k === 'title') { if (y < H - M - 50) newPage(); cur.push({ k: 'title', y: y - 8 }); y -= 32; continue }
-    if (it.k === 'text') { if (y < M + 40) newPage(); cur.push({ k: 'text', s: it.s, size: it.size, bold: it.bold, y }); y -= (it.gap || (lh + 1)); continue }
+    if (it.k === 'text') { if (y < M + 40) newPage(); cur.push({ k: 'text', s: it.s, size: it.size, bold: it.bold, y, tx: it.tx }); y -= (it.gap || (lh + 1)); continue }
+    if (it.k === 'h1') { const h0 = it.size + 6; if (y - h0 < M + 40) newPage(); cur.push({ k: 'h1', s: it.s, size: it.size, bold: it.bold, align: it.align, color: it.color, y: y - it.size }); y -= (it.gap == null ? h0 : it.gap); continue }
+    if (it.k === 'rule') { if (y - 4 < M + 34) newPage(); cur.push({ k: 'rule', y: y - 3, w: it.w, dark: it.dark }); y -= (it.gap + 4); continue }
+    if (it.k === 'cols' || it.k === 'qrrow') { const need = it.ch + 4; if (y - need < M + 34) newPage(); cur.push({ k: it.k, cs: it.cs, ch: it.ch, gw: it.gw, box: it.box, y: y - 3 }); y -= (need + it.vg); continue }
     if (it.k === 'kv') {
-      for (const r of it.rows) { if (y < M + 40) newPage(); cur.push({ k: 'kv', r, y }); y -= lh }
+      for (const r of it.rows) { if (y < M + 40) newPage(); cur.push({ k: 'kv', r, y, lw: it.lw, boldVal: it.boldVal }); y -= lh }
       y -= 4; continue;
     }
     if (it.k === 'qr') {
@@ -1031,12 +1090,16 @@ function pdfDoc(o) {
       if (y - need < M + 30) newPage();
       cur.push({ k: 'qr', payload: it.payload, lines: it.lines, box: it.box, y }); y -= need; continue;
     }
-    const perHead = 22, rowsH = lh;
+    const headUp = it.hH ? Math.max(0, it.hH - 16) : 0, perHead = it.hH ? Math.max(27, it.hH + 5) + headUp : 28, rowsH = lh;
     if (y - perHead - rowsH * 2 < M + 28) newPage();
-    cur.push({ k: 'thead', head: it.head, cw: it.cw, numFrom: it.numFrom, y: y - 14 }); y -= perHead;
-    for (const r of it.rows) {
-      if (y - rowsH < M + 26) { cur.push({ k: 'tline', cw: it.cw, y: y + 2, last: true }); newPage(); y = H - M - 6; cur.push({ k: 'thead', head: it.head, cw: it.cw, numFrom: it.numFrom, y: y - 14 }); y -= perHead }
-      cur.push({ k: 'trow', r, cw: it.cw, numFrom: it.numFrom, y, z: (cur.filter(x => x.k === 'trow').length % 2) === 1 }); y -= rowsH;
+    cur.push({ k: 'thead', head: it.head, cw: it.cw, numFrom: it.numFrom, hl: it.hl, hH: it.hH, y: y - 14 - headUp }); y -= perHead;
+    for (let ri = 0; ri < it.rows.length; ri++) {
+      const rh = it.cells ? it.rowh[ri] * (size + 2.4) : rowsH;
+      if (y - rh < M + 26) { cur.push({ k: 'tline', cw: it.cw, y: y + 2, last: true }); newPage(); y = H - M - 6; cur.push({ k: 'thead', head: it.head, cw: it.cw, numFrom: it.numFrom, hl: it.hl, hH: it.hH, y: y - 14 - headUp }); y -= perHead }
+      const zi = (cur.filter(x => x.k === 'trow' || x.k === 'trow2').length % 2) === 1;
+      if (it.cells) cur.push({ k: 'trow2', cells: it.cells[ri], cw: it.cw, numFrom: it.numFrom, y, h: rh, z: zi });
+      else cur.push({ k: 'trow', r: it.rows[ri], cw: it.cw, numFrom: it.numFrom, y, z: zi });
+      y -= rh;
     }
     cur.push({ k: 'tline', cw: it.cw, y: y + 2, last: true }); y -= 10;
   }
@@ -1047,11 +1110,13 @@ function pdfDoc(o) {
     L.push('q');
     for (const it of pl) {
       if (it.k === 'title') { L.push(`BT /F2 13.5 Tf 0.06 0.46 0.43 rg 1 0 0 1 ${M} ${it.y} Tm (${pdfText(o.title)}) Tj ET`); L.push(`BT /F1 8.6 Tf 0.4 0.44 0.5 rg 1 0 0 1 ${M} ${it.y - 12} Tm (${pdfText(o.sub || '')}) Tj ET`); continue }
-      if (it.k === 'text') { L.push(`BT /${it.bold ? 'F2' : 'F1'} ${it.size} Tf 0.1 0.12 0.15 rg 1 0 0 1 ${M} ${it.y} Tm (${pdfText(it.s)}) Tj ET`); continue }
+      if (it.k === 'text') { L.push(`BT /${it.bold ? 'F2' : 'F1'} ${it.size} Tf 0.1 0.12 0.15 rg 1 0 0 1 ${(it.tx == null ? M : it.tx.toFixed(2))} ${it.y} Tm (${pdfText(it.s)}) Tj ET`); continue }
+      if (it.k === 'h1') { const wd = pdfWidth(it.s, it.size, it.bold), x0 = it.align === 'left' ? M : it.align === 'right' ? W - M - wd : M + (avail - wd) / 2; L.push(`BT /${it.bold ? 'F2' : 'F1'} ${it.size} Tf ${it.color || '0.07 0.09 0.12'} rg 1 0 0 1 ${x0.toFixed(2)} ${it.y} Tm (${pdfText(it.s)}) Tj ET`); continue }
+      if (it.k === 'rule') { L.push(`${it.dark ? '0.3 0.34 0.4' : '0.7 0.74 0.79'} RG ${it.w} w ${(M - 4).toFixed(2)} ${it.y.toFixed(2)} m ${(M - 4 + avail + 8).toFixed(2)} ${it.y.toFixed(2)} l S`); continue }
       if (it.k === 'kv') {
         const k = String(it.r[0] == null ? '' : it.r[0]), v = String(it.r[1] == null ? '' : it.r[1]);
         L.push(`BT /F2 ${size} Tf 0.28 0.32 0.38 rg 1 0 0 1 ${M} ${it.y} Tm (${pdfText(k)}) Tj ET`);
-        L.push(`BT /F1 ${size} Tf 0.08 0.1 0.13 rg 1 0 0 1 ${M + 92} ${it.y} Tm (${pdfText(v)}) Tj ET`); continue;
+        L.push(`BT /${it.boldVal ? 'F2' : 'F1'} ${size} Tf 0.08 0.1 0.13 rg 1 0 0 1 ${(M + (it.lw == null ? 92 : it.lw)).toFixed(2)} ${it.y} Tm (${pdfText(v)}) Tj ET`); continue;
       }
       if (it.k === 'qr') {
         const q = qrEncode(it.payload, { ecc: 'M' });
@@ -1064,14 +1129,72 @@ function pdfDoc(o) {
         it.lines.forEach((ln, i) => { const fs2 = i === 0 ? 9.4 : 8.2; const txt2 = pdfFit(String(ln), W - tx - M, fs2, i === 0); L.push(`BT /${i === 0 ? 'F2' : 'F1'} ${fs2} Tf 0.08 0.1 0.13 rg 1 0 0 1 ${tx.toFixed(2)} ${(it.y - 8 - i * 11).toFixed(2)} Tm (${pdfText(txt2)}) Tj ET`) });
         continue;
       }
+      if (it.k === 'cols' || it.k === 'qrrow') {
+        let x = M;
+        const top = it.y + 3;
+        it.cs.forEach((c) => {
+          if (it.k === 'qrrow') {
+            const q = qrEncode(String(c.payload || ' '), { ecc: 'M' });
+            L.push('1 1 1 rg ' + (x - 2).toFixed(2) + ' ' + (top - it.ch - 2).toFixed(2) + ' ' + (c.box + 4).toFixed(2) + ' ' + (c.box + 4).toFixed(2) + ' re f');
+            L.push('0 0 0 rg');
+            const ms = c.box / (q.size + 8), ww = (ms + 0.12).toFixed(3);
+            for (let my = 0; my < q.size; my++) for (let mx = 0; mx < q.size; mx++) if (q.rows[my][mx]) L.push(`${(x + 4 * ms + mx * ms).toFixed(2)} ${(top - 2 - 4 * ms - (my + 1) * ms).toFixed(2)} ${ww} ${ww} re f`);
+            if (c.label) { const lw3 = pdfWidth(c.label, c.labelSize, false); L.push(`BT /F1 ${c.labelSize} Tf 0.1 0.12 0.15 rg 1 0 0 1 ${(x + (c.box - lw3) / 2).toFixed(2)} ${(top - it.ch - 10).toFixed(2)} Tm (${pdfText(c.label)}) Tj ET`) }
+            x += c.w + it.gw; return;
+          }
+          const w = c.w, h = it.ch, pad = c.pad;
+          if (it.box !== false && c.lines.length + c.qrs.length) { L.push(`1 1 1 rg ${x.toFixed(2)} ${(top - h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f`, `0.62 0.68 0.73 RG 0.8 w ${x.toFixed(2)} ${(top - h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re S`) }
+          let yy = top - pad - (c.lines.length ? c.lines[0].size : 0);
+          c.lines.forEach(ln => {
+            const tx = ln.align === 'right' ? x + w - pad - pdfWidth(ln.s, ln.size, ln.bold) : x + pad;
+            L.push(`BT /${ln.bold ? 'F2' : 'F1'} ${ln.size} Tf 0.08 0.1 0.13 rg 1 0 0 1 ${tx.toFixed(2)} ${yy.toFixed(2)} Tm (${pdfText(ln.s)}) Tj ET`);
+            yy -= (ln.size + 3.1);
+          });
+          if (c.qrs.length) {
+            const qb = c.qrBox, tot = c.qrs.length * qb + (c.qrs.length - 1) * 10;
+            let qx = x + Math.max(pad, (w - tot) / 2);
+            c.qrs.forEach(qp => {
+              const mod = qrEncode(qp.payload, { ecc: 'M' }), ms = qb / (mod.size + 8), ww = (ms + 0.12).toFixed(3);
+              L.push(`1 1 1 rg ${(qx - 2).toFixed(2)} ${(yy - qb).toFixed(2)} ${(qb + 4).toFixed(2)} ${(qb + 4).toFixed(2)} re f`, '0 0 0 rg');
+              for (let my = 0; my < mod.size; my++) for (let mx = 0; mx < mod.size; mx++) if (mod.rows[my][mx]) L.push(`${(qx + 4 * ms + mx * ms).toFixed(2)} ${(yy - 4 * ms - (my + 1) * ms).toFixed(2)} ${ww} ${ww} re f`);
+              if (qp.label) { const lw4 = pdfWidth(qp.label, 7.2, false); L.push(`BT /F1 7.2 Tf 0.1 0.12 0.15 rg 1 0 0 1 ${(qx + (qb - lw4) / 2).toFixed(2)} ${(yy - qb - 10).toFixed(2)} Tm (${pdfText(qp.label)}) Tj ET`) }
+              qx += qb + 10;
+            });
+          }
+          x += w + it.gw;
+        });
+        continue;
+      }
+      if (it.k === 'trow2') {
+        const rowlh = size + 2.4, bot = it.y - it.h + rowlh - 3.5, top = it.y + lh - 3.5, band = top - bot;
+        if (it.z) L.push(`0.965 0.975 0.98 rg ${M - 4} ${(bot + 1).toFixed(2)} ${avail + 8} ${(band - 1).toFixed(2)} re f`);
+        let x = M;
+        for (let i = 0; i < it.cw.length; i++) {
+          const num = i >= it.numFrom, ls = it.cells[i] || [];
+          ls.forEach((ln, li) => {
+            const yy = it.y - li * rowlh;
+            const tx = num ? x + it.cw[i] - 3 - pdfWidth(ln, size, false) : x + 3;
+            L.push(`BT /F1 ${size} Tf 0.08 0.1 0.13 rg 1 0 0 1 ${tx.toFixed(2)} ${yy.toFixed(2)} Tm (${pdfText(ln)}) Tj ET`)
+          });
+          x += it.cw[i];
+        }
+        L.push(`0.9 0.92 0.94 RG 0.4 w ${(M - 4).toFixed(2)} ${bot.toFixed(2)} m ${(M - 4 + avail + 8).toFixed(2)} ${bot.toFixed(2)} l S`);
+        continue;
+      }
       if (it.k === 'thead') {
-        L.push(`0.06 0.46 0.43 rg ${M - 4} ${it.y - 4} ${avail + 8} 15 re f`);
+        L.push(`0.06 0.46 0.43 rg ${M - 4} ${(it.y - 4).toFixed(2)} ${avail + 8} ${(it.hl ? it.hH : 15)} re f`);
         let x = M;
         it.head.forEach((c, i) => {
-          const w = it.cw[i]; const txt = pdfFit(String(c), w - 6, size, true);
+          const w = it.cw[i];
+          const ls = it.hl ? (it.hl[i] || [String(c)]) : [String(c)];
           const right = i >= it.numFrom;
-          const tx = right ? x + w - 3 - pdfWidth(txt, size, true) : x + 3;
-          L.push(`BT /F2 ${size} Tf 1 1 1 rg 1 0 0 1 ${tx.toFixed(2)} ${it.y} Tm (${pdfText(txt)}) Tj ET`); x += w;
+          ls.forEach((ln, li) => {
+            const txt = pdfFit(String(ln), w - 6, size, true);
+            const yy = it.y + (ls.length - 1 - li) * (size + 2.4);
+            const tx = right ? x + w - 3 - pdfWidth(txt, size, true) : x + 3;
+            L.push(`BT /F2 ${size} Tf 1 1 1 rg 1 0 0 1 ${tx.toFixed(2)} ${yy.toFixed(2)} Tm (${pdfText(txt)}) Tj ET`)
+          });
+          x += w;
         }); continue;
       }
       if (it.k === 'tline') { L.push(`0.8 0.84 0.88 RG 0.8 w ${(M - 4).toFixed(2)} ${(it.y + 1.5).toFixed(2)} m ${(M - 4 + avail + 8).toFixed(2)} ${(it.y + 1.5).toFixed(2)} l S`); continue }
@@ -1513,6 +1636,505 @@ function pdfFiskLocal(d) {
   });
 }
 
+/*<<FISK_MODELS>>*/
+/* ══════════════════════ §12 DY MODELET ZYRTE TË FATURS FISKALE (paraqitje vendase) ══════════════════════
+   Dy formatet që praktika shqiptare i quan "zyrtare", të dyja të gjeneruara KËTU (pa rrjet, pa token):
+
+   · 'selfcare' — "FATURË TATIMORE · Vetëfaturim", siç e printon vetë modulua Self Care i DPT-së:
+     kreu i qendërzuar (titulli + numri "931/2026" + "Vetëfaturim"), rreshtat Data/Ora · Fatura Nr. ·
+     Kodi.biznesit · Kodi operatorit · NSLF · NIFV majtas dhe dy kodet QR djathtas me përshkrimet
+     "Kodi QR Pagesa" / "Kodi QR Fiskalizmi", blloku i kornizuar SHITËSI | BLERËSI | pagesa
+     (Afati pagesës, Mënyra pagesës, Banka, IBAN, Kodi swift, Monedha, Kursi këmbyimit), tabela e
+     artikujt me 8 shtylla (Nr. · Përshkrimi · Sasia · Njësia · Çmimi pa TVSH · Çmimi me TVSH ·
+     Totali pa TVSH · Totali me TVSH), "Total sasia N", blloku PA TVSH / TVSH / TOTALI PER TU PAGUAR /
+     TOTALI ALL, tabela "Kodi TVSH-së · Vlera pa TVSH · Vlera e TVSH-s", Shënimet, nënshkrimet
+     Shitësi / Blerësi. Numrat me presje dhjetore dhe hapësirë mijëshe si tek forma 2 (1 234,56).
+   · 'efature' — "Faturë Elektronike · PLATFORMA QENDRORE E FATURAVE", printi i platformës
+     (JasperReports, EN 16931): koka me emrin e platformës, blloqet Shitës / BLERËSI me
+     Emri · NIPT · Adresa · Emri tregtar · Qyteti dhe Kodi postar · Shteti · Personi i kontaktit ·
+     Adresa elektronike, rreshtat "Kodi / Emri i llojit të faturës: 388 / Faturë tatimore",
+     "Specifikimi i standardit: urn:cen.eu:en16931:2017", "Faturë borxh i keq", "Lloji i Procesit",
+     seksionet INFORMACIONE TË FATURËS · TË DHËNAT E FATURËS · ARTIKUJT E FATURËS (11 shtylla me
+     Njësia e Matjes, Çmimi neto/bruto, Vlera e zbritjes/shtesës, Kodi i TVSH, Shkalla e TVSH),
+     SHPËRNDARJA E TVSH-SË, shumët "Shuma totale pa TVSH / e TVSH-së / me TVSH / e mbetur për
+     t'u paguar", INFORMACIONI I PAGESËS për çdo llogari bankare (Mënyra e pagesës, Emri i llogarisë,
+     IBAN, SWIFT, Emri i bankës, Përshkrimi i pagesës), dy QR me shpjegimet dhe kokëhila
+     DPT (0800 14 14) + AKSHI (+355 422 77750).
+   · 'udhezim' — paraqitja bazë ekzistuese (pdfFiskLocal) që plotëson elementët e Udhëzimit 16/2020;
+     mbetet sepse disa dokumenta dërgohen pa kornizat e dy formateve të mësipërme.
+
+   Rregulli i artë: asnjë numër nuk llogaritet këtu. Tabela e artikujt, nën-totalet, TVSH-ja dhe
+   përmasat e monedhës lexohen nga dokumenti (d.total_wo_vat / d.vat / d.total / d.currency),
+   kurse NSLF = d.iic dhe NIVF = d.fic. Te blerja rolet kthehen: furnitori është SHITËS, ne jemi
+   BLERËS — prandaj i njëjti model printohet si duhet për faturat tatimore të shitjes DHE të blerjes. */
+
+const FISK_MODELS = [
+  ['selfcare', 'Faturë tatimore · vetëfaturim (DPT Self Care)'],
+  ['efature', 'Faturë elektronike · Platforma Qendrore e Faturave'],
+  ['udhezim', 'Udhëzimi nr. 16/2020 · paraqitja bazë']
+];
+const FISK_MODEL_DEFAULT = 'selfcare';
+const FISK_E16931 = 'urn:cen.eu:en16931:2017';
+/* Kodet e llojit të dokumentit sipas listës që përdor platforma (UNTDID 1001): 388 faturë tatimore,
+   381 notë krediti, 383 notë debiti, 386 parapagim — të njëjtat që printon fatura e mirëfilltë. */
+const FISK_DOC_TYPES = { base: [388, 'Faturë tatimore'], nk: [381, 'Notë krediti'], nd: [383, 'Notë debiti'], adv: [386, 'Faturë parapagimi'] };
+const FISK_PROCESS = 'P1 Faturimi i dërgesave të mallrave dhe shërbimeve kundrejt porosive të blerjes';
+const FISK_HELP = 'DPT 0800 14 14 · einvoice_support@tatime.gov.al · AKSHI +355 422 77750 · einvoice_support@akshi.gov.al';
+const FISK_ID_LABELS = { business: 'Kodi i biznesit (DPT)', operator: 'Kodi i operatorit (DPT)', bank: 'Emri i bankës', swift: 'Kodi SWIFT' };
+const FISK_ID_PH = { business: 'p.sh. kr537fs787', operator: 'p.sh. vk758y864', bank: 'Banka e interesit', swift: 'p.sh. HYVEDEMXXXX' };
+/* UNTDID 5305 (EN 16931): S = normë, Z = 0%, E = përjashtuar. Platforma i printon me prapashtesën -VAT. */
+const fiskVatCode = r => (Number(r) > 0 ? 'S-VAT' : 'Z-VAT');
+const fiskNumSq = n => { const s = (Number(n) || 0).toFixed(2), i = s.split('.')[0], f = s.split('.')[1]; return i.replace('-', '').replace(/\B(?=(\d{3})+(?!\d))/g, ' ').replace(/^/, s[0] === '-' ? '-' : '') + ',' + f };
+const fiskNumDot = n => (Number(n) || 0).toFixed(2);
+const fiskQty = q => { const n = Number(q) || 0; return (Math.abs(n % 1) < 1e-9 ? String(Math.round(n)) : n.toFixed(2)).replace('.', ',') };
+
+const fiskModelOk = m => FISK_MODELS.some(x => x[0] === m);
+const fiskModelLabel = m => { const x = FISK_MODELS.find(y => y[0] === m); return x ? x[1] : String(m) };
+function fiskModelFor(d) { const m = (d && d.fisk_model) || (S.fisk && S.fisk.model) || FISK_MODEL_DEFAULT; return fiskModelOk(m) ? m : FISK_MODEL_DEFAULT }
+function fiskModelSet(m) {
+  fiskCfg();
+  if (!fiskModelOk(m)) { toast('Model i panjohur: ' + m); return }
+  S.fisk.model = m;
+  audit('Modeli zyrtar i faturës: ' + fiskModelLabel(m)); save(); render();
+  toast('Të gjitha faturat tatimore printohen me: ' + fiskModelLabel(m));
+}
+/* Identifikuesit që DPT-ja i jep vetë (nuk rrjedhin nga librat tanë): vendosen një herë për kompani. */
+function fiskIds(cid) { S.fiskIds = S.fiskIds || {}; return S.fiskIds[cid] || (S.fiskIds[cid] = { business: '', operator: '', bank: '', swift: '' }) }
+function fiskIdSet(cid, k, v) {
+  if (!FISK_ID_LABELS[k]) { toast('Fushë e panjohur: ' + k); return }
+  fiskIds(cid)[k] = String(v == null ? '' : v).trim();
+  audit('Të dhënat DPT të ' + (co(cid) || { name: cid }).name + ': ' + FISK_ID_LABELS[k] + ' = ' + (fiskIds(cid)[k] || '—'));
+  save(); render(); toast(FISK_ID_LABELS[k] + ' u ruajt');
+}
+const FISK_SET_CO = () => (S.companyId && S.companyId !== 'all' ? S.companyId : ((COMPANIES[0] || {}).id || 'c1'));
+
+function fiskDocType(d) { const t = d.corr_type === 'nk' ? 'nk' : d.corr_type === 'nd' ? 'nd' : d.type_of_inv === 'ADVANCE' ? 'adv' : 'base'; const x = FISK_DOC_TYPES[t] || FISK_DOC_TYPES.base; return x[0] + ' / ' + x[1] }
+function fiskCur(d) {
+  const c = (d.currency && d.currency.code) ? d.currency : { code: 'ALL', rate: 1 };
+  const rate = Number(c.rate) || 1, all = fiskR2(d.total || 0);
+  const fx = c.code === 'ALL' ? 1 : rate;              /* ALL për 1 njësi monedhe */
+  return { code: c.code, rate, fx, all, of: v => fiskR2((Number(v) || 0) / fx) };
+}
+/* Ndërtesa e TVSH-së: dokumentet tona mbajnë një normë për dokument, prandaj norma nxirret nga
+   vetë dokumenti dhe aplikohet për rresht; grupimi bëhet kur të ketë norma të përzier. */
+function fiskRateOf(d) { return d.total_wo_vat > 0 ? Math.round(d.vat / d.total_wo_vat * 1000) / 10 : (d.vat > 0 ? 20 : 0) }
+function fiskLines(d) {
+  const rate = fiskRateOf(d), raw = (d.items || []).filter(l => l && (l.name || l.line_total));
+  const src = raw.length ? raw : [{ name: d.description || (d.expense_cat ? 'Shpenzim · ' + d.expense_cat : 'Shërbim / mall i përgjithshëm'), qty: 1, unit: 'copë', unit_price: fiskR2(d.total_wo_vat || d.total || 0), line_total: fiskR2(d.total_wo_vat || d.total || 0) }];
+  return src.map(l => {
+    const net = fiskR2(l.line_total != null ? l.line_total : (l.qty || 1) * (l.unit_price || 0));
+    const q = Number(l.qty) || 0, lr = l.vat_rate == null ? rate : Number(l.vat_rate);
+    return {
+      name: String(l.name || '—'), qty: q, unit: l.unit || 'copë',
+      net, vat: fiskR2(net * lr / 100), gross: fiskR2(net + net * lr / 100),
+      unitNet: q > 0 ? fiskR2(net / q) : fiskR2(l.unit_price || 0), rate: lr, code: fiskVatCode(lr)
+    };
+  });
+}
+function fiskSplit(d) {
+  const g = new Map();
+  fiskLines(d).forEach(l => { const e = g.get(l.rate) || { rate: l.rate, base: 0, vat: 0 }; e.base = fiskR2(e.base + l.net); e.vat = fiskR2(e.vat + l.vat); g.set(l.rate, e) });
+  if (!g.size) { const rate = fiskRateOf(d); g.set(rate, { rate, base: fiskR2(d.total_wo_vat || d.total || 0), vat: fiskR2(d.vat || 0) }) }
+  /* SHPËRNDARJA duhet të lidhet me totalët e dokumentit: kur artikujt nuk e mbulojnë
+     të gjithë vlerën (dokument i parsintetizuar plotësisht), grupojmë sipas normës së dokumentit. */
+  const docBase = fiskR2(d.total_wo_vat || d.total || 0), docVat = fiskR2(d.vat || 0);
+  const sumBase = [...g.values()].reduce((a, x) => fiskR2(a + x.base), 0);
+  if (Math.abs(sumBase - docBase) > 0.011) return [{ rate: fiskRateOf(d), base: docBase, vat: docVat }];
+  return [...g.values()].sort((a, b) => b.rate - a.rate);
+}
+function fiskPay(d) {
+  const cid = d.company_id, c = co(cid) || { name: '—' }, ids = fiskIds(cid), iban = (S.iban || {})[cid] || '';
+  return { iban, swift: ids.swift || '—', bank: ids.bank || '—', account: ((c.name || '—') + '(ALL)'), cash: d.type_of_inv === 'CASH', method: d.type_of_inv === 'CASH' ? 'Para në dorë' : 'Transfert bankare', deadline: d.pay_deadline || d.date || '', ids };
+}
+/* Dy kodet QR. Format i payload-it publik: vetëm adresa e verifikimit të DPT-së (e dokumentuar).
+   Payload-i i pagesës s'ka standard të shpallur → mbajmë një konventë të lexueshme; ndryshohet
+   këtu pa prekur asnjë model tjetër. Pa IIC nuk ka QR fiskalizmi, pa IBAN nuk ka QR pagese. */
+function fiskQrs(d) {
+  const ver = d.iic ? DPT_VERIFY + d.iic : '';
+  const p = fiskPay(d), c = fiskCur(d);
+  const pay = p.iban ? ['FATURE=' + String(d.inv_num || d.id), 'IBAN=' + p.iban, 'SHUMA=' + c.of(d.total).toFixed(2), 'MONEDHA=' + c.code, 'NIPT=' + ((co(d.company_id) || {}).nipt || '')].join('\n') : '';
+  return { ver, pay, n: (ver ? 1 : 0) + (pay ? 1 : 0) };
+}
+function fiskParties(d) {
+  const cid = d.company_id, c = co(cid) || { name: '—', nipt: '—', city: '—' }, cp = d.counterparty || { name: '—', nipt: '' };
+  const ids = fiskIds(cid), p = fiskPay(d);
+  const we = { name: c.name, nipt: c.nipt || '', city: c.city || '—', country: 'Albania', trade: c.name, contact: d.operator || '—', mail: c.email || '', bank: p.bank, swift: p.swift, iban: p.iban, business: ids.business, operator: ids.operator };
+  const other = { name: cp.name || 'Klient i fundit', nipt: cp.nipt || '', city: (d.city && d.city !== '—') ? d.city : '—', country: cp.country || (cp.nipt ? '' : '—'), trade: cp.trade || cp.name || '—', contact: cp.contact || '—', mail: cp.email || '', bank: cp.bank || '—', swift: cp.swift || '—', iban: cp.iban || '—', business: cp.business || '', operator: '' };
+  const asSeller = d.kind === 'sale';
+  return { seller: asSeller ? we : other, buyer: asSeller ? other : we, we, other, asSeller, ids };
+}
+const fiskPartyLines = (p, withBank) => [
+  'Emri: ' + p.name,
+  'NIPT: ' + (p.nipt || '—'),
+  'Adresa: ' + p.city,
+  'Emri tregtar: ' + (p.trade || '—'),
+  'Qyteti dhe Kodi postar: ' + p.city,
+  'Shteti: ' + (p.country || '—'),
+  'Personi i kontaktit: ' + (p.contact || '—'),
+  'Adresa elektronike: ' + (p.mail || '—')
+].concat(withBank ? ['Banka: ' + (p.bank || '—'), 'IBAN: ' + (p.iban || '—'), 'Swift: ' + (p.swift || '—')] : []);
+
+/* ────────────────────── MODEL 1 · vetëfaturimi DPT ────────────────────── */
+/* Parandalon "falsifikimin matematik": kur rreshtat e artikujt nuk e mbulojnë totalin
+   neto të dokumentit, modelet e printuara e thonë hapur — mospërputhja nuk rrumbullakoset,
+   nuk shpërndahet te rreshtat dhe nuk fshihet nga nëntotalet. */
+function fiskMismatchNote(d, L, num) {
+  if (!L.length) return '';
+  const lsum = fiskR2(L.reduce((t0, x) => t0 + x.net, 0)), doc = fiskR2(d.total_wo_vat || 0);
+  if (Math.abs(lsum - doc) <= 0.02) return '';
+  return 'PARALAJMËRIM: rreshtat e artikujt (' + num(lsum) + ') ≠ totali neto i dokumentit (' + num(doc) + ') — rregullojeni para dërgesës.';
+}
+
+function fiskBlocksSelfcare(d) {
+  const P = fiskParties(d), Q = fiskQrs(d), L = fiskLines(d), C = fiskCur(d), sp = fiskSplit(d), pay = fiskPay(d);
+  const qty = fiskR2(L.reduce((t, x) => t + (x.qty || 0), 0));
+  const kv = [
+    ['Data/Ora:', (d.date || '') + ' ' + (d.time || '')],
+    ['Fatura Nr.', d.inv_num || '—'],
+    ['Kodi.biznesit:', P.ids.business || '— (vlen nga DPT)'],
+    ['Kodi operatorit', P.ids.operator || (d.operator ? '— (operatori ' + d.operator + ')' : '— (vlen nga DPT)')],
+    ['NSLF:', d.iic || '— (pa fiskalizim)'],
+    ['NIFV:', d.fic || '— (pa fiskalizim)']
+  ];
+  const qrs = [];
+  if (Q.pay) qrs.push({ payload: Q.pay, label: 'Kodi QR Pagesa' });
+  if (Q.ver) qrs.push({ payload: Q.ver, label: 'Kodi QR Fiskalizmi' });
+  const rows = L.map((x, i) => [String(i + 1), x.name, fiskQty(x.qty), x.unit, fiskNumDot(x.unitNet), fiskNumDot(x.rate > 0 ? x.unitNet * (1 + x.rate / 100) : x.unitNet), fiskNumDot(x.net), fiskNumDot(x.gross)]);
+  return {
+    title: 'FATURË TATIMORE ' + (d.inv_num || ''), sub: (P.seller.name) + ' · ' + fiskDocType(d),
+    footer: 'Gjeneruar nga AutoPilot Faturash · model vetëfaturim DPT', size: 8.4,
+    blocks: [
+    { t: 'h1', s: 'FATURË TATIMORE', size: 16.5 },
+    { t: 'h1', s: d.inv_num || '—', size: 13 },
+    { t: 'h1', s: '- Vetëfaturim -', size: 8.6, bold: false },
+    { t: 'rule', gap: 5, dark: true },
+    { t: 'cols', box: false, cwRel: [1, 1.05], pad: 2, gap: 8, cols: [{ lines: kv.map(r => [r[0], r[1]]), size: 8.2 }, { qr: qrs, qrBox: 84 }] },
+    { t: 'cols', box: true, pad: 8, gap: 8, cwRel: [1, 1, 1.02], size: 8.4, cols: [
+      { title: 'SHITËSI', lines: ['Emri: ' + P.seller.name, 'Nipt/Id: ' + (P.seller.nipt || '—'), 'Adresa: ' + P.seller.city, 'Qyteti: ' + P.seller.city, 'Shteti: ' + (P.seller.country || 'Albania')] },
+      { title: 'BLERËSI', lines: ['Emri: ' + P.buyer.name, 'Nipt/Id: ' + (P.buyer.nipt || '—'), 'Adresa: ' + P.buyer.city, 'Qyteti: ' + P.buyer.city, 'Shteti: ' + (P.buyer.country || 'Albania')] },
+      { lines: [['Afati pagesës:', pay.deadline], ['Mënyra pagesës:', pay.method + (pay.cash ? '' : ': ' + C.of(d.total).toFixed(2))], ['Banka:', pay.bank], ['IBAN:', pay.iban || '—'], ['Kodi swift:', pay.swift], ['Monedha:', C.code], ['Kursi këmbyimit:', C.code === 'ALL' ? '1.00' : C.rate.toFixed(4)]] }
+    ] },
+    { t: 'table', wrap: true, cwRel: [4, 30, 7, 8, 11, 11, 11, 11], head: ['Nr.', 'Përshkrimi', 'Sasia', 'Njësia', 'Çmimi pa TVSH', 'Çmimi me TVSH', 'Totali pa TVSH', 'Totali me TVSH'], rows, numFrom: 4 },
+    { t: 'cols', box: false, pad: 2, cwRel: [1, 1], cols: [{ lines: ['Total sasia ' + fiskQty(qty)], size: 8.6 }, { lines: ['PA TVSH: ' + C.of(d.total_wo_vat).toFixed(2) + ' ' + C.code, 'TVSH: ' + C.of(d.vat || 0).toFixed(2) + ' ' + C.code, 'TOTALI PER TU PAGUAR: ' + C.of(d.total).toFixed(2) + ' ' + C.code, 'TOTALI ALL: ' + C.all.toFixed(2) + ' ALL'], size: 8.6, align: 'right' }] },
+    { t: 'table', wrap: true, cwRel: [1, 1, 1], head: ['Kodi TVSH-së', 'Vlera pa TVSH', 'Vlera e TVSH-s'], rows: sp.map(g => [g.rate + ' %', fiskNumDot(g.base), fiskNumDot(g.vat)]), numFrom: 1 },
+    ...(fiskMismatchNote(d, L, v => 'ALL ' + fiskNumDot(v)) ? [{ t: 'text', s: fiskMismatchNote(d, L, v => 'ALL ' + fiskNumDot(v)), size: 7.6, bold: true, gap: 13.6 }] : []),
+    { t: 'rule', gap: 4 },
+    { t: 'text', s: 'Shënimet: ' + (d.note || d.description || ('Faturë tatimore e lëshuar nga ' + P.seller.name + ' më ' + (d.date || '')) + '.') },
+    { t: 'rule', gap: 10 },
+    { t: 'cols', box: false, pad: 4, titleAlign: 'center', cwRel: [1, 1], cols: [{ title: 'Shitësi', lines: [] }, { title: 'Blerësi', lines: [] }] },
+    { t: 'text', s: FISK_HELP, size: 7.2, gap: 13.2 },
+    { t: 'text', s: 'Dokument i lëshuar në përputhje me Ligjin nr. 87/2019 (ndryshuar) dhe Udhëzimin nr. 16/2020 të DPT-së.', size: 7.2, gap: 13.2 },
+    { t: 'text', s: 'NSLF/NIFV jepen nga shërbimi i fiskalizimit; pa to dokumenti konsiderohet jo i rregullt.', size: 7.2, gap: 13.2 }
+    ]
+  };
+}
+
+/* ────────────────────── MODEL 2 · platforma qendrore (EN 16931) ────────────────────── */
+function fiskBlocksEfature(d) {
+  const P = fiskParties(d), Q = fiskQrs(d), L = fiskLines(d), C = fiskCur(d), sp = fiskSplit(d), pay = fiskPay(d);
+  const base = fiskR2(L.reduce((t, x) => t + x.net, 0)), vat = fiskR2(L.reduce((t, x) => t + x.vat, 0));
+  const info = (p) => [['Emri', p.name], ['NIPT', p.nipt || '—'], ['Adresa', p.city], ['Emri tregtar', p.trade || '—'], ['Qyteti dhe Kodi postar', p.city], ['Shteti', p.country || 'Albania'], ['Personi i kontaktit', p.contact || '—'], ['Adresa elektronike', p.mail || '—']];
+  return {
+    title: 'Faturë Elektronike · ' + (d.inv_num || ''), sub: 'Platforma Qendrore e Faturave · ' + P.seller.name,
+    footer: FISK_HELP, size: 8.3,
+    blocks: [
+    { t: 'h1', s: 'Faturë Elektronike', size: 14, align: 'left' },
+    { t: 'h1', s: 'PLATFORMA QENDRORE E FATURAVE', size: 8.8, bold: false, align: 'left', gap: 12 },
+    { t: 'rule', gap: 6, dark: true },
+    { t: 'cols', box: true, pad: 8, gap: 10, cwRel: [1, 1], size: 8.2, cols: [{ title: P.asSeller ? 'Shitës' : 'Shitës (furnitori)', lines: info(P.seller) }, { title: P.asSeller ? 'Blerës / Klienti · të dhënat e faturës' : 'Blerës (ne) · të dhënat e faturës', lines: info(P.buyer) }] },
+    { t: 'text', s: 'INFORMACIONE TË FATURËS', bold: true, size: 9.6, gap: 15.6 },
+    {
+      t: 'kv', lw: 190, rows: [['Kodi / Emri i llojit', fiskDocType(d)], ['Specifikimi i standardit', FISK_E16931], ['Faturë borxh i keq', 'False'], ['Lloji i Procesit', FISK_PROCESS],
+      ['Numri i faturës', d.inv_num || '—'], ['Data dhe ora e lëshimit', (d.date || '') + ' ' + (d.time || '00:00:00')], ['Monedha e faturës', C.code],
+      ['Data e fillimit të periudhës', d.date || '—'], ['Data e mbarimit të periudhës', d.date || '—'],
+      ['Kodi i vendit të veprimtarisë', P.we.business || '— (nga DPT)'], ['Kodi i operatorit', (d.operator ? d.operator + ' ' : '') + '(' + (P.ids.operator || 'pa kod') + ')'],
+      ['NIVF', d.fic || '— (dokumenti nuk ka numër identifikimi)'], ['NSLF', d.iic || '— (dokumenti nuk është fiskalizuar)']]
+    },
+    { t: 'text', s: 'ARTIKUJT E FATURËS', bold: true, size: 9.6, gap: 15.6 },
+    {
+      t: 'table', wrap: true, cwRel: [4, 27, 10, 7, 11, 11, 8, 8, 12, 8, 6],
+      head: ['Nr.', 'Përshkrimi i Mallit ose Shërbimit', 'Njësia e Matjes', 'Sasia', 'Çmimi neto për njësi', 'Çmimi bruto për njësi', 'Vlera e zbritjes', 'Vlera e shtesës', 'Vlera neto pa TVSH', 'Kodi i TVSH', 'Shkalla e TVSH'],
+      rows: L.map((x, i) => [String(i + 1), x.name, x.unit, fiskQty(x.qty), fiskNumSq(x.unitNet), fiskNumSq(x.rate > 0 ? x.unitNet * (1 + x.rate / 100) : x.unitNet), fiskNumSq(0), fiskNumSq(0), fiskNumSq(x.net), x.code, String(x.rate)]),
+      numFrom: 3
+    },
+    { t: 'kv', lw: 190, rows: [['Shumat totale neto të artikujve', C.code + ' ' + fiskNumSq(C.of(base))], ['Shuma totale pa TVSH', C.code + ' ' + fiskNumSq(C.of(d.total_wo_vat || base))], ['Shuma totale e TVSH-së', C.code + ' ' + fiskNumSq(C.of(d.vat != null ? d.vat : vat))], ['Shuma totale me TVSH', C.code + ' ' + fiskNumSq(C.of(d.total || fiskR2(base + vat)))], ['Shuma totale e mbetur për t’u paguar', C.code + ' ' + fiskNumSq(d.paid ? 0 : C.of(d.total))], ['TOTAL NË ' + C.code, C.code === 'ALL' ? fiskNumSq(C.all) : C.code + ' ' + fiskNumSq(C.of(d.total)) + ' · ALL ' + fiskNumSq(C.all)]] },
+    { t: 'text', s: 'SHPËRNDARJA E TVSH-SË', bold: true, size: 9.6, gap: 15.6 },
+    { t: 'table', wrap: true, cwRel: [1.2, 1, 1.3, 1.3], head: ['Kodi i TVSH-së', 'Shkalla e TVSH-së', 'Vlera e tatueshme', 'Shuma e TVSH-së'], rows: sp.map(g => [g.rate > 0 ? 'S-VAT' : 'Z-VAT', String(g.rate), fiskNumSq(g.base), fiskNumSq(g.vat)]), numFrom: 1 },
+    ...(fiskMismatchNote(d, L, v => C.code + ' ' + fiskNumSq(C.of(v))) ? [{ t: 'text', s: fiskMismatchNote(d, L, v => C.code + ' ' + fiskNumSq(C.of(v))), size: 7.6, bold: true, gap: 13.6 }] : []),
+    { t: 'text', s: 'INFORMACIONI I PAGESËS', bold: true, size: 9.6, gap: 15.6 },
+    { t: 'text', s: 'Afati i pagesës: ' + (pay.deadline || '—'), size: 8.3, gap: 14.3 },
+    { t: 'kv', lw: 150, rows: [['Mënyra e pagesës', pay.method], ['Emri i llogarisë', pay.account], ['IBAN', pay.iban || '—'], ['SWIFT', pay.swift], ['Emri i bankës', pay.bank], ['Përshkrimi i pagesës', 'ACCOUNT'], ['Statusi', d.paid ? 'e paguar ' + (d.pay_deadline ? 'më ' + d.pay_deadline : '') : (d.pay_state === 'unknown' ? 'pagesë e panjohur — pritet konfirmimi nga terminali' : 'hapur')]] },
+    { t: 'cols', box: false, pad: 4, gap: 12, cwRel: [1, 1], cols: Q.n ? [{ qr: Q.ver ? [{ payload: Q.ver, label: 'Kodi QR i faturës' }] : [], lines: ['Të gjitha informacionet në lidhje me këtë faturë mund të shihen në këtë Kod QR'] }, { qr: Q.pay ? [{ payload: Q.pay, label: 'Kodi QR i pagesës' }] : [], lines: ['Të gjitha informacionet e nevojshme për pagesën e kësaj fature mund të gjenden në këtë kod QR'] }] : [{ lines: ['Ky dokument nuk ka NSLF/NIVF, prandaj s’mban kode QR verifikimi — dërgohet për fiskalizim para se t’i printohet klientit.'] }] }
+    ]
+  };
+}
+
+/* ────────────────────── derë e vetme për të dy modelet ────────────────────── */
+function pdfFiskModel(d, model) {
+  if (!d) throw new Error('pdfFiskModel: dokument mungon');
+  docNorm(d);
+  const m = model || fiskModelFor(d);
+  if (m === 'udhezim') return pdfFiskLocal(d);
+  const cfg = (m === 'efature' ? fiskBlocksEfature : fiskBlocksSelfcare)(d);
+  return pdfDoc(Object.assign({ landscape: false, size: 8.3 }, cfg));
+}
+function fiskPdf(id, model, ev) {
+  if (ev && ev.stopPropagation) ev.stopPropagation();
+  const d = (S.docs || []).find(x => x.id === id);
+  if (!d) { toast('Dokumenti nuk u gjet'); return 0 }
+  const m = model || fiskModelFor(d), u8 = pdfFiskModel(d, m);
+  const nm = fiskFileName(d, 'pdf').replace(/\.pdf$/, '-' + m + '.pdf');
+  dlBin(nm, u8, 'application/pdf');
+  audit('U printua „' + fiskModelLabel(m) + '“ për ' + (d.inv_num || d.id) + ' (' + (u8.length / 1024).toFixed(0) + ' KB)');
+  save();
+  toast(nm + ' · ' + (u8.length / 1024).toFixed(0) + ' KB · ' + fiskModelLabel(m));
+  return u8.length;
+}
+/*>>FISK_MODELS>>*//*<<NINA>>*/
+/* ═══════════════ §13 NINA · asistentja në cepin e poshtëm (sjellje si Nina e Nitro) ═══════════════
+   Paneli noton mbi ç'do pamje: koka me avatar + status „online‟, biseda me flluska, tregues
+   „Nina po shkruan…‟, rresht butonash VEPRIMESH (që ekzekutohen në app, jo udhëzime me numra),
+   fusha e shkrimit me diktim nga mikrofoni, dhe kopja/riprovimi i përgjigjes.
+   Të dhënat vijne nga e njëjta shtresë semantike (answerEx/lateAnswer) dhe zëri nga §11 —
+   pa rrjet, pa CDN, pa çelësa. Gjendja e panelit nuk ruhet në localStorage (pavarësia e
+   konfigurimit): rifreskimi i faqes e hap panelin mbyllur, biseda në S.chat mbetet.          */
+
+const NINA = { name: 'Nina', open: false, busy: false, greeted: false, delay: 380, timer: null, key: null };
+const NINA_CSS = `
+#ninaLayer{position:fixed;right:18px;bottom:18px;z-index:70;font:inherit}
+.nina-fab{display:flex;align-items:center;gap:9px;border:1px solid rgba(255,255,255,.5);cursor:pointer;
+  padding:7px 14px 7px 7px;border-radius:999px;color:#fff;background:linear-gradient(135deg,var(--accent),var(--accent2));
+  box-shadow:0 14px 34px rgba(15,118,110,.34);font-weight:700;font-size:13.5px}
+.nina-fab:hover{transform:translateY(-1px)}
+.nina-av{width:30px;height:30px;border-radius:50%;background:#fff;color:var(--accent);display:grid;place-items:center;
+  font-weight:800;font-size:15px;position:relative;flex:none}
+.nina-av::after{content:'';position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;border-radius:50%;background:#22c55e;border:2px solid #fff}
+.nina-panel{position:fixed;right:18px;bottom:18px;z-index:71;width:392px;max-width:calc(100vw - 28px);
+  max-height:min(78vh,660px);display:none;flex-direction:column;overflow:hidden;background:#fff;
+  border:1px solid var(--line);border-radius:16px;box-shadow:0 26px 70px rgba(16,24,40,.26);animation:ninaIn .16s ease-out}
+#ninaLayer.open .nina-panel{display:flex}
+#ninaLayer.open .nina-fab{display:none}
+@keyframes ninaIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.nina-head{display:flex;align-items:center;gap:10px;padding:11px 12px;color:#fff;background:linear-gradient(135deg,#0d6d66,#14b8a6)}
+.nina-head .nina-nm{font-weight:800;font-size:14px;letter-spacing:.1px}
+.nina-head .nina-sub{font-size:11px;opacity:.9;margin-top:1px}
+.nina-acts{margin-left:auto;display:flex;gap:6px}
+.nina-acts button{border:1px solid rgba(255,255,255,.42);background:rgba(255,255,255,.14);color:#fff;border-radius:8px;
+  font-size:12px;padding:4px 9px;cursor:pointer}
+.nina-acts button:hover{background:rgba(255,255,255,.26)}
+.nina-live{display:inline-flex;align-items:center;gap:5px}
+.nina-live b{width:7px;height:7px;border-radius:50%;background:#bbf7d0;display:inline-block;box-shadow:0 0 0 3px rgba(187,247,208,.28)}
+.nina-body{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:9px;background:#f8fafc}
+.nina-row{display:flex;gap:7px;align-items:flex-end}
+.nina-row.me{flex-direction:row-reverse}
+.nina-bub{max-width:80%;padding:9px 11px;border-radius:13px;font-size:13px;line-height:1.5;background:#fff;border:1px solid var(--line);box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.nina-row.me .nina-bub{background:var(--accent);color:#fff;border-color:transparent}
+.nina-bub table{font-size:11.5px;margin:6px 0}
+.nina-bub th,.nina-bub td{padding:3px 6px}
+.nina-bub details{margin-top:6px}
+.nina-bub summary{cursor:pointer;font-size:11px;color:var(--muted)}
+.nina-bub pre{max-height:170px;font-size:10.5px;overflow:auto;margin:6px 0 0}
+.nina-mini{display:flex;gap:6px;margin-top:6px}
+.nina-mini button{border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:7px;font-size:11px;padding:2px 7px;cursor:pointer}
+.nina-mini button:hover{border-color:var(--accent);color:var(--accent)}
+.nina-av2{width:24px;height:24px;border-radius:50%;flex:none;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:800}
+.nina-typing{display:inline-flex;gap:4px;align-items:center}
+.nina-typing i{width:6px;height:6px;border-radius:50%;background:var(--accent2);display:inline-block;animation:ninaBlink 1.1s infinite}
+.nina-typing i:nth-child(2){animation-delay:.18s}
+.nina-typing i:nth-child(3){animation-delay:.36s}
+@keyframes ninaBlink{0%,80%,100%{opacity:.28;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}
+.nina-chips{display:flex;flex-wrap:wrap;gap:6px;padding:9px 12px 0}
+.nina-chips button{border:1px solid var(--line);background:#fff;border-radius:999px;font-size:11.5px;padding:4px 10px;cursor:pointer;color:var(--ink)}
+.nina-chips button:hover{border-color:var(--accent);color:var(--accent)}
+.nina-bar{display:flex;gap:7px;padding:10px 12px;border-top:1px solid var(--line);background:#fff}
+.nina-bar input{flex:1;min-width:0;border:1px solid var(--line);border-radius:9px;padding:9px 11px;font-size:13px;font-family:inherit;font-weight:400}
+.nina-bar input:focus{outline:2px solid rgba(20,184,166,.28);border-color:var(--accent2)}
+.nina-bar button{border:1px solid var(--line);background:#fff;border-radius:9px;padding:0 11px;font-size:13px;cursor:pointer}
+.nina-bar button.go{background:var(--accent);border-color:transparent;color:#fff;font-weight:700}
+.nina-foot{display:flex;align-items:center;gap:8px;padding:7px 12px 9px;font-size:10.5px;color:var(--muted);background:#fff;border-top:1px solid var(--line)}
+.nina-foot .ok{color:var(--ok);font-weight:700}
+.nina-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:9px 12px;background:#fff;border-top:1px solid var(--line)}
+.nina-quick button{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 9px;font-size:12px;cursor:pointer;text-align:left;color:var(--ink)}
+.nina-quick button:hover{border-color:var(--accent);background:#f0fdfa}
+.nina-quick span{font-size:14px}
+@media (max-width:760px){#ninaLayer,.nina-panel{left:10px;right:10px;width:auto}#ninaLayer{bottom:10px}.nina-panel{max-height:84vh}.nina-quick{grid-template-columns:1fr 1fr}}
+body.print-mode #ninaLayer,body.print-mode .nina-panel{display:none!important}
+@media (prefers-reduced-motion:reduce){.nina-panel{animation:none}.nina-typing i{animation:none}}
+`;
+const NINA_ACTIONS = [
+  { id: 'late', ic: '🧾', t: 'Fatura me vonesë', tip: 'hap faturën e parë që ka kaluar afatin e pagesës', run: () => { const d = ninaLate(); if (!d) { toast('Nina: asnjë faturë me pagesë të vonuar në këtë filtrim.'); return } openDocRef(d.id) } },
+  { id: 'selfcare', ic: '🖨', t: 'Vetëfaturim DPT', tip: 'printo modelin zyrtar 1 (Self Care: dy QR, SHITËSI/BLERËSI, TOTALI ALL)', run: () => ninaPdf('selfcare') },
+  { id: 'efature', ic: '📄', t: 'Faturë elektronike', tip: 'printo modelin zyrtar 2 (Platforma Qendrore, EN 16931)', run: () => ninaPdf('efature') },
+  { id: 'excel', ic: '📊', t: 'Excel / CSV', tip: 'eksporto faturat e filtruara si CSV me BOM (hapet në Excel)', run: () => exportCSV() },
+  { id: 'vat', ic: '🧮', t: 'Libri i TVSH-së', tip: 'eksporto librin e TVSH-së për muajin e filtruar', run: () => exportVATCSV() },
+  { id: 'wa', ic: '📲', t: 'Dërgo WhatsApp', tip: 'hap WhatsApp me dokumentin fiskal të faturës në fokus', run: () => { const d = ninaFocus(); if (!d) { toast('Nina: nuk ka faturë në fokus.'); return } waSendDoc(d.id, null) } },
+  { id: 'paid', ic: '✅', t: 'Shëno e paguar', tip: 'mbyll pagesën e faturës në fokus (me auditim)', run: () => { const d = ninaFocus(); if (!d) { toast('Nina: nuk ka faturë në fokus.'); return } markPaid(d.id) } },
+  { id: 'tax', ic: '🏛', t: 'Deklarata mujore', tip: 'përmbledhja e TVSH-së dhe afati i deklarimit (deri më 10)', run: () => { go('vat'); ninaAskNow('Sa TVSH kam për të paguar këtë muaj?') } },
+  { id: 'tenant', ic: '🏢', t: 'Ndrysho kompaninë', tip: 'kalo te kompania tjetër (ose te grupi) — ripërllogarret çdo numër', run: () => ninaNextCompany() },
+  { id: 'activity', ic: '🎯', t: 'Ndrysho aktivitetin', tip: 'kalo te aktiviteti tjetër i kompanisë', run: () => ninaNextActivity() },
+  { id: 'panel', ic: '⤢', t: 'Pamja e plotë', tip: 'hap pamjen e dedikuar të asistentit (me SQL-in e ekzekutuar)', run: () => go('assist') },
+  { id: 'clear', ic: '🧹', t: 'Pastro bisedën', tip: 'fshihet fiksimi i bisedës; të dhënat e faturave nuk preken', run: () => { S.chat[ninaKey()] = []; NINA.greeted = false; save(); render() } }
+];
+const NINA_STARTERS = ['Sa fatura presin pagesë këtë muaj?', 'Cila është TVSH për t\'u paguar këtë muaj?', 'Krahaso Tetor me Nëntor 2026', 'Cilët janë 5 klientët kryesorë?'];
+
+function ninaKey() { return chatKey() }
+function ninaThread() { S.chat = S.chat || {}; return S.chat[ninaKey()] || [] }
+function ninaLate() {
+  const ds = scopeDocs({});
+  return ds.filter(d => d.kind === 'sale' && d.pay_deadline && d.pay_deadline < TODAY && !d.paid)
+    .sort((a, b) => a.pay_deadline < b.pay_deadline ? -1 : 1)[0] || null;
+}
+function ninaFocus() {
+  const late = ninaLate(); if (late) return late;
+  const open = scopeDocs({}).filter(d => d.kind === 'sale' && !d.paid).sort((a, b) => a.date < b.date ? 1 : -1);
+  return open[0] || null;
+}
+function ninaContext() {
+  const f = ninaFocus();
+  const scope = S.companyId === 'all' ? (typeof sbScopeLabel === 'function' ? sbScopeLabel() : 'Grupi (konsoliduar)') : co(S.companyId).name;
+  return { scope: scope, n: scopeDocs({}).length, doc: f ? (f.inv_num || f.id) : null, who: f ? (f.party_name || f.supplier || '') : '' };
+}
+function ninaNextCompany() {
+  const list = ['all'].concat(COMPANIES.map(c => c.id));
+  const i = list.indexOf(S.companyId);
+  setCompany(list[(i + 1) % list.length]);
+  toast('Nina: kaloi te ' + (S.companyId === 'all' ? 'grupi (konsoliduar)' : co(S.companyId).name));
+}
+function ninaNextActivity() {
+  const acts = ACTIVITIES.filter(a => S.companyId === 'all' || a.company_id === S.companyId);
+  const list = ['all'].concat(acts.map(a => a.id));
+  const i = list.indexOf(S.activityId);
+  setActivity(list[(i + 1) % list.length]);
+  toast('Nina: aktiviteti ' + (S.activityId === 'all' ? 'të gjitha' : act(S.activityId).name));
+}
+function ninaPdf(model) {
+  const d = ninaFocus();
+  if (!d) { toast('Nina: zgjidh një faturë (pamja Faturat) pastaj printoni.'); return }
+  fiskPdf(d.id, model)
+}
+
+/* ---------- biseda ---------- */
+function ninaAsk(q, now) {
+  q = String(q == null ? '' : q).trim(); if (!q) return null;
+  const k = ninaKey(); S.chat[k] = S.chat[k] || [];
+  S.chat[k].push({ r: 'u', t: q });
+  NINA.busy = true; NINA.key = k; ninaPaint();
+  const done = () => {
+    const a = { r: 'a', t: answerEx(q), s: sayFor(q) };
+    S.chat[k].push(a); if (S.chat[k].length > 40) S.chat[k].splice(0, 2);
+    NINA.busy = false; save(); ninaPaint(); voiceAfter(k);
+  };
+  if (now || typeof setTimeout !== 'function') done(); else NINA.timer = setTimeout(done, NINA.delay);
+  return q;
+}
+function ninaAskNow(q) { return ninaAsk(q, true) }
+function ninaSay(text) {
+  const k = ninaKey(); S.chat[k] = S.chat[k] || [];
+  S.chat[k].push({ r: 'a', t: text, s: '' }); NINA.greeted = true; save(); ninaPaint()
+}
+function ninaGreet() {
+  const c = ninaContext();
+  return 'Përshëndetje! Unë jam <b>' + esc(NINA.name) + '</b>. Lexoj <b>' + c.n + '</b> dokumente për <b>' + esc(c.scope) + '</b>'
+    + (c.doc ? ', në fokus: fatura <b>' + esc(c.doc) + '</b>' + (c.who ? ' · ' + esc(c.who) : '') : '')
+    + ' — të njëjtët numra që shikon në tabela (shtresa semantike SQL), pa i dërguar gjë në internet.'
+    + '<div class="nina-mini">' + NINA_STARTERS.slice(0, 3).map((p, i) => '<button onclick="ninaAskNow(' + JSON.stringify(p) + ')">↳ ' + esc(p) + '</button>').join('') + '</div>';
+}
+function ninaToggle(v) {
+  NINA.open = (v == null) ? !NINA.open : !!v;
+  ninaMount();
+  const b = document.getElementById('ninaInput'); if (NINA.open && b) { b.focus(); const bdy = document.getElementById('ninaBody'); if (bdy) bdy.scrollTop = bdy.scrollHeight }
+  if (!NINA.open && NINA.timer) { clearTimeout(NINA.timer); NINA.timer = null; NINA.busy = false }
+  return NINA.open;
+}
+function ninaStatus() {
+  const c = ninaContext();
+  return (NINA.busy ? 'po shkruan…' : 'online') + ' · ' + c.n + ' dokumente · pa rrjet'
+}
+/* ---------- pamja ---------- */
+function ninaBub(m, mi) {
+  const body = m.r === 'u' ? esc(m.t) : docLinks(m.t);
+  const foot = m.r === 'a'
+    ? '<div class="nina-mini"><button title="Lexo me zë" onclick="speakMsg(' + mi + ')">▶ lexo</button>'
+      + '<button title="Ndalo" onclick="stopSpeak()">⏹</button>'
+      + '<button title="Kopjo përgjigjen (pa HTML)" onclick="ninaCopy(' + mi + ')">⧉ kopjo</button>'
+      + '<button title="Riprovo pyetjen" onclick="ninaRetry()">↻ ripro</button></div>'
+    : '';
+  return '<div class="nina-row ' + (m.r === 'u' ? 'me' : 'co') + '">'
+    + (m.r === 'u' ? '' : '<div class="nina-av2">N</div>')
+    + '<div class="nina-bub">' + body + foot + '</div></div>';
+}
+function ninaCopy(mi) {
+  const m = ninaThread()[mi]; if (!m) return null;
+  const plain = String(m.t).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  const how = copyText(plain);
+  toast(how === 'fail' ? 'Nina: kopjimi u refuzua nga shfletuesi — përzgjodh tekstin me dorë.' : 'Nina: përgjigja u kopjua (' + how + ').');
+  return how;
+}
+function ninaRetry() {
+  const th = ninaThread(); const last = [...th].reverse().find(m => m.r === 'u');
+  if (!last) { toast('Nina: s\'ka pyetje për t\'u riprovuar.'); return }
+  ninaAskNow(last.t)
+}
+function ninaInner() {
+  const th = ninaThread(), c = ninaContext();
+  const msgs = th.map((m, i) => ninaBub(m, i)).join('')
+    + (NINA.busy ? '<div class="nina-row co"><div class="nina-av2">N</div><div class="nina-bub"><span class="nina-typing"><i></i><i></i><i></i></span> ' + esc(NINA.name) + ' po shkruan…</div></div>' : '');
+  return '<div class="nina-panel" role="dialog" aria-label="' + esc(NINA.name) + ' — asistentja' + '">'
+    + '<div class="nina-head"><div class="nina-av">N</div><div><div class="nina-nm">' + esc(NINA.name) + '</div>'
+    + '<div class="nina-sub"><span class="nina-live"><b></b>' + esc(ninaStatus()) + '</span></div></div>'
+    + '<div class="nina-acts"><button title="Dëgjo/thyhet zëri" onclick="ttsToggle()">' + (voiceCfg().on ? '🔊' : '🔇') + '</button>'
+    + '<button title="Mbyll" onclick="ninaToggle(false)">✕</button></div></div>'
+    + '<div class="nina-body" id="ninaBody">' + (msgs || '<div class="nina-row co"><div class="nina-av2">N</div><div class="nina-bub">' + ninaGreet() + '</div></div>') + '</div>'
+    + '<div class="nina-chips">' + NINA_STARTERS.map(p => '<button onclick="ninaAskNow(' + JSON.stringify(p) + ')">' + esc(p) + '</button>').join('') + '</div>'
+    + '<div class="nina-quick">' + NINA_ACTIONS.map(a => '<button title="' + esc(a.tip) + '" onclick="ninaAct(\'' + a.id + '\')"><span>' + a.ic + '</span>' + esc(a.t) + '</button>').join('') + '</div>'
+    + '<form class="nina-bar" onsubmit="event.preventDefault();ninaAsk(this.q.value);this.q.value=\'\'">'
+    + '<button type="button" title="Dikto me zë (sq-AL)" onclick="ninaMic()">🎤</button>'
+    + '<input name="q" id="ninaInput" placeholder="Pyet ' + esc(NINA.name) + '… p.sh. „faturat e papaguara" " autocomplete="off">'
+    + '<button class="go" type="submit">Dërgo</button></form>'
+    + '<div class="nina-foot"><span class="ok">✓</span> ' + esc(c.scope) + (c.doc ? ' · fokusi: ' + esc(c.doc) : '') + ' · ' + th.length + ' mesazhe · të dhënat s\'dalen nga pajisja</div>'
+    + '</div>'
+    + '<button class="nina-fab" onclick="ninaToggle(true)" aria-label="Hap ' + esc(NINA.name) + '"><span class="nina-av">N</span>' + esc(NINA.name) + (th.length ? ' <span style="opacity:.8;font-weight:400">· ' + th.length + '</span>' : '') + '</button>';
+}
+function ninaHtml() { return '<div id="ninaLayer"' + (NINA.open ? ' class="open"' : '') + '>' + ninaInner() + '</div>' }
+function ninaAct(id) {
+  const a = NINA_ACTIONS.find(x => x.id === id);
+  if (!a) { toast('Nina: veprim i panjohur.'); return 'mungon' }
+  try { a.run(); return 'ok' } catch (e) { toast('Nina: ' + a.t + ' — ' + e.message); return 'gabim: ' + e.message }
+}
+function ninaMic() {
+  const f = { q: document.getElementById('ninaInput') };
+  try { return micAsk(f) } catch (e) { toast('Nina: mikrofoni s\'hapet (' + e.message + ').'); return null }
+}
+function ninaPaint() {
+  if (typeof document === 'undefined' || !document.getElementById) return null;
+  const host = document.getElementById('ninaLayer'); if (!host) return ninaMount();
+  host.className = NINA.open ? 'open' : '';
+  host.innerHTML = ninaInner();
+  const bdy = document.getElementById('ninaBody'); if (bdy) bdy.scrollTop = bdy.scrollHeight;
+  return host
+}
+function ninaSync() { return ninaPaint() }
+function ninaMount() {
+  if (typeof document === 'undefined' || !document.getElementById) return null;
+  if (!document.getElementById('ninaStyle')) {
+    const st = document.createElement('style'); st.id = 'ninaStyle'; st.textContent = NINA_CSS;
+    (document.head || document.body || document).appendChild(st);
+  }
+  let host = document.getElementById('ninaLayer');
+  if (!host || !host.appendChild) {
+    host = document.createElement('div'); host.id = 'ninaLayer';
+    (document.body || document).appendChild(host);
+  }
+  host.className = NINA.open ? 'open' : '';
+  host.innerHTML = ninaInner();
+  const bdy = document.getElementById('ninaBody'); if (bdy) bdy.scrollTop = bdy.scrollHeight;
+  return host
+}
+try { if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && NINA.open) { NINA.open = false; ninaMount() }
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); ninaToggle(true) }
+}) } catch (e) { }
+/*<<END NINA>>*/
 /* --- veprimi i butonit 📲: merr dokumentin nga easyPos, përndryshe e gjeneron sipas standardit --- */
 function waSendDoc(id, ev) {
   if (ev && ev.stopPropagation) ev.stopPropagation();
@@ -1523,7 +2145,7 @@ function waSendDoc(id, ev) {
     .then(x => {
       let bytes, mime, name, from;
       if (x.r) { bytes = x.r.bytes; mime = x.r.mime; name = fiskFileName(d, x.r.ext); from = x.r.kind }
-      else { bytes = pdfFiskLocal(d); mime = 'application/pdf'; name = fiskFileName(d, 'pdf'); from = note ? 'paraqitje vendase (' + x.err + ')' : 'paraqitje vendase sipas Udhëzimit 16/2020' }
+      else { bytes = pdfFiskModel(d); mime = 'application/pdf'; name = fiskFileName(d, 'pdf'); from = note ? 'paraqitje vendase (' + x.err + ')' : 'paraqitje vendase · modeli ' + fiskModelLabel(fiskModelFor(d)) }
       const pack = { bytes, mime, name, from, text: waBody(d), file: (typeof File === 'function') ? new File([bytes], name, { type: mime }) : null };
       return shareFile(pack).then(state => ({ state, pack }));
     })
@@ -1603,7 +2225,10 @@ function vWa() {
       <label class="fl"><span>Base URL i Cloud API</span><input value="${esc(fiskCfg().base)}" placeholder="https://cloud.easypos.al" onchange="fiskSet('base',this.value)" style="min-width:220px;padding:6px 8px;border:1px solid var(--line);border-radius:7px;font-size:12.5px;font-family:var(--mono,monospace)"></label>
       <label class="fl"><span>Token (Authorization: Bearer)</span><input value="${esc(fiskCfg().token)}" placeholder="pa token = dokumenti gjenerohet këtu" onchange="fiskSet('token',this.value)" style="min-width:190px;padding:6px 8px;border:1px solid var(--line);border-radius:7px;font-size:12.5px;font-family:var(--mono,monospace)"></label>
       <label class="fl"><span>Formati i dokumentit</span><select onchange="fiskSet('pdfType',this.value)" style="padding:6px 8px;border:1px solid var(--line);border-radius:7px;font-size:12.5px">${FISK_TYPES.map(t=>`<option value="${t[0]}" ${fiskCfg().pdfType===t[0]?'selected':''}>${esc(t[1])}</option>`).join('')}</select></label>
+      <label class="fl"><span>Modeli zyrtar i faturës</span><select onchange="fiskModelSet(this.value)" style="padding:6px 8px;border:1px solid var(--line);border-radius:7px;font-size:12.5px">${FISK_MODELS.map(t=>`<option value="${t[0]}" ${fiskModelFor(null)===t[0]?'selected':''}>${esc(t[1])}</option>`).join('')}</select></label>
+      ${['business','operator','bank','swift'].map(k=>`<label class="fl"><span>${FISK_ID_LABELS[k]}</span><input value="${esc(fiskIds(FISK_SET_CO())[k]||'')}" placeholder="${esc(FISK_ID_PH[k])}" onchange="fiskIdSet(FISK_SET_CO(),'${k}',this.value)" style="min-width:150px;padding:6px 8px;border:1px solid var(--line);border-radius:7px;font-size:12.5px;font-family:var(--mono,monospace)"></label>`).join('')}
     </div>
+    <div class="mini muted" style="margin-top:8px">Fatura tatimore (shitje DHE blerje) printohet gjithmonë me njërën nga dy formatet zyrtare: <span class="mono">vetëfaturim DPT</span> — kreu i qendërzuar, dy QR (pagesa + fiskalizim), blloku SHITËSI/BLERËSI/pagesa, tabela 8-shtyllëshe, PA TVSH/TVSH/TOTALI PER TU PAGUAR/TOTALI ALL, Kodi TVSH-së, Shënimet, nënshkrimet; ose <span class="mono">platforma elektronike</span> — EN 16931 me kodin e llojit (388/381/383), INFORMACIONE TË FATURËS, ARTIKUJT 11-shtyllësh, SHPËRNDARJA E TVSH-SË, INFORMACIONI I PAGESËS dhe kokëhilën DPT/AKSHI. Të dyja lexohen vetëm nga dokumenti: NSLF = <span class="mono">iic</span>, NIVF = <span class="mono">fic</span>, asnjë numër nuk ri-llogaritet. Butonat janë te dritarja e dokumentit.</div>
     <div class="mini muted" style="margin-top:8px">Kërkesa: <span class="mono">POST {base}/fiscalisation-service/v1/invoice/pdf</span> me trupin <span class="mono">{ iic, pdfType, lang }</span> → dokumenti base64 siç e lëshon easyPos. Pa token, pa rrjet ose pa IIC, fatura A4 gjenerohet këtu me elementët e detyrueshëm të DPT-së (NIVF/NSLF, normat e TVSH-së, QR verifikimi) — formati vjen nga standardi, jo nga shija.</div>
     <div class="mini muted" style="margin-top:6px">Adresat e shërbimit sipas SPA live: <span class="mono">app.easypos.al/backoffice-api/v2</span> · <span class="mono">api.easypos.al/&lt;shërbim&gt;/v1</span> — kontrata e saktë e Cloud API konfirmohet me ofruesin. Modelet e dokumentave dhe formatet (iic 32-hex, fic = NIVF numerik, <span class="mono">nrdoc/viti</span>, pagesa CASH/NONCASH) janë të përmbledhura në <span class="mono">EASYPOS-MODELET.md</span> (dokument i repo-s, nuk botohet me faqen).</div>
   </div>
@@ -2267,7 +2892,7 @@ const VIEWS=[
   {id:'suppliers',label:'🏭 Furnitorët & rreziqet'},
   {id:'wa',label:'📲 WhatsApp & dërgesat'},
   {id:'group',label:'🏢 Konsolidim grupi'},
-  {id:'assist',label:'🤖 Asistenti AI'},
+  {id:'assist',label:'🤖 Asistenti AI',hidden:1},
   {id:'reports',label:'📈 Raporte'},
   {id:'mobile',label:'📱 Telefoni i magazinierit'},
   {id:'settings',label:'⚙️ Autonomia, përdoruesit, auditimi'},
@@ -2284,7 +2909,7 @@ function renderShell(){
   const sa=document.getElementById('selActivity');
   const acts=ACTIVITIES.filter(a=>S.companyId==='all'||a.company_id===S.companyId);
   sa.innerHTML=`<option value="all">Të gjitha aktivitetet</option>`+acts.map(a=>`<option value="${a.id}">${esc(a.name)}</option>`).join('');sa.value=S.activityId;
-  document.getElementById('nav').innerHTML=VIEWS.map(v=>{const b=v.badge?v.badge():0;return `<button class="${S.view===v.id?'active':''}" onclick="go('${v.id}')"><span>${v.label}</span>${b?`<span class="cnt warn">${b}</span>`:''}</button>`}).join('');
+  document.getElementById('nav').innerHTML=VIEWS.filter(v=>!v.hidden).map(v=>{const b=v.badge?v.badge():0;return `<button class="${S.view===v.id?'active':''}" onclick="go('${v.id}')"><span>${v.label}</span>${b?`<span class="cnt warn">${b}</span>`:''}</button>`}).join('');
   document.getElementById('autoLbl').textContent=['L0 · vetëm mbledh','L1 · propozon','L2 · auto-regjistron ≥97%','L3 · autonom + memo'][S.autonomy];
   document.getElementById('lastSync').textContent=S.lastSync||'asnjëherë';
   const scopeName=S.companyId==='all'?(typeof sbScopeLabel==='function'?sbScopeLabel():'Grupi (konsoliduar)'):co(S.companyId).name;
@@ -2294,7 +2919,7 @@ function renderShell(){
   document.getElementById('subtitle').textContent=scopeName+(S.activityId!=='all'?' · '+act(S.activityId).name:'')+' · sot '+TODAY;
 }
 const RENDERERS={dash:vDash,inbox:vInbox,review:vReview,auto:vAuto,ocr:vOCR,match:vMatch,stock:vStock,cash:vCash,vat:vVat,suppliers:vSuppliers,wa:vWa,group:vGroup,assist:vAssist,reports:vReports,mobile:vMobile,settings:vSettings,migrate:vMigrate};
-function render(){renderShell();const v=document.getElementById('view');const fn=RENDERERS[S.view]||vDash;v.innerHTML=fn();if(S.view==='assist'){const m=document.getElementById('msgs');if(m)m.scrollTop=m.scrollHeight}}
+function render(){renderShell();const v=document.getElementById('view');const fn=RENDERERS[S.view]||vDash;v.innerHTML=fn();if(S.view==='assist'){const m=document.getElementById('msgs');if(m)m.scrollTop=m.scrollHeight;try{if(typeof ninaSync==='function')ninaSync()}catch(e){}}}
 
 /* =========================================================
    6. PAMJET
@@ -2396,6 +3021,8 @@ function showDoc(id){
     ${d.pay_state==='unknown'?`<button class="btn sm ghost" onclick="payKnown('${d.id}')">✓ Konfirmo nga terminali</button>`:''}
     ${d.status==='review'?`<button class="btn danger" onclick="decide('${d.id}','rejected')">Refuzo</button><button class="btn primary" onclick="decide('${d.id}','posted')">✓ Konfirmo & regjistro</button>`:''}
     <a class="btn sm primary" target="_blank" rel="noopener" href="${waHref(d)}" onclick="waMark('${d.id}','${waEsc(d.counterparty.name)}')">📲 Dërgo në WhatsApp</a>${(S.waSent||{})[d.id]?`<span class="mini muted">hapur ${S.waSent[d.id]}</span>`:''}
+    <button class="btn sm" title="Printo faturën me modelin zyrtar të DPT-së (vetëfaturim: dy QR, SHITËSI/BLERËSI, TOTALI ALL)" onclick="fiskPdf('${d.id}','selfcare')"> Faturë Tatimore</button>
+    <button class="btn sm" title="Printo faturën si Faturë Elektronike e Platformës Qendrore (EN 16931)" onclick="fiskPdf('${d.id}','efature')">🖨 Faturë Elektronike (platforma)</button>
     <button class="btn sm" onclick="pdfInvoice('${d.id}')">📄 Fatura si PDF</button>
     <button class="btn sm ghost" title="Kopjo linkun e këtij dokumenti (hap faturën me nyjën #doc=ID)" onclick="copyDocLink('${d.id}')">🔗 Kopjo linkun</button><button class="btn sm ghost" onclick="printNow('modal')">🖨 Printo</button>
     <button class="btn" onclick="closeModal()">Mbyll</button></div>`);
@@ -4998,6 +5625,7 @@ function exportSeed(){dl('seed.json',JSON.stringify({companies:COMPANIES,activit
 render();
 if (typeof window !== 'undefined') { try { openDocHash() } catch (e) { }
   window.addEventListener('hashchange', () => { try { openDocHash() } catch (e) { } }); }
+try { ninaMount() } catch (e) { }
 </script>
 </body>
 </html>

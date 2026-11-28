@@ -835,3 +835,98 @@ bllokon ç'do `.sql`/`.mjs`/`.py`/`.md` që të binte në faqe, prandaj një akt
 vonshëm s'mund të rrjedhë skemën. Riprovimi lokal: `python3 .build/pages-export.py --check`
 (krahasim me `.pages-preview`) · `python3 .build/pages-export.py` (10 skedarë · 836 077
 kark · 0 rrjedhje).
+
+## 50. Modelet zyrtare të faturës tatimore (§12 · 2026-11-28)
+
+Kërkesa: fatura tatimore të printohet **si dy formatet zyrtare** — printi „FATURË TATIMORE ·
+Vetëfaturim‟ nga Self Care dhe dokumenti „Faturë Elektronike · PLATFORMA QENDRORE E
+FATURAVE‟ (ABI ESSE, `uploads/ABI ESSE.pdf`, 5 faqe, lexuar me `pypdf 7.2.0`) — për **të
+gjitha** faturat tatimore, shitje **dhe** blerje.
+
+Ç'u ndërtua:
+
+· `.build/fiskmodels.js` (21 551 kark) = shtresa e modeleve: `pdfFiskModel(doc, opt)` me
+  `modelet selfcare` (paracaktuar), `efature`, `udhezim` (paraqitja e vjetër);
+  `fiskParties(d)` kthen rolet (ne/jo-ne) sipas drejtimit — te blerja „ne‟ jemi blerësi;
+  `fiskCur(d)` nga `d.currency{code,rate}` (`fx = code==='ALL'?1:rate`, `of = v => fiskR2(v/fx)`)
+  që `TOTALI ALL` të jetë gjithmonë në ALL; `fiskNumDot` (1234.56) / `fiskNumSq` (1 234,56);
+  `FISK_DOC_TYPES` 388/381/383/386; `fiskVatCode(r) = r>0?'S-VAT':'Z-VAT'`; QR pagesa
+  `FATURE/IBAN/SHUMA/MONEDHA/NIPT` (vetëm kur ka IBAN) + QR fiskale `DPT_VERIFY + iic`;
+  pa `iic` → pa QR + shënim i hapur, pa `NSLF/NIVF` → shënohet, s'falsifikohet;
+· instaluesi `.build/install-fiskmodels.py` (inline pas shenjuesit `/*>>FISK_MODELS>>*/`;
+  `--check`: 8 shenjues ×1 + moduli 1:1 me burimin), hyrjet te Cilësimet:
+  `FISK_SET_CO/MODEL/IBAN/…` dhe butonat e printimit në dokument;
+· `.build/pdf-geo-check.mjs` (i përhershëm) matus gjeometrinë e PDF-së së gjeneruar: 5 kontrolle
+  × 6 dokumente (shitje/blerje × 3 modele) → **6/6 pastër** — marina, mbivendosja me kokën e
+  tabelës, avancimi i rreshtave, gjatësia e linjave, faqet.
+
+Katër rregulla që dolën nga matjet (pa to printi thyhej): `rowlh = size + 2.4` + zebra në
+`trow2`; `wrap: true` + `cwRel` te `pdfDoc({t:'text'})` (pa `wrap` teksti nuk mbështillej kurrë
+→ mbi ~608 pt dilte jashtë); `gap` te `text` **s'është** shtesë mbi `lh` ⇒ `gap ≥ size + 6`;
+koka e tabelës `const headUp = it.hH ? Math.max(0, it.hH - 16) : 0, perHead = it.hH ?
+Math.max(27, it.hH + 5) + headUp : 28` me `y: y - 14 - headUp` (përndryshe rreshti i parë
+fshihej poshtë kokës 2 rreshtave). `fiskMismatchNote` e paralajmëron kur ∑ rreshtave ≠ neto
+(prag 0.02 ALL) në vend që të shpërndajë diferencën — modeli s'llogarit asgjë.
+
+Verifikim: `node tests/proto-test.mjs` (blloku §15 = `.build/tests15.mjs`, 15 pohime) →
+559/559 · `pdf-geo-check` 6/6 · `pages-sim` 10 skedarë · 0 rrjedhje.
+
+## 51. Nina — asistentja në cepin e poshtëm (§13 · 2026-11-28)
+
+Kërkesa: „asistenti duhet të jetë njëjtë si Nina e Nitros‟ (`gonitro.com/pdf-to-excel`).
+Matja: në atë faqe **s'ka asistent Nina** (struktura është H1 + chip-e konvertimi + hapat
+1-2-3 + tabelë krahasimi + FAQ), prandaj u mor modeli i përgjithshëm Nina — asistent që jeton
+brenda app-it, flet në gjuhë të thjeshtë dhe **kryen veprim** në ekran (referencat
+AgenQ/heynina/NinjaTrader: kartat „Ask Nina‟ që hapin chat-in me të njëjtët numra). Me
+`ask_user` u vendos: emri **Nina**, **vetëm paneli notues poshtë-djathtas** mbi ç'do pamje
+(pamja „Asistenti AI” hiqet nga menuja), **dhe** veprimet nga butonat të ekzekutohen, pa AI të
+jashtëm — motori ekzistues i rregullave mbi shtresën semantike (`answerEx`) + zëri i §11.
+
+Zbatimi (burimi `.build/nina.js`, 243 rreshta · 17 611 kark, i instaluar inline me
+`.build/install-nina.py`):
+
+· `#ninaLayer` (`position:fixed;right:18px;bottom:18px;z-index:70`, paneli `z-index:71`;
+  `role="dialog"`, `aria-label`; fshihet në `body.print-mode`, `@media (max-width:760px)`,
+  `prefers-reduced-motion:reduce`); fab me avatar `N` + emër + pikë jeshile „online‟; hapet
+  me klik ose `Ctrl/⌘+K`, mbyllet me `✕`/`Esc`;
+· koka: emri + `ninaStatus()` = `online · N dokumente · pa rrjet` + `🔊` (`ttsToggle`) + `✕`;
+· trupi: flluska (`ninaBub`) me `esc()` për pyetjen, `docLinks` në përgjigje (nyjet
+  `#doc/<id>` punojnë si kudo) dhe mini-butonat `speakMsg(mi)` / `stopSpeak()` / `ninaCopy(mi)`
+  (heq HTML-në para kopjimit) / `ninaRetry()`; tregues „Nina po shkruan…‟ me 3 pika kur
+  `NINA.busy`; 3 pyetje-fillime nga të dhënat reale kur fija është bosh;
+· `.nina-acts`: **12 veprime reale** (`NINA_ACTIONS`, secili me `run()`): `late`, `selfcare`,
+  `efature`, `excel`, `vat`, `wa`, `paid`, `tax`, `tenant`, `activity`, `panel`, `clear` —
+  thërrasin `openDocRef`, `pdfFiskModel`, `exportCSV`, `exportVATCSV`, `waSendDoc`, `markPaid`,
+  `go('vat')`, `setCompany`, `setActivity`, `go('assist')` (pamja e plotë), pastrim i
+  `S.chat[ninaKey()]`; asnjë numër i ri i llogaritur në panel;
+· pyetja → `answerEx(q)` me vonesë `NINA.delay = 380` ms; `ninaAskNow()` (0 ms) për testet;
+· fija e përbashkët me `#assist`: `S.chat[chatKey()]`, kufi 40 (mbahen 20 të fundit);
+  CSS `NINA_CSS` i inline-uar në `<style id="ninaStyle">` — pa CDN, pa rrjet; gjendja e panelit
+  **s'ruhet** në `S`/`localStorage` (konfigurim i pavarur);
+· instaluesi e shënon `{id:'assist', …, hidden:1}` dhe `VIEWS.filter(v=>!v.hidden)` për menunë
+  (`vAssist()` + `RENDERERS.assist` mbeten, sepse 8 teste + chip-i `⤢ Pamje e plotë` i varen),
+  fut hook-un `ninaSync()` në fund të `render()` (ripikturim, jo `render()` → pa cikël) dhe
+  `try { ninaMount() } catch (e) { }` pas bllokut të `hashchange`.
+
+Struktura ndryshoi që të matet: `ninaHtml()` = `#ninaLayer` + `ninaInner()`, kurse
+dukshmërinë e vendos **vetëm CSS** (`#ninaLayer.open .nina-panel{display:flex}` /
+`.nina-fab{display:none}`) — `ninaPaint()`/`ninaMount()` shkruajnë `innerHTML` te e njëjta
+rrënjë (shim-i i testeve nuk implementon `outerHTML`), prandaj ripërsëritja s'dublikon panelin.
+
+Verifikim: `tests/proto-test.mjs` → **575 · 575 · 0** (blloku §16 = `.build/tests16.mjs`,
+16 pohime: fab/hapje, kokë+status, përshëndetje+starters, tregues, 12 veprime unikë, ndryshim
+konteksti, pagesa+print, fija e përbashkët, butonat e flluskës, kufi 40, mount i njëjtë,
+offline/pa sekrete, print-mode+aria+Esc/Ctrl+K, menu `hidden` + hook 1×, s'ka `nina` në
+`S`/`localStorage`, veprimet e eksportit pa përjashtim — me `waSendDoc` që pret
+`https://wa.me/…`); `install-nina.py --check` → 10 shenjues ×1 · 1:1 · rib-xhirrimi **+0 kark**
+(idempotent); `node --check` mbi `<script>`-in e `index.html` → OK (510 895 kark · 518 098 bait);
+`pdf-geo-check` 6/6 dhe `pages-sim` 10 skedarë · 0 rrjedhje si para (§12 s'preket).
+
+Kurthet e kësaj peme: (a) një zëvendësim `sub()` pa kllapën `}` mbyllëse e gjymtoi `render()`
+(`Unexpected end of input` në `node --check`) — për shëndet `git checkout -- index.html` →
+`install-fiskmodels.py` → `install-nina.py` → `--check`; (b) blloqi i ri në listën `EX_NEW`
+të `splice-tests.py` pa presjen **në hyrje** i bashkoi tokenët (`SB_AUTO_MAP` + `"NINA"` →
+`SB_AUTO_MAPNINA`) dhe skripta doli me „përshikasi‟ — `ast.parse` s'e kap, vetëm xhirrimi;
+(c) `boot:ninaMount` duhej vendosur **pas** bllokut `hashchange`, se testi i §11 kërkon
+`render();\nif (typeof window !== 'undefined')`; (d) teksti në gjuhën shqipe me thonjëza të
+përdredhura brenda stringjeve Python (`'ninaAct(\''`) → `SyntaxError`, përdor thonjëza dopio.

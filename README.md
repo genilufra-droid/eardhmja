@@ -250,10 +250,71 @@ përdoruesi i B mbi të njëjtin dokument → 0 rreshta (RLS e filtroj), menaxhe
 `posted`, kontabiliteti nuk e prek dot dokumentin e B, magazinieria shkruan `note+match`
 te pranimi — dhe të dhënat demo kthehen si ishin.
 
+## 3e. Dy modelet zyrtare të faturës tatimore (§12)
+
+Çdo faturë tatimore — **shitje dhe blerje** — printohet me njërën nga dy formatet zyrtare, të
+ndërtuara 1:1 mbi dy mostrea reale (printi „FATURË TATIMORE · Vetëfaturim‟ i DPT-së dhe
+„Faturë Elektronike · PLATFORMA QENDRORE E FATURAVE‟, EN 16931 / `urn:cen.eu:en16931:2017`):
+
+| Modeli (`fiskCfg().model`) | Ç'shtyp | Kur përdoret |
+| --- | --- | --- |
+| `selfcare` (paracaktuar) | titulli **FATURË TATIMORE** + numri + „- Vetëfaturim -‟; `Data/Ora · Fatura Nr. · Kodi.biznesit · Kodi operatorit · NSLF · NIVF`; dy kode QR (**Kodi QR Pagesa** + **Kodi QR Fiskalizmi**); blloqet **SHITËSI / BLERËSI** + afati/mënyra/banka/IBAN/SWIFT/monedha/kursi; tabela 8-shtyllëshe me `Total sasia`; `Kodi TVSH-së · Vlera pa TVSH · Vlera e TVSH-s`; `PA TVSH · TVSH · TOTALI PER TU PAGUAR · TOTALI ALL`; `Shënimet:`; nënshkrimet Shitësi/Blerësi; ligji 87/2019 + Udhëzimi 16/2020 | dora te klienti, arkë, printim |
+| `efature` | koka **Faturë Elektronike / PLATFORMA QENDRORE E FATURAVE**; blloku i shitësit dhe **Blerës / Klienti · të dhënat e faturës** me `Emri tregtar · Qyteti dhe Kodi postar · Personi i kontaktit · Adresa elektronike`; `INFORMACIONE TË FATURËS` (kod/loj **388 · Faturë tatimore**, standardi, `Faturë borxh i keq`, `Lloji i Procesit P1`, numri, data+ora, monedha, periudha); `Kodi i operatorit · NIVF · NSLF`; tabela **ARTIKUJT E FATURËS** 11-shtyllëshe; `Shumat totale neto… / pa TVSH / e TVSH-së / me TVSH / e mbetur për t'u paguar / TOTAL NË ALL`; **SHPËRNDARJA E TVSH-SË** (`S-VAT 20 · …`); **INFORMACIONI I PAGESËS** (llogari `IBAN · SWIFT · bankë · përshkrim · status`); dy QR; kodet DPT `0800 14 14`/AKSHI; faqe 2 = specifikimi i artikullit | dërgesa në platformë, kontabilitet |
+| `udhezim` | paraqitja sipas Udhëzimit 16/2020 (e mëparshmja) | krahasim / dokumentim |
+
+**Rregullat e zbatuara** (maten me `tests/proto-test.mjs`, blloku §15 — 15 pohime):
+
+* asnjë numër nuk llogaritet në model: rreshtat, nëntotalet, TVSH dhe totalët lexohen nga
+  dokumenti (`d.items`, `d.total_wo_vat`, `d.vat`, `d.total`); `NSLF = d.iic`, `NIVF = d.fic`;
+* monedha konvertohet nga `d.currency{code,rate}` — `TOTALI ALL` është gjithmonë vlera në ALL,
+  ç'do shumë e faturës kalon nga `fiskCur(d).of()`; numrat `1234.56` te vetëfaturimi dhe
+  `1 234,56` te platforma (si në mostër);
+* pagesa/IBAN/SWIFT merren nga `S.iban[company_id]` + `fiskIds()`; QR e pagesësprintohet vetëm
+  kur ka IBAN, QR fiskale = `DPT_VERIFY + iic`; pa `iic` s'ka QR dhe dokumenti shënohet
+  „pa fiskalizim‟; pa `NSLF/NIVF` modeli e thotë hapur (s'falsifikohet asnjëherë);
+* te **blerja** rolet kthehen (`fiskParties`): furnitori shfaqet te bllokua i shitësit vetëm
+  kur dokumenti e ka atë rol — te blerja „ne‟ jemi blerësi;
+* ID-të e DPT-së (kodi i biznesit, kodi i operatorit, banka, SWIFT) **vendosen manualisht** te
+  Cilësimet → kanali fiskal (`fiskIds`), se i krijon sistemi i administratës; dhe modeli i
+  paracaktuar zgjidhet aty (`FISK_SET_CO()` mban zgjedhjen për kompani).
+
+Burimi i modulit: `.build/fiskmodels.js` (21 551 kark) + instaluesi `.build/install-fiskmodels.py`
+(`--check` vërteton 1:1 me faqen). Gjeometria e printuar matet me `node .build/pdf-geo-check.mjs`
+(marina, mbivendosje me kokën e tabelës, avancimi i rreshtave — 6 dokumente, 0 anormale).
+
+## 3f. Nina — asistentja në cepin e poshtëm (§13, sjellje si Nina e Nitro)
+
+Asistenti nuk është më një buton në menu: **Nina** jeton në cepin e poshtëm djathtas mbi ç'do
+pamje (fab me avatar + pikë „online‟) dhe hap një panel 392 px i gjerë me: kokë (emri, statusi,
+ç'sheh tani), bisedë me flluska, tregues „Nina po shkruan…‟ (3 pika), filisa për pyetje
+fillestare + veprime, fushë shkrimi me diktim nga mikrofoni, dhe `lexo / ndalo / kopjo / ripro`
+te ç'do përgjigje. Mbyllet me `✕` ose `Esc`; `Ctrl/⌘+K` e hap. Print-mode e fsheh panelin.
+
+Veprimet e panelit **ekzekutohen** në app (12 chips, të gjithë funksione ekzistuese):
+
+`🧾 Fatura me vonesë` · `🖨 Vetëfaturim DPT` · `📄 Faturë elektronike` · `📊 Excel / CSV` ·
+`🧮 Libri i TVSH-së` · `📲 Dërgo WhatsApp` · `✅ Shëno e paguar` · `🏛 Deklarata mujore` ·
+`🏢 Ndrysho kompaninë` · `🎯 Ndrysho aktivitetin` · `⤢ Pamja e plotë` · `🧹 Pastro bisedën`
+
+Përgjigjet vijin nga i njëjti motor (shtresa semantike `answerEx` → SQL readonly, pa shifra të
+shpikura) dhe i njëjti zë (§11); fijja e bisedës është e përbashkët me pamjen `#assist`
+(`S.chat[chatKey()]`, kap 40 mesazhe). Gjendja e panelit (hapur/fshirë, „po shkruan‟) **nuk**
+ruhet në `localStorage` — rifreskimi fillon me panelin e mbyllur. Pa rrjet, pa CDN, pa çelësa:
+`tests/proto-test.mjs` bloku §16 (16 pohime) e lexon burimin dhe refuzon `fetch(`, `XMLHttpRequest`,
+`WebSocket`, `http(s)://`, `@import`, `url(http`, `service_role`, `eyJ`, `ghp_`.
+
+Burimi: `.build/nina.js` (17 611 kark) + instaluesi `.build/install-nina.py` (`--check`: 10 shenjues
+presentë + moduli 1:1 me burimin; hyrja „🤖 Asistenti AI‟ në menu shënohet `hidden:1` nga
+instaluesi, por kodi i pamjes mbetet dhe thirret nga chip-i `⤢ Pamje e plotë`).
+
 ## 4. Kontrolli (para çdo shtytjeje)
 
 ```bash
-node tests/proto-test.mjs                     # 542 pika
+node tests/proto-test.mjs                     # 575 pika (§12 + §13 të futsura)
+node .build/pdf-geo-check.mjs                 # gjeometria e PDF-ve të modeleve: 6/6 pastër
+python3 .build/install-fiskmodels.py --check   # moduli §12 1:1 me .build/fiskmodels.js
+python3 .build/install-nina.py --check         # moduli §13 (Nina) 1:1 me .build/nina.js
+python3 .build/splice-tests.py                 # rigjenero testet nga .build/tests{7,9,10,11,14,15,16}.mjs
 DEMO_PW='…' node .build/realtime-tenant.mjs  # 14 pohime kohë-real (kanale + izolim tenantësh)
 DEMO_PW=$(cat /tmp/demopw) node .build/scope-live.mjs  # 32 pohime: ndërrues + ndarja e rreshtave + shkrim real në cloud
 DEMO_PW=$(cat /tmp/demopw) node .build/cash-live.mjs   # 16 pohime live: `cash_days` (RLS/role) + NIVF numerik nëpër REST
