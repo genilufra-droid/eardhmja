@@ -166,6 +166,53 @@ begin
   res := public._st_add(res, 'M3 · jo-pronari: update në counterparties = 0 rreshta', n = 0, 'u ndryshuan: ' || n);
   reset role;
 
+  -- ── 4b. arka e ditës (`cash_days`, 0012): kush e hap, kush s'pret, kush s'e fshin ──
+  -- Rregulli që s'me dyshime: `writable_roles()` = owner|manager|accountant mjafton për
+  -- dokumenta, JO për arkën — në treg ditën e hap kasieri (ose magazinieri kur arka është
+  -- në magazinë). `cash_writable()` i shton këto dy role; pa të, M2 (magazinieri nuk
+  -- regjistron fatura) do ta bllokonte edhe arkën. Kontrollet C1..C6 u matën live me
+  -- prober të njëvlershëm (shih supabase/DEPLOY-LOG.md §48).
+  perform set_config('request.jwt.claims', json_build_object('sub', u_wh, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  insert into cash_days (company_id, day, opening, deposited, expected)
+    values (c1, '2026-11-30', 0, 1500, 1500);
+  select count(*) into n from cash_days where day = '2026-11-30';
+  res := public._st_add(res, 'C1 · magazinieri e hap arkën (cash_writable, jo writable_roles)', n = 1, 'rreshta: ' || n);
+  select count(*) into n from cash_days where day = '2026-11-30' and declared is null and state = 'open';
+  res := public._st_add(res, 'C2 · ditë e hapur pa deklarim (gate i app-it lexohet kështu)', n = 1, 'gjendja: ' || n);
+  reset role;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', u_own2, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into n from cash_days where company_id = c1;
+  res := public._st_add(res, 'C3 · pronari i c2 s’e sheh arkën e c1', n = 0, 'rrugë: ' || n);
+  reset role;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', u_fri, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  ok := false; msg := '';
+  begin
+    insert into cash_days (company_id, day, opening) values (c1, '2026-11-29', 0);
+    msg := 'u pranua — INSERT pa kontroll anëtie!';
+    delete from cash_days where day = '2026-11-29';
+    reset role;
+  exception when insufficient_privilege then
+    ok := true; msg := '42501 nga WITH CHECK i cash_days_insert';
+  end;
+  res := public._st_add(res, 'C4 · pa anëtesi: INSERT në cash_days refuzohet', ok, msg);
+  reset role;
+
+  -- `v_vat_month` i rrikrijuar (0012): dy matjet e reja duhet të ekzistojnë dhe të
+  -- llogariten mbi dokumentat e testit, përndryshe cilësia fiskale mbetet dekor.
+  perform set_config('request.jwt.claims', json_build_object('sub', u_own1, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into n from v_vat_month
+   where company_id = c1 and n_iic_bad is not null and n_pay_unknown is not null;
+  res := public._st_add(res, 'C5 · v_vat_month me n_iic_bad + n_pay_unknown (muaji: 1 rresht)', n = 1, 'rreshta: ' || n);
+  select coalesce(sum(n_without_fic), -1) into n from v_vat_month where company_id = c1;
+  res := public._st_add(res, 'C6 · blloku i blerjeve pa NIVF numërohet në bazë', n >= 1, 'n_without_fic: ' || n);
+  reset role;
+
   -- ── 5. pa identitet / pa anëtesi ──
   ok := false; msg := '';
   begin
@@ -318,6 +365,7 @@ begin
   delete from audit_log          where action = 'selftest';
   delete from sync_runs          where endpoint = 'selftest';
   delete from documents          where inv_num like 'SELFTEST%';
+  delete from cash_days          where day in ('2026-11-30','2026-11-29');
   delete from counterparties     where name = 'SELFTEST partner';
   delete from memberships        where user_id in (u_own1, u_own2, u_wh, u_fri);
   delete from user_profiles      where user_id in (u_own1, u_own2, u_wh, u_fri);

@@ -3,7 +3,8 @@
   "anonKey": "sb_publishable_zaOsXwN-ZLC6xkOmwxMsUA_xk_C6Rbs",
   "ready": [
     "documents",
-    "goods_receipts"
+    "goods_receipts",
+    "cash_days"
   ],
   "autoload": false
 }

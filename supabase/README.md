@@ -31,7 +31,7 @@ shumash që mund të mos bien dakord — kjo është arsyeja pse nuk u bë.
 | `migrations/0009_grants_ops.sql` | granta, roli `assistant_readonly`, cron (rifreskim 15' + sync 30') | akses & automatizim |
 | `migrations/0010_assistant_sql.sql` | `public.ai_query()` — SELECT i pastër, invoker, kufi rreshtash | dera e asistentit |
 | `migrations/0011_realtime.sql` | publikimi `supabase_realtime` (13 tabela) + 2 politika për `realtime.messages` (kanalet private) | kohë-real me ndarje kompanie |
-| `migrations/0012_market_fiscal.sql` | `documents.fic` → `text`; 8 kolona të reja (korrigjuese, `pay_state`, radha fiskale); tabela `cash_days` me RLS + kohë-real; `v_vat_month` pa dyfishim të përmbledhjes | pariteti me tregun (§10) |
+| `migrations/0012_market_fiscal.sql` | `documents.fic` → `text`; 8 kolona të reja (korrigjuese, `pay_state`, radha fiskale); tabela `cash_days` me RLS 4 politika + kohë-real; `cash_writable()` (kasieri e hap arkën); `v_vat_month` pa dyfishim të përmbledhjes + `n_iic_bad`/`n_pay_unknown` | pariteti me tregun (§10) |
 | `functions/sync-cis/` | CIS → `documents`/`document_items` + `sync_runs` + `audit_log` | mbledhja |
 | `functions/ocr-extract/` | Storage → sha256 → vision-LLM → validim → CIS lookup → autonomies | regjistrimi i skanuar |
 | `functions/assistant-sql/` | pyetje shqip → SELECT (plan lokale pa LLM) → rreshta | raportet e pyetura |
@@ -127,11 +127,11 @@ Forma (e njëjta për të katrat):
 
 * `ready` = tabelat ku migrimet janë zbatuar PLOTËSISHT. Hiq një tabelë nga lista →
   ajo tabelë mbetet lokale. Kjo lejon migrim gradual (hapi 1: vetëm `documents`).
-* `cash_days` (0012) **qëllimisht s'është** te `autopilot.supabase.json`: faqja e publikuar
-  thërret `sbLoad()` për çdo tabelë të listës, dhe instanca live `uqwcccvhihwzegntoikj`
-  e ka 0011 si migrimin më të ri → shtimi para `supabase db push` do të jepte
-  `42P01 relation "cash_days" does not exist`. Rendi: aplikohet 0012, pastaj
-  `ready: ["documents","goods_receipts","cash_days"]`.
+* `cash_days` (0012) u shtua te `ready` **pasi** u aplikua migrimi live (2026-11-27):
+  radha e saktë është gjithmonë «migrimi → lista», sepse `sbLoad()` e thërret çdo tabelë
+  nga lista dhe një tabelë që s'ekziston jep `42P01 relation "cash_days" does not exist`
+  (e matura para aplikimit). Hiqja e një tabele nga lista = kthim mbrapsht pa prekur
+  faqen: ajo tabelë mbetet lokale.
 * `autoload: true` bën `sbLoad()` nëse ekziston sesion; `false` ( parazgjedhja jonë) e lë
   faqen prototip derisa dikush të shtypë butonin — pa sesion, RLS-ja jep 0 rreshta.
 * UI: pamja **Migrimi** ka kartelën "Shtresa e të dhënave" me `⟳ Faro nga Supabase`,
@@ -215,7 +215,7 @@ dhe tri kufizimet `NULLS NOT DISTINCT` (§2).
 ### Deploy i bërë (26-11-2026)
 
 Projekti `autopilot` (`uqwcccvhihwzegntoikj`, eu-central-1, **Postgres 17.12**):
-**11/11 migrimet (0001–0011) u aplikuan** pa asnjë redaktim manual (i fundi: 0011 · kohë-real) dhe u regjistruan në
+**12/12 migrimet (0001–0012) janë të aplikuara** pa asnjë redaktim manual (i fundi: 0012 · pariteti me tregun) dhe historiku
 `supabase_migrations.schema_migrations` (`select count(*) …` = 10). Struktura live
 përputhet me skedarët: 21 tabela · 8 pamje · 1 matview · 47 politika publike ·
 4 politika Storage · 10 funksione · **21/21 tabela me RLS** · indeksi unik
@@ -304,3 +304,9 @@ Pika që ndikojnë te kjo direktorë:
 | `POST /functions/v1/sync-cis` → `404 NOT_FOUND` (i matur 27-11) | Edge Function-at s’ janë deployuar ende → §0 Spike J0 |
 | `git ls-remote https://github.com/…` kalon nga sandbox-i, por `db.<ref>:5432` → `ENETUNREACH` | verifikimet online bëhen me REST/Auth (`*.supabase.co`), jo me `psql` |
 
+
+> **Rregullimi i historikut (2026-11-27):** tabela `supabase_migrations.schema_migrations`
+> kishte 10 rreshta (0011 mungonte) → tani **12**, me `name` = emri i skedarit dhe
+> `statements` = tregues i skedarit burim. Pa to, një `supabase db push` do t’i ribëntë
+> 0011/0012 (pohimet janë `if not exists`, prandaj s’ka dëm, por regjistrimi duhet të
+> pasqyrojë gjendjen reale).

@@ -263,6 +263,12 @@ verifikojnë pikërisht këto rregulla; gjurmimi hap pas hapi te
 | 7 | Gjendje „pagesë e panjohur" para riprovimit | `pay_state ∈ {ok,unknown}` me `payUnknown`/`payKnown`; `markPaid` ka guard për `unknown`; filtrat `late-pay`/`legal-case` përjashtojnë të panjohurat (ashtu si mesazhi i tregut: „Kontrolloni terminalin ose bankën përpara çdo riprovimi") | `tests14 · „pagesë e panjohur"` |
 | 8 | `sbAutoAfter` shkruante vetëm 3 fusha; të tjerët mbeteshin lokalë | 0012 u dha kolona; select-i i seam-it dhe `sbMapDoc` i mbajnë 8 kolonat e reja; `sbWrite` pranon `onConflict` të personalizuar; arka shkruhet me unatin natyral `company_id,day` (rruga e veprimit, jo e skenës) | `tests14 · „§10-CLOUD"` (3 njësi) |
 
+**Rregulli i roleve për arkën** (zbuluar gjatë matjes live): `writable_roles()` është
+`['owner','manager','accountant']` — mjafton për dokumenta, por arkën e ditës në treg e
+hap kasieri. Prandaj 0012 ka `cash_writable()` (shton `cashier`,`warehouse`) vetëm për
+`cash_days`; me `writable_roles()` do të jepte `42501` te `kase@…` dhe gate-i «pa arkë,
+pa faturim» do ta bllokonte punën. Matja: `.build/cash-live.mjs` → 16/16.
+
 **Devijime të dokumentuara (që dihen, jo që harruan)**
 1. Arka mbahet **një herë për kompani-për-ditë** (`unique (company_id, day)`), sepse kështu e
    modelon app-i; hapja për magazinë (te tregu bëhet me magazinë+kasier) kërkon ndryshim
@@ -270,10 +276,9 @@ verifikojnë pikërisht këto rregulla; gjurmimi hap pas hapi te
 2. Rikthimi te `/retransmit-e-invoice` dhe PDF-ja `/fiscalisation-service/v1/invoice/pdf`
    shënohen në radhë dhe shkruhen në bazë, por thirrja reale s'bëhet pa token prodhimi
    (`fiskReady()`); me token, e njëjta rrjedhë përdor `fiskBody()`/`fiskFetch()`.
-3. `autopilot.supabase.json` i faqes së publikuar nuk e ka ende `cash_days` te `ready`:
-   instanca live `uqwcccvhihwzegntoikj` ka aplikuar 0011, prandaj leximi i tabelës do të
-   jepte `42P01`. Hapi që e mbyll këtë: `supabase db push` (0012) → `ready:
-   [..., "cash_days"]` → matje e re live.
+3. ~~`autopilot.supabase.json` nuk e ka `cash_days` te `ready`~~ — **mbyllur**: 0012 u
+   aplikua live (2026-11-27) dhe lista u zgjerua; verifikimi me introspektim është te
+   `supabase/DEPLOY-LOG.md` §48.
 4. `seed.sql` s'prekët: strukturë e re, por asnjë vlerë e detyrueshme (kolonat kanë
    `default`), dhe `node .build/mkseed.mjs --check` e ripërsërit gjenerimin me
    `git diff` bosh — provë që app-i dhe seed-i s'rrënuan.

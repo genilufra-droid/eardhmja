@@ -708,9 +708,74 @@ kolonat e seam-it). `tests/proto-test.mjs` u rigjenerua me
 `node .build/mkseed.mjs --check` OK (documents=253 · seed pa devijim) ·
 `python3 .build/pages-sim.py` **10 skedarë · 836 060 kark · 0 rrjedhje**.
 
-**E hapur pas këtij hapi**: (1) aplikimi i 0012 te `uqwcccvhihwzegntoikj` + matje e re e
-`ready` (kërkon token nga Dashboard/i, që s'mund të prodhohet nga API-ja Management);
-(2) thirrja reale te `/retransmit-e-invoice` dhe `/fiscalisation-service/v1/invoice/pdf`
-kur të vendoset token-i i prodhimit (tani shënohen në radhë); (3) arka për
-magazinë (0012 e mban ditën në nivel kompanie, si app-i); (4) `pay_state` të ushqehet
-nga bankomati/terminali kur të lidhet API-ja e bankës.
+**0012 u aplikua live** (2026-11-27, në të njëjtën ditë) me `execute_query` në dy grupe
+(17 + 26 pohime — blloku `do $$` i 0012 u zëvendësua me `alter publication … add table
+cash_days`, pasi mjeti nuk pranon `do`), dhe u regjistrua në
+`supabase_migrations.schema_migrations` (bashkë me 0011-ën, që deri atëherë s'regjistrohej:
+10 → 12 rreshta). Introspektimi pas aplikimit:
+`documents` 29 → **37 kolona** · `documents.fic` `uuid` → **`text`** · `cash_days`
+**15 kolona · RLS aktive · 4 politika** · publikimi `supabase_realtime` 13 → **14 tabela** ·
+`v_vat_month` 7 → **9 kolona** (lexohet: 0 rreshta si `postgres`, sepse RLS kërkon
+`is_member_of`/`is_service()` — sjellje e saktë, jo defekt). Prova funksionale që kërkonte
+ndërrimi i tipit: `insert … fic='1600157463', iic='86B8EC…0CC3', pay_state='unknown',
+fiscal_state='queued', fiscal_attempts=2` → u ruajt dhe u lexuat sërish të 7 vlerat (para
+0012 kjo jepte `22P02 invalid input syntax for type uuid`); rreshti provë u fshi (2 dokumente
+demo si para). `autopilot.supabase.json`: `ready` = `documents, goods_receipts, cash_days`.
+Faqja u rindërtua: `build: building → commit c16dacc` dhe live **465 629 bait** (përputhet me
+skedarin e commit-uar); `…/supabase/migrations/0012_market_fiscal.sql`, `…/supabase/seed.sql`,
+`…/tests/proto-test.mjs`, `…/EASYPOS-MODELET.md`, `…/.build/NEXT.md`, `…/package.json` → **404** ·
+`vendor/supabase-2.45.0.js`, `assets/brand/autopilot-mark.png`, `autopilot.supabase.json` → **200**.
+
+**48b · gjendja live pas aplikimit (e matura, jo e supozuar)**
+
+`cash_writable()` lindi nga një defekt i zbuluar duke menduar kush e bën veprimin: politikat
+e para mbanin `writable_roles()` = `['owner','manager','accountant']`, por arkën e ditës në
+treg e hap/mbyll **kasieri** (dhe magazinieri kur arka është në magazinë) — me `kase@…`
+INSERT-i do të jepte `42501` dhe gate-i «pa arkë, pa faturim» do ta bllokonte punën e
+parë të ditës. 0012 tani ka `public.cash_writable()` (shton `cashier`,`warehouse`) vetëm
+për `cash_days`; ndryshimi u aplikua edhe live (`drop policy` + `create policy`, 4 politika
+në `pg_policy`).
+
+Testi live pa mockime — `DEMO_PW=$(cat /tmp/demopw) node .build/cash-live.mjs` →
+**16 kaluan · 0 dështuan** me 4 identitete reale (`kase`, `pronare`, `marketing`,
+`kontabilitet`): kasieri hap arkën (HTTP 201), e lexon (1 rresht, `deposited=1500`,
+`state=open`), e deklaron (`declared=1400`, `diff=-100`), e mbyll; INSERT i një jo-anëtari
+në kompaninë tjetër → **403 · 42501**; SELECT në kompaninë tjetër → **0 rreshta**;
+DELETE nga kasieri → **0 rreshta të fshirë** (PostgREST kthen 204/200 edhe kur RLS nuk
+lejon asgjë, prandaj matet me `Prefer: return=representation`, jo me statusin — kur
+provova me status, dy kontrolle dështuan të rreme); dokument me `fic='1600157463'`
+(NIVF numerik, pa viza) u insertua dhe u lexua mbrapsht me `pay_state='unknown'`,
+`fiscal_state='queued'`, `fiscal_attempts=3`; të gjitha rreshtat provë u pastruan
+(`cash_days` 0 · `documents` 2 si para). `v_vat_month` (9 kolona) lexohet nga accountant:
+`n_iic_bad=1 · n_pay_unknown=0`.
+
+Introspektimi pas 0012: **22 tabela · 8 pamje · 51 politika · RLS 22/22 · `documents` 37
+kolona · `documents.fic` = `text` · `cash_days` 15 kolona · publikimi `supabase_realtime` 14
+tabela · historiku i migrimeve 12 rreshta** (0011 mungonte, u regjistrua). Katër kontrolle të
+rls_selftest-it u verifikuan me prober në PL/pgSQL brenda së njëjtës bazë (ndërrim
+`request.jwt.claims` + `set local role authenticated`): `C1_kasier_hap=true/rows=1`,
+`C2=true/0` (izolimi), `C3=42501` (refuzimi pa anëtesi), `C4` përmes REST. Kjo qasje u
+përdor sepse `raise notice` nuk kthehet nga API-ja e SQL-editorit (trazoja u lexon si
+`raise exception`, që e kthen tekstin në gabim).
+
+`supabase/tools/rls_selftest.sql` mori grupin **C1..C6** (arka: hapja nga magazinieri,
+dita e hapur pa deklarim, izolimi c2→c1, refuzimi për jo-anëtarin, dy matjet e reja të
+`v_vat_month`) — 45 → **52 kontrolle**; trupi u parsa nga gramatika reale e Postgres
+(`.build/parse-selftest.mjs`), dhe lista e grupeve te suite u zgjerua me `C1`,`C5`.
+**Shënim i ndershëm:** serinë e plotë `psql -f supabase/tools/rls_selftest.sql` s'e xhirova
+këtu (s'ka `psql`/përdorues me të drejta `create user` në këtë mjedis); logjika e 6
+kontrolleve të reja u matë me prober ekuivalentë live si më lart.
+
+Radha e kontrollit pas 48b: `node tests/proto-test.mjs` **542 · 542 · 0** ·
+`check_migrations.py` **221 · 0 · 2** · `.build/pgparse.mjs` **221 të parsa · 0 gabime** ·
+`parse-selftest`/`check-plans` OK · `typecheck.sh` OK · `mkseed --check` OK (seed pa
+devijim) · `pages-sim` **10 skedarë · 836 077 kark · 0 rrjedhje** · `node --check` të dy
+blloqet `<script>` OK.
+
+**E hapur pas këtij hapi**: (1) thirrja reale te `/retransmit-e-invoice` dhe
+`/fiscalisation-service/v1/invoice/pdf` kur të vendoset token-i i prodhimit te `fiskCfg()`
+(tani shënohen në radhë dhe shkruhen në bazë); (2) matje e plotë `psql -f rls_selftest.sql`
+në një terminal me të drejta `create user` (52 kontrolle, përfshirë C1..C6); (3) arka për
+magazinë (0012 e mban ditën në nivel kompanie, si app-i — kërkon `warehouse_id` në kyçin
+`cashDayKey`); (4) `pay_state` të ushqehet nga bankomati/terminali kur të lidhet API-ja e
+bankës.

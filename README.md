@@ -7,17 +7,18 @@ pranimeve, Bordi, eksportet xlsx/PDF, regjistrimi fiskal, zëri dhe thellimi i U
 
 | Sa | Vlera (e matur, jo e supozuar) |
 |---|---|
-| `index.html` | 439 610 kark · 4 799 rreshta · i vetmi skedar që kërkon shfletuesi për të punuar (plus `./assets/brand/*` për markën) |
+| `index.html` | 465 629 kark · 5 003 rreshta · i vetmi skedar që kërkon shfletuesi për të punuar (plus `./assets/brand/*` për markën) |
 | `vendor/supabase-2.45.0.js` | 108 678 kark · UMD, `createClient` — SDK i vinçuar në repo, pa detyrim CDN |
-| `supabase/migrations/` | **11 skedarë**, të 11 zbatuar në instancën `uqwcccvhihwzegntoikj` (0011 = kohë-real) |
-| Struktura live | 21 tabela · 8 pamje · 1 matview · 47 politika · RLS aktive 21/21 · Postgres 17.12 |
-| Prova e identitetit | `select * from public.rls_selftest()` → **45 kontrolle · 45 kaluan · 0 dështuan** |
+| `supabase/migrations/` | **12 skedarë**, të 12 zbatuar në instancën `uqwcccvhihwzegntoikj` (0011 = kohë-real · 0012 = pariteti me tregun) |
+| Struktura live | **22 tabela · 8 pamje · 1 matview · 51 politika · RLS aktive 22/22** · `documents` 37 kolona · publikimi kohë-real 14 tabela · Postgres 17.12 (introspektim me `information_schema`/`pg_policies`, §48) |
+| Prova e identitetit | `select * from public.rls_selftest()` → **45/45** (matje live para 0012); skeda ka tani **52 kontrolle** — grupi i ri `C1..C6` për arkën e ditës u verifikua me prober ekuivalentë live (`§48`) dhe `psql -f e rinxjeh të gjithë serinë` |
 | Demo live | 6 role (`manager`, `accountant`, `cashier`, `warehouse`, `marketing`, **`owner`**) · tabela e matur te §3 |
 | Suite e faqes | `node tests/proto-test.mjs` → **542 pika · 542 kaluan · 0 dështuan** (18 për hostimin, 24 për shtresën Supabase, 18 për paritetin me tregun §10: 15 në app + 3 në cloud; ~26 s, pa timeout-e të humbur) |
 | Multi-kompani | ndërruesi i sipërm merr emrat nga `companies` **nën RLS** · `node .build/scope-live.mjs` → **32/32** pohime me 5 përdorues realë (§3c, §3d) |
-| Automatizime | pamja 17: 10 rregulla Ekonomist/Jurist/Magazinier me prag L1–L2 + shkrim në cloud (`sbPatch`) · §3d |
+| Automatizime | pamja 17: **12 rregulla** Ekonomist/Jurist/Magazinier me prag L1–L2 + shkrim në cloud (`sbPatch`) + gate «arka e ditës» · §3d, §48 |
 | Kohë-real | kanale private `autopilot:<companyId>` · **14/14** pohime mbi REST+WebSocket (`node .build/realtime-tenant.mjs`) · 2 kompani demo |
-| Faqja live | <https://genilufra-droid.github.io/eardhmja/> · derisa të shtyhet ndërtimi i fundit (duhet tokeni yt), shërben ai nga `286055b` |
+| Faqja live | <https://genilufra-droid.github.io/eardhmja/> · u rindërtua për commit-in e §10: **465 629 bait** (përputhet me skedarin), 0 rrjedhje (SQL/testet/`.build` → 404) |
+| Paritet me tregun (§10) | formatet DPT të detyrueshme (NSLF 32-hex · NIVF numerik), korrigjueset NK/ND, pagesë e panjohur, radhë ritransmetimi, faturë përmbledhëse, arka e ditës · `node .build/cash-live.mjs` → **16/16** me 4 përdorues realë në cloud · §48 |
 
 ---
 
@@ -254,7 +255,8 @@ te pranimi — dhe të dhënat demo kthehen si ishin.
 node tests/proto-test.mjs                     # 542 pika
 DEMO_PW='…' node .build/realtime-tenant.mjs  # 14 pohime kohë-real (kanale + izolim tenantësh)
 DEMO_PW=$(cat /tmp/demopw) node .build/scope-live.mjs  # 32 pohime: ndërrues + ndarja e rreshtave + shkrim real në cloud
-python3 supabase/tools/check_migrations.py    # 219 pohime · 0 gabime · 2 paralajmërime placeholder
+DEMO_PW=$(cat /tmp/demopw) node .build/cash-live.mjs   # 16 pohime live: `cash_days` (RLS/role) + NIVF numerik nëpër REST
+python3 supabase/tools/check_migrations.py    # 221 pohime · 0 gabime · 2 paralajmërime placeholder
 node .build/pgparse.mjs                       # gramatika reale e Postgres për 177 deklarata
 node .build/parse-selftest.mjs && node .build/check-plans.mjs   # degjenerojnë në PARALAJMËRIM pa libpg-query
 ./supabase/tools/typecheck.sh                 # Edge Functions (Deno)

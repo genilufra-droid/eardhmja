@@ -514,19 +514,19 @@ await t('README: hapat e deploy, testi i RLS dhe çfarë s’verifikohet këtu',
   if (!/localStorage/.test(s) || !/window\.AutoPilot/.test(s)) throw new Error('pa udhëzim për lidhjen e faqes');
   return 'ok: ' + s.split('\n').length + ' rreshta · ' + s.length + ' kark';
 });
-await t('Testi i identitetit: rls_selftest.sql ekziston, ka 45 kontrolle dhe parsues', () => {
+await t('Testi i identitetit: rls_selftest.sql ekziston, ka ≥51 kontrolle (C1..C6 për arkën) dhe parsues', () => {
   const f = 'supabase/tools/rls_selftest.sql';
   const s = sbRead(f);
   if (!s) throw new Error(f + ' mungon');
   const n = (s.match(/public\._st_add\(/g) || []).length;
-  if (n < 40) throw new Error('kontrollore: ' + n + ' (priteshin ≥40)');
+  if (n < 51) throw new Error('kontrollore: ' + n + ' (priteshin ≥51, përfshirë C1..C6 për arkën e ditës)');
   for (const need of ['set local role authenticated', 'set_config(' + "'request.jwt.claims'", 'reset role', 'refresh materialized view', 'insufficient_privilege', 'unique_violation', 'check_violation', 'delete from auth.users', 'return query', 'ai_query']) if (s.indexOf(need) < 0) throw new Error('mungon ' + need);
   if ((s.match(/\$st\$/g) || []).length !== 2) throw new Error('dollar-quote i paBalancuar: ' + (s.match(/\$st\$/g) || []).length);
   if (!/(?:^|\n)select \* from public\.rls_selftest\(\);/.test(s)) throw new Error('thirrja është e komentuara → psql -f s’bën asgjë');
-  const groups = ['I1', 'R1', 'R9', 'M2', 'A1', 'Q1', 'K2', 'K3', 'G1', 'S8'];
+  const groups = ['I1', 'R1', 'R9', 'M2', 'A1', 'Q1', 'K2', 'K3', 'G1', 'S8', 'C1', 'C5'];
   const miss = groups.filter(g => !s.includes("'" + g + ' '));
   if (miss.length) throw new Error('gruppe kontrollesh që mungojnë: ' + miss.join(', '));
-  return 'ok: ' + n + ' kontrolle · 10 grupe · ndërrim roli brenda një deklarate';
+  return 'ok: ' + n + ' kontrolle · ' + groups.length + ' grupe të kërkuara · ndërrim roli brenda një deklarate';
 });
 await t('Testi i identitetit: gramatika e Postgres e pranon (parsim lokal)', () => {
   let out = '';

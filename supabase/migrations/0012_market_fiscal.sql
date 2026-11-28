@@ -97,20 +97,27 @@ comment on column cash_days.expected is
 comment on column cash_days.declared is
   'numërimi i kasierit; NULL = nuk është deklaruar → bllokon faturimin automatik';
 
--- RLS: e njëjta ndarje si documents (anëtarët lexojnë, rolet e shkrimit vlejnë,
--- fshirja vetëm pronari). Emrat e politikave janë unikë për tabelë dhe nuk
--- përkojnë me asnjë nga 0004-0006.
+-- RLS: anëtarët lexojnë; shkruajnë rolet që e operojnë arkën. `writable_roles()`
+-- është ['owner','manager','accountant'] — mjafton për dokumenta, JO për arkën: në
+-- treg ditën e hap e mbyll kasieri (dhe magazinieri kur arka është në magazinë),
+-- prandaj këtu shtohet `cash_writable()`. Pa këtë, `kase` do të merrte 42501 në
+-- `cash_days_insert` dhe fatura e parë e ditës do të bllokohej nga gate-i vetë.
+-- Emrat e politikave janë unikë për tabelë dhe nuk përkojnë me asnjë nga 0004-0006.
+create or replace function public.cash_writable() returns text[]
+language sql immutable as $$ select array['owner','manager','accountant','cashier','warehouse'] $$;
+
+comment on function public.cash_writable() is ' arkën e ditës e hap/deklaro/mbyll kasieri ose magazinieri, jo vetëm kontabiliteti ';
 alter table cash_days enable row level security;
 drop policy if exists cash_days_read on cash_days;
 create policy cash_days_read on cash_days for select to authenticated
   using (public.is_member_of(company_id));
 drop policy if exists cash_days_insert on cash_days;
 create policy cash_days_insert on cash_days for insert to authenticated
-  with check (public.is_member_of(company_id, public.writable_roles()));
+  with check (public.is_member_of(company_id, public.cash_writable()));
 drop policy if exists cash_days_update on cash_days;
 create policy cash_days_update on cash_days for update to authenticated
-  using (public.is_member_of(company_id, public.writable_roles()))
-  with check (public.is_member_of(company_id, public.writable_roles()));
+  using (public.is_member_of(company_id, public.cash_writable()))
+  with check (public.is_member_of(company_id, public.cash_writable()));
 drop policy if exists cash_days_delete on cash_days;
 create policy cash_days_delete on cash_days for delete to authenticated
   using (public.is_member_of(company_id, array['owner']));
