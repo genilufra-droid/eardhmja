@@ -6923,7 +6923,9 @@ async function sbSignIn(email, pass) {
   if (r.error) throw new Error(r.error.message || 'hyrja dështoi');
   const u = r.data && r.data.user;
   window.__sbMe = u ? { email: u.email, id: u.id } : null;
+  window.__sbBootInfo = { at: new Date().toISOString(), via: 'hyrje', user: u ? u.email : null };
   const out = await sbLoad();
+  try { window.__sbBootInfo.rows = (out && out.rows) ? Object.keys(out.rows).length : 0 } catch (e) { }
   try { sbGateHide(true) } catch (e) { }
   try { await sbRtStart() } catch (e) { }
   return { user: window.__sbMe, rows: (out && out.rows) || {} };

@@ -535,7 +535,7 @@ migrimet gjenerohen nga `.build/supabase-extra.py` + `.build/mkappschema.py`.
    `✨ Saktësi maksimale (cloud)` zbret te lokalja — matet me
    `§18 cloud: ocr-extract hartohet sipas OcrFields … dështimi zbrit te lokalja`).
 8. **§16 është online** (`index.html` i publikuar verifikohet bait-për-bait me lokalin; matja e
-   fundit: sha256 `255d2ac995b407ff…` · 653 194 bait · `tests/proto-test.mjs` **616 ✓ · 0 ✗**).
+   fundit: sha256 `768040c8c48ecb22…` · 653396 bait · `tests/proto-test.mjs` **616 ✓ · 0 ✗** · `pages-sim` 21/21 skedarë identikë me Pages).
    Nga ky raund hollësitë teknike të skanerit (`#ocrlog`, «Teksti i lexuar») flihen nën
    «⚙ Hollësi teknike» — kartelë e mbyllur, e mbrojtur edhe me `details.ocr-tech:not([open]) >
    :not(summary){display:none !important}` (Chromium headless nuk e detyron mbylljen e `<details>`),

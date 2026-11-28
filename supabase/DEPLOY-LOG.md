@@ -1674,3 +1674,38 @@ Shënim për `sync-cis`: `companies:0` në përmbledhje **s'do të thotë** se k
 (se u printon emrat te `errors[]`) — numëruesi rritet vetëm për dokumentet e përpunuara, dhe
 `dryRun` pa `EASYPOS_TOKENS` nuk përpunon asnjë. Dritarja e parazgjedhur është `last_7d`
 (`windowOf`).
+
+### 59d. Matja e rrjetës pas deploy-it (Edge v8/v16/v8 · Pages = `acef396…`→`07912bd…`)
+
+`assets/fn/*.js` u rindepinuan te `07912bd22936df694024eb7418db903dbb1b3e48` (receta:
+`bundle-fn.py` → `--tsc` → `--emit` → `pages-export.py` → `deploy-fn.py <SHA>` →
+3× `update_edge_function`) — `assistant-sql` **v8** · `ocr-extract` **v16** · `sync-cis` **v8**,
+të tre `ACTIVE`. Matjet me `curl`:
+
+| # | thirrja | përgjigja |
+|---|---|---|
+| A | `POST sync-cis` `Bearer CRON_SECRET` + `{"dryRun":true}` | **200** · 2.42 s · `errors[]` me emrat e dy kompanive (pa `EASYPOS_TOKENS`) |
+| B | `POST sync-cis` me **JWT përdoruesi** | **200** · 1.79 s — rruga e përdoruesit punon tani (para: 401) |
+| C | `POST sync-cis` pa Bearer | **401** „Mungon Bearer" (negativja mbetet) |
+| D | `GET ocr-extract` | **405** „Vetëm POST (ngarkesë dokumenti)" |
+| E | `POST ocr-extract` me JWT + `path` të pavlefshëm | **400** „path i papranuar; forma: `docs/<company_uuid>/<sha256>.<ext>`" — pra **autorizimi kaloi** |
+| F | `POST assistant-sql` me JWT · `{"question":"tvsh mujore"}` | **200** · `via:lokal` · `count:6` · **`audit:ok`** |
+| G | i njëjti me `{"question":"fitimi sipas aktiviteteve"}` | **200** · `count:15` (mv_actiditet_pnl nga seed-i) · `audit:ok` |
+| H | `{"question":"delete from documents"}` | **200** me „Pyetja s'mbulohet pa një model gjuhe" — pa SQL, pa ekzekutim |
+
+Prova e shkrimit nga brenda funksionit (nën RLS, pa sekret shërbyesi):
+`select count(*) from audit_log where action='assistant.sql'` → **3** (52 gjithsej, nga 49 të seed-it);
+faqja pas hyrjes lexon `audit_log 51` — tre rreshtat e rinj janë të dukshëm për pronarin.
+
+Browser-it mbi faqen e publikuar: `scope.source="bazë"` · `{companies:2, activities:5,
+warehouses:5, hidden:0}` · `hydrated = documents 253 · goods_receipts 70 · articles 54 ·
+stock_movements 370 · stock_batches 26 · campaigns 35 · audit_log 51 · cash_days 0` ·
+14 kërkesa (`auth` 2 · `rest` 12) · 0 gabime · `gate_visible:false`. `pages-sim`: **21 skedarë ·
+10 595 035 kark · 0 rrjedhje** dhe **21/21 identikë** me `https://genilufra-droid.github.io/eardhmja/`
+(krahasim sha256 skedar për skedar). U shtua edhe `window.__sbBootInfo = {at, via:'hyrje', user, rows}`
+që gjendja pas hyrjes të lexohet nga testi pa supozime.
+
+**Përmbledhje e funksionalitetit**: hyrje reale (GoTrue) → lexim/shkrim nën RLS → 3 Edge Functions
+të gjalla me të njëjtin identitet → faqe e publikuar 1:1 me depozitën. E vetmja rrugë që s'mund të
+mbyllet këtu është burimi i të dhënave CIS (`EASYPOS_TOKENS`) dhe modeli i vizionit (`LLM_*`),
+të dyja vendim i përdoruesit „më vonë".
