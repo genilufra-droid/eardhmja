@@ -4,7 +4,9 @@
 // ND-POSËLMIMI: supabase secrets set EASYPOS_BASE=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=...
 
 export interface Env {
-  /** p.sh. https://cloud.easypos.al — një bazë për të gjitha NIPT-et */
+  /** p.sh. https://cloud.easypos.al — një bazë për të gjitha NIPT-et.
+      **Opsionale**: pa të, `sync-cis`/`ocr-extract` punojnë pa CIS (rruga e brendshme
+      e të dhënave + motori lokal i skanerit) — nuk është më arsye për 500. */
   EASYPOS_BASE: string;
   /** tokenët e kompanive: ndarja me presje "c1=<token>,c2=<token>" ose një varg për kompani */
   EASYPOS_TOKENS?: string;
@@ -32,7 +34,7 @@ export function env(): Env {
     return v;
   };
   return {
-    EASYPOS_BASE: get('EASYPOS_BASE').replace(/\/+$/, ''),
+    EASYPOS_BASE: get('EASYPOS_BASE', false).replace(/\/+$/, ''),
     EASYPOS_TOKENS: Deno.env.get('EASYPOS_TOKENS') ?? '',
     SUPABASE_URL: get('SUPABASE_URL').replace(/\/+$/, ''),
     SUPABASE_SERVICE_ROLE_KEY: get('SUPABASE_SERVICE_ROLE_KEY'),

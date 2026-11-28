@@ -47,3 +47,6 @@ uploads/
 .sudo_as_admin_successful
 __pycache__/
 .f15-*/
+
+# Bundle-t e Edge Function-eve (rigjenerohen: python3 .build/bundle-fn.py) + kopja e kontrollit tsc
+.build/functions/
