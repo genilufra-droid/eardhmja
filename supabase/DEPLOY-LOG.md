@@ -1012,3 +1012,36 @@ s'preken; `security_update_password_require_current_password = false` lejon `upd
 sesionin e rikthimit (s'ka nevojë të ndryshohet). Kur të aktivizohet SMTP, `mailer_subjects_recovery`
 dhe `mailer_templates_recovery_content` duhen përkthyer në shqip (tani anglisht) — ndryshim
 vetëm në panelin e Auth, pa prekur kodin e faqes.
+
+**52b. Shkëmbimi i kodit (PKCE) + shtytja live (e njëjta ditë)**
+
+Kur e mbyrrë rrjedhën në test ra një hendek real: klienti supabase-js v2 punon me **PKCE**, pra
+lidhja nga emaili merr `…/#/rikthim?code=…` — dhe kodi shkëmbehet vetëm nga
+`auth.exchangeCodeForSession`. Fragmenti brenda hash-it nuk e kap `detectSessionInUrl` (që kërkon
+në `location.search`), prandaj sesessioni mbetej bosh dhe `updateUser` dështonte.
+`sbResetApply` tani: lexon `sbRecoverInfo()`; nëse `kind === 'code'` **dhe** `getSession()` s'ka
+sesion → `exchangeCodeForSession(code)` para `updateUser({ password })`; nëse kodi është
+konsumuar tashmë (SDK e gjeti në `search`) s'përsërit shkëmbimin; nëse shërbyesi thotë se lidhja
+ka skaduar → `{state:'expired'}` me kopjen „Lidhja e rikthimit ka skaduar ose është përdorur.
+Kërko një tjetër.‟ dhe **pa** thirrje `updateUser`. Kopja e dërgesës shton afatin: „(lidhja vlen
+1 orë)‟, që përputhet me `mailer_otp_exp = 3600` / `jwt_exp = 3600` të projektit.
+
+Testet: blloku §17 u rrit në **16 pohime** (`.build/tests17.mjs`), testi i ri mban tre degët
+(shkëmbim 1× · pa dyfishim · skadim) me klient të rreme; `f17restore()` në fund i kthen
+`location`/`history`/`sbSet`/`__sbClient` si ishin, që blloku s'lë gjurmë për format e tjera.
+Suite: **591 · 591 · 0** · `pdf-geo-check` 6/6 · `install-copy --check` (8 fraze të reja ×1 · 17
+të vjetra larg) · `install-nina --check` 1:1 (17 600 kark) · `install-fiskmodels --check` 1:1
+(21 551) · `pages-sim` 0 rrjedhje · `check_migrations` 221/0/2 · `mkseed --check` OK ·
+`typecheck.sh` OK · `index.html` **522 297 kark · 529 689 bait · 5 846 rreshta**.
+
+Shtytja (parimi i sekretit: tokeni vetëm në `/tmp/ghtok` me `umask 077`, pa jehonë në dalje —
+vetëm gjatësia 40 dhe prefiksi `ghp_` u printuan — dhe `shred -u` pas punës; `git diff --cached`
+pa `ghp_`/`eyJ`/`smtp_pass`): `d246a52 → 01c44cd (§12+§13) → fcd239c (§14)`; GitHub Pages
+`builds/latest` → `building` (09:03:37Z) → **`built`** (09:04:06Z) për `fcd239c`. Matja e faqes
+së gjallë: `HTTP 200 · 528 991 bait` me **sha256 identike** me skedarin lokal të asaj ç'momenti
+(`3fa3bad3b185b196…`), „Harrova fjalëkalimin?‟ ×3, „Ripërtërij fjalëkalimin‟ ×1, `ninaLayer` ×9,
+„FATURË TATIMORE‟ ×3, „Sesioni mban 1 orë‟ ×0, „prototip lokal‟ ×0, „Ruhet lokalisht
+(localStorage)‟ ×0; `supabase/migrations/0012_market_fiscal.sql`, `seed.sql`,
+`tests/proto-test.mjs`, `.build/sbseam.js`, `uploads/ABI ESSE.pdf`, `vercel.json` → **404**
+(lista e publikuar mbetet 10 skedarë). Commit-i i §14b (shkëmbimi PKCE + dokumentet) shtyhet pas
+këtij shënimi dhe Pages e rindërton vetë.

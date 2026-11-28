@@ -324,9 +324,11 @@ Kur harron fjalëkalimin (vetë-shërbyese, pa telefonatë):
 | 1 | `Harrova fjalëkalimin?` → `sbGateView('forgot')` në të njëjtën kartë | fusha e emailit + „Dërgo udhëzimet‟ + „← Kthehu te hyrja‟ |
 | 2 | `sbForgotSend()` → `resetPasswordForEmail(email, { redirectTo: origin+pathname+'#/rikthim' })`; email normalizohet; pa konfigurim s'bëhet asnjë kërkesë | „Nëse ky email ka llogari, ke marrë një email me udhëzimet. Kontrollo edhe folderin Spam.‟ |
 | 3 | ç'do gabim ekzistence/SMTP kthehet si **e njëjta** përgjigje (pa zbuluar nëse llogaria ekziston); `rate limit` → „Prit një minutë‟ | asnjë "user not found", asnjë anglisht |
-| 4 | lidhja e emailit (`#type=recovery&access_token=…` ose `#/rikthim?code=…`) e hap dera direkt `sbGateResetHtml()` | „Fjalëkalim i ri‟ + matësi i fortësisë + „Përsërit fjalëkalimin‟ |
-| 5 | `sbPassCheck` (≥8, përputhje, s'është email, jo fjalë e parashikueshme) → `sbResetApply` → `updateUser({password})` + `refreshSession()` | „Fjalëkalimi u ndryshua‟ dhe hyn direkt brenda |
+| 4 | lidhja e emailit (`#type=recovery&access_token=…` ose `#/rikthim?code=…`) e hap dera direkt `sbGateResetHtml()`; lidhja vlen 1 orë | „Fjalëkalim i ri‟ + matësi i fortësisë + „Përsërit fjalëkalimin‟ |
+| 5 | `sbPassCheck` (≥8, përputhje, s'është email, jo fjalë e parashikueshme) → `sbResetApply`: nëse erdhi me `code` dhe SDK s'e ka shkëmbyer ende, bëhet `exchangeCodeForSession(code)` ** një herë**, pastaj `updateUser({password})` + `refreshSession()` | „Fjalëkalimi u ndryshua‟ dhe hyn direkt brenda; lidhje e skaduar → „Lidhja e rikthimit ka skaduar ose është përdorur. Kërko një tjetër.‟ |
 | 6 | `sbRecoverClean()` me `history.replaceState` | asnjë `access_token`/`code` në URL ose në historik |
+
+Lidhjet e derës (`reset`, pa `forgot`) s'mulen si gjendje: `sbGateWant()` e rimerr vetëm kur URL-ja mban shenjën e rikthimit.
 
 Rregulla shtesë: fjalëkalimi nuk shkruhet kurrë në HTML (as si `value=`) dhe tokeni nuk futet
 në DOM; kërkesa e app-it (≥8) është më e rreptë se e shërbyesit (`password_min_length = 6`),
@@ -338,7 +340,7 @@ kthen `200 {}` si për email ekzistues ashtu dhe për jo-ekzistues (matet në
 ## 4. Kontrolli (para çdo shtytjeje)
 
 ```bash
-node tests/proto-test.mjs                     # 590 pika (§12 + §13 + §14 të futsura)
+node tests/proto-test.mjs                     # 591 pika (§12 + §13 + §14 të futsura)
 node .build/pdf-geo-check.mjs                 # gjeometria e PDF-ve të modeleve: 6/6 pastër
 python3 .build/install-fiskmodels.py --check   # moduli §12 1:1 me .build/fiskmodels.js
 python3 .build/install-nina.py --check         # moduli §13 (Nina) 1:1 me .build/nina.js

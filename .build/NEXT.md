@@ -1,4 +1,4 @@
-# Gjendja pas §12 + §13 + §14 (2026-11-28) — lokalë = `git log -1` (i pari i pashtypur), remote `d246a52`
+# Gjendja pas §12 + §13 + §14 (2026-11-28) — të gjitha shtyre te GitHub; `git log -1` = fundi
 
 ## E mbyllur
 - **§12 — dy modelet zyrtare të faturës tatimore** (vetëfaturim Self Care + dokument i
@@ -16,10 +16,22 @@
   `.build/nina.js` inline me `.build/install-nina.py` (10 shenjues ×1 · 1:1 · rib-xhirrimi +0),
   hyrja „🤖 Asistenti AI‟ `hidden:1`, hook `ninaSync()` te `render()`, boot `ninaMount()` **pas**
   bllokut `hashchange`; pohimet te blloku §16 (16 pika).
-- `index.html` **521 615 kark · 528 991 bait · 5 833 rreshta (wc -l)** (§12 + §13 + §14; `node --check`
-  mbi `<script>` → OK). §12 + §13 komituan si `21 skedarë · +2 966/−326`; §14 + dokumentet
-  vijnë në commit-in pasues; **shtytja te GitHub dhe
-  rindërtimi i Pages janë të hapura** (duhet token i ri fine-grained `Contents:write`+`Pages:write`).
+- `index.html` **522 297 kark · 529 689 bait · 5 846 rreshta (wc -l)** (§12 + §13 + §14; `node --check`
+  mbi `<script>` → OK); testet **591 · 591 · 0** (§17 = 16 pohime për derën + rikthimin).
+  §12 + §13 + §14 janë shtyer te GitHub, Pages rindërtohet vetë në çdo shtytje (matur:
+  faqja e gjallë = e njëjta sha256 me skedarin lokal · `supabase/*`, `tests/*`, `.build/*`,
+  `uploads/*`, `vercel.json` → 404). **E hapur te Auth:** `smtp_host = null` → email-et e
+  rikthimit shkojnë vetëm te pronari i projektit derisa të vendoset SMTP (ose `hook_send_email`);
+  `mailer_subjects_recovery`/`mailer_templates_recovery_content` janë ende anglisht (ndryshim
+  vetëm në panelin e Auth). Kur të ndryshohet rrjedha, proof: `POST {url}/auth/v1/recover?redirect_to=…#/rikthim`
+  → `200 {}` për email ekzistues DHE jo-ekzistues.
+- Shtytja: u krye me token-in e dhënë nga përdoruesi (PAT klasik `ghp_…`, i shkruar vetëm në
+  `/tmp/ghtok` me `umask 077` dhe `shred`-uar pas punës; asnjë gjurmë në depo — `git diff --cached`
+  s'përmban `ghp_`). Pas ç'do raundi: `GIT_TERMINAL_PROMPT=0 git push --porcelain
+  "https://x-access-token:${TOK}@github.com/genilufra-droid/eardhmja.git" main:main` dhe
+  `curl -H "Authorization: Bearer $TOK" …/pages/builds/latest` (`building` → `built` ~30 s).
+  **Kujdes:** tokeni klasik qarkulloi në bisedë → revokohet; për shtytje të reja preferohet
+  fine-grained me `Contents:write` + `Pages:write`.
 - 8 breshkat e `EASYPOS-MODELET.md` §10 janë të zbatuara: app-i (para §12: 465 629 kark ·
   5 003 rreshta, 19 nën-ndryshime me `.build/patch-market.py`) + struktura
   (`supabase/migrations/0012_market_fiscal.sql`) + shtresa cloud (`.build/sbseam.js`).
@@ -32,7 +44,7 @@
 ## Kontrolli që duhet ribërë pas çdo ndryshimi
 ```
 python3 .build/reinstall-seam.py && python3 .build/splice-tests.py
-node tests/proto-test.mjs                     # 590 pika: 590 kaluan / 0 dështuan
+node tests/proto-test.mjs                     # 591 pika: 591 kaluan / 0 dështuan
 python3 .build/install-copy.py --check        # §14: asnjë gjurmë zhvilluesi në faqe · fraqet e reja ×1
 node .build/pdf-geo-check.mjs                 # gjeometria e PDF e modeleve: 6 dokumente · 0 anormale
 python3 .build/install-fiskmodels.py --check  # §12 1:1 me .build/fiskmodels.js (8 shenjues)

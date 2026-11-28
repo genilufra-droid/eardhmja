@@ -691,11 +691,12 @@ function sbGateHelp() {
 /** mesazhe për përdoruesin: pa akronime, pa anglisht, pa detaje instancash */
 function sbForgotCopy(v, detail) {
   const t = {
-    sent: 'Nëse ky email ka llogari, ke marrë një email me udhëzimet. Kontrollo edhe folderin Spam.',
+    sent: 'Nëse ky email ka llogari, ke marrë një email me udhëzimet (lidhja vlen 1 orë). Kontrollo edhe folderin Spam.',
     bademail: 'Kontrollo formatin e emailit (emri@kompania.al).',
     wait: 'Kërkesa u dërgua disa herë njëri pas tjetrit. Prit një minutë e provo sërish.',
     off: 'Ripërtëritja online s’është e hapur për këtë instancë. Kërko ndihmë nga përgjegjësi i kompanisë.',
     noclient: 'S’mund të rifreskojmë hyrjen tani. Provo pas pak ose kontakto përgjegjësin e kompanisë.',
+    expired: 'Lidhja e rikthimit ka skaduar ose është përdorur. Kërko një tjetër.',
     net: 'Kërkesa s’u dërgua dot. Kontrollo lidhjen dhe provo sërish.',
     weak: 'Fjalëkalimi s’u pranua. Zgjidh një tjetër (të paktën 8 karaktere).',
     ok: 'Fjalëkalimi u ndryshua.'
@@ -792,6 +793,18 @@ async function sbResetApply(pass) {
     const cl = await sbCli();
     if (!cl || !cl.auth) return { state: 'noclient' };
     if (!cl.auth.updateUser) return { state: 'noclient' };
+  // PKCE: kodi vjen brenda fragmentit (#/rikthim?code=…) → e shkëmbejmë vetë, kur SDK s'e ka bërë
+  const rv = sbRecoverInfo();
+  if (rv && rv.kind === 'code' && rv.code && cl.auth.exchangeCodeForSession) {
+    const s0 = cl.auth.getSession ? (await cl.auth.getSession()).data : null;
+    if (!s0 || !s0.session) {
+      const ex = await cl.auth.exchangeCodeForSession(rv.code);
+      if (ex && ex.error) {
+        const em = String(ex.error.message || '');
+        if (!/already|used|session/i.test(em)) return { state: 'expired', detail: em.slice(0, 90) };
+      }
+    }
+  }
     const r = await cl.auth.updateUser({ password: p });
     if (r && r.error) return { state: 'weak', detail: String(r.error.message || '').slice(0, 90) };
     if (r && r.data && r.data.user) window.__sbMe = { email: r.data.user.email, id: r.data.user.id };

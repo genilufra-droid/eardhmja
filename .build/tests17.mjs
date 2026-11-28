@@ -226,6 +226,55 @@ await t('DERA: ruajtja e fjalëkalimit thërret updateUser, mbyll derën dhe e l
   return 'ok: updateUser(' + sent[0] + ') · dera u mbyll · sesion i ri';
 });
 
+await t('DERA: kodi i lidhjes (PKCE) shkëmbehet një herë, dhe skadenca s’shkruan fjalëkalimin', async () => {
+  const log = [];
+  const ok = (u) => ({ error: null, data: { user: { email: 'menaxher@kompania.al', id: 'u-2' } } });
+  M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'ANON', ready: ['documents'] });
+  globalThis.window.__sbMe = null;
+  // (a) pa sesion: kodi shkëmbehet para updateUser
+  f17set('#/rikthim?code=KODI-1', '');
+  globalThis.window.__sbGateMounted = true; globalThis.window.__sbGateView = 'reset';
+  globalThis.window.__sbClient = { auth: {
+    getSession: async () => ({ data: { session: null } }),
+    exchangeCodeForSession: async (c) => { log.push('exchange:' + c); return { error: null, data: { session: { user: {} } } } },
+    updateUser: async (o) => { log.push('update:' + (o.password || '').length); return ok() },
+    refreshSession: async () => ({ data: { session: {} } }),
+  } };
+  f17els('sbgP1').value = 'Mali-2026!x'; f17els('sbgP2').value = 'Mali-2026!x';
+  const r1 = await M.sbGateSubmit('reset');
+  if (r1.state !== 'ok') throw new Error('(a) gjendja: ' + JSON.stringify(r1));
+  if (log.join(' ') !== 'exchange:KODI-1 update:11') throw new Error('(a) radha: ' + log.join(' '));
+  // (b) SDK e ka konsumuar kodin → s’shkëmbehet dy herë
+  log.length = 0;
+  f17set('#/rikthim?code=KODI-2', '');
+  globalThis.window.__sbGateMounted = true; globalThis.window.__sbGateView = 'reset';
+  globalThis.window.__sbClient = { auth: {
+    getSession: async () => ({ data: { session: { user: { email: 'menaxher@kompania.al' } } } }),
+    exchangeCodeForSession: async (c) => { log.push('exchange:' + c); return { error: null } },
+    updateUser: async () => { log.push('update'); return ok() },
+  } };
+  f17els('sbgP1').value = 'Mali-2026!x'; f17els('sbgP2').value = 'Mali-2026!x';
+  const r2 = await M.sbGateSubmit('reset');
+  if (r2.state !== 'ok' || log.join(',') !== 'update') throw new Error('(b) ' + log.join(',') + ' · ' + r2.state);
+  // (c) lidhje e skaduar → mesazh, pa shkruar fjalëkalim
+  log.length = 0;
+  f17set('#/rikthim?code=KODI-3', '');
+  globalThis.window.__sbGateMounted = true; globalThis.window.__sbGateView = 'reset';
+  globalThis.window.__sbClient = { auth: {
+    getSession: async () => ({ data: { session: null } }),
+    exchangeCodeForSession: async () => { log.push('exchange'); return { error: { message: 'Email link has expired' } } },
+    updateUser: async () => { log.push('update'); return ok() },
+  } };
+  f17els('sbgP1').value = 'Mali-2026!x'; f17els('sbgP2').value = 'Mali-2026!x';
+  const r3 = await M.sbGateSubmit('reset');
+  if (r3.state !== 'expired' || log.indexOf('update') >= 0) throw new Error('(c) ' + JSON.stringify(r3) + ' · ' + log.join(','));
+  const t3 = String(f17els('sbgPMsg').textContent || '');
+  if (!t3.includes('skaduar') || !t3.includes('Kërko një tjetër')) throw new Error('(c) mesazhi: ' + t3);
+  if (f17els('sbgPOk').disabled !== false) throw new Error('(c) butoni mbeti i bllokuar');
+  globalThis.window.__sbClient = null; M.sbSet(null);
+  return 'ok: shkëmbim 1× · pa dyfishim · skadim → „' + t3.slice(0, 26) + '…‘';
+});
+
 await t('DERA: refuzon fjalëkalime të dobëta para thirrjes dhe raporton gabimin në kartelë', async () => {
   let calls = 0;
   M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'ANON', ready: ['documents'] });
@@ -284,3 +333,6 @@ await t('DERA: ndihma e derës flet për njerëz, jo për panele administrimi', 
   if (/Dashboard|Authentication|User/.test(box)) throw new Error('ndihma u referohet paneleve: ' + box.slice(0, 60));
   return 'ok: ' + box.length + ' kark tekst ndihme · 0 terminologji · 1 rrugë rikthimi';
 });
+
+/* pa gjurmë për format e tjera: dera, konfigurimi, URL-ja dhe historiku kthehen si ishin */
+f17restore();
