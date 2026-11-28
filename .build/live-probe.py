@@ -53,6 +53,8 @@ STATUS_JS = """() => {
     hydrated: s.hydrated ? Object.fromEntries(Object.entries(s.hydrated).map(([k, v]) => [k, Array.isArray(v) ? v.length : v])) : null,
     at: s.at, me: s.me ? { email: s.me.email || s.me.e || null, role: s.me.role || null } : null,
     boot: s.boot || null,
+    realtime: s.realtime ? { channels: s.realtime.channels || 0, peers: (s.realtime.peers || []).length } : null,
+    liveBadge: (typeof sbLiveBadge === 'function') ? sbLiveBadge() : null,
   };
 }"""
 
