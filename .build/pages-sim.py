@@ -88,7 +88,7 @@ def main():
             'assets/brand/autopilot-mark.png', 'assets/brand/autopilot-mark-light.png', 'assets/brand/favicon-32.png', 'assets/brand/favicon-180.png'] + \
            ['assets/ocr/' + f for f in ('tesseract.min.js', 'tesseract.worker.min.js', 'tesseract-core-simd-lstm.wasm.js',
                                         'eng.traineddata.gz', 'sqi.traineddata.gz', 'pdf.min.js', 'pdf.worker.min.js', 'PROVENANCE.txt')] + \
-           ['assets/fn/' + s + '.js' for s in ('ocr-extract', 'sync-cis', 'assistant-sql')]
+           ['assets/fn/' + s + '.js' for s in ('ocr-extract', 'sync-cis', 'assistant-sql', 'nina-talk')]
     # §16: motorët e skanimit duhet të publikohen — pa ta pamja punon vetëm me «Saktësi maksimale»
     # Edge Function-et: `assets/fn/*.js` publikohet qëllimisht — është artefakti që importon
     # Edge runtime-i (i pinjuar me SHA); nuk mban sekrete (lexon `Deno.env`), dhe burimi i
@@ -96,7 +96,7 @@ def main():
     bad = [f for f in need if not os.path.exists(os.path.join(OUT, f))]
     _fnd = os.path.join(OUT, 'assets', 'fn')
     _fn = sorted(f for f in os.listdir(_fnd) if not f.startswith('.')) if os.path.isdir(_fnd) else []
-    _fnWant = sorted(s + '.js' for s in ('ocr-extract', 'sync-cis', 'assistant-sql'))
+    _fnWant = sorted(os.path.basename(f) for f in need if f.startswith('assets/fn/'))   # një burim i vetëm listash
     if _fn != _fnWant:
         bad.append('assets/fn përmban %s (prishej %s)' % (', '.join(_fn) or 'asnjë', ', '.join(_fnWant)))
     leaks = [r for r in copied if r.startswith('supabase/') or r.endswith('.sql') or r.endswith('-MODELET.md')

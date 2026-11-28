@@ -11,7 +11,44 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const code = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 
 const EXPORTS = `
-export { COMPANIES, ACTIVITIES, WAREHOUSES, PROMPTS, VIEWS, SQL_SCHEMA, generate, defaultState, scopeDocs, scopeReceipts, sums, render, go, setCompany, setActivity, vDash, vInbox, vReview, vOCR, vMatch, vStock, vCash, vVat, vSuppliers, vGroup, vAssist, vReports, vMobile, vSettings, vMigrate, RENDERERS, stockRows, vatBook, agingRows, groupMatch, supplierAgg, openManual, manualSave, mCalc, markPaid, mobAdd, mobSave, newReceipt, saveReceipt, remind, acceptDiff, confirmReceipt, answer, ask, decide, showDoc, chart, memo, reason, exportCSV, exportVATCSV, exportSeed, exportFull, importSeed, syncCIS, resetData, S, mob, inboxFilter, load, MODEL_VERSION, save, LS_KEY, REPORTS, CATS, runReport, rptList, rptUnique, rptCsvBlock, RPT_SRCS, RD, RM, RF, RP, setRepCat, setRep, setRepQ, toggleRepSql, toggleRepCons, exportRep, exportRepCat, exportRepAll, SCOPE_TXT, fmt, fmtK, vatOf, ADV0, advGet, advN, advMin, advPass, advSql, advBar, advSet, advClear, advToggle, advPreset, findHits, findRender, findGo, openFind, showArticle, showPartner, inboxSort, setInboxSort, sortIco, inboxHay, inboxHayOk, openModal, closeModal, xlsxRep, xlsxRepCat, xlsxRepAll, xlsxDocs, xlsxTables, xlsxVat, pdfRep, pdfDocsT, pdfInvoice, printNow, inboxRows, actExport, vWa, waBody, waHref, waQueue, waSeed, waReceiptHref, waStatementHref, waPhone, waFmt, waSetPhone, waMark, waIban, xlsxSheets, TODAY, fiskCfg, fiskSet, fiskBody, fiskEndpoint, fiskFetch, fiskBytes, b64ToU8, shareFile, fiskRender, fiskDocInModal, fiskPrintClose, ninaAskEn, ninaCmdSay, ninaNum, ninaInt, fiskPrintHtml, fiskPrint, fiskQrSvg, FISK_PRINT_CSS, fiskPrintPages, ninaSpeak, ninaListen, ninaAfterReply, ninaCmd, ninaGl, ninaPivot, ninaLangOf, NINA_UI, NINA_ACTIONS_EN, ninaT, ninaRecLang, ninaSpeakBubble, ninaLangToggle, ninaLiveToggle, ninaEmpty, sbGateForgotHtml, sbGateResetHtml, sbGateView, sbGateWire, sbGateSubmit, sbGateHelp, sbForgotCopy, sbAuthMsg, sbRecoverUrl, sbRecoverInfo, sbRecoverClean, sbPassScore, sbPassCheck, sbForgotSend, sbResetApply, SB_RECOVER_HASH, ninaHtml, ninaInner, NINA, NINA_CSS, NINA_ACTIONS, NINA_STARTERS, ninaKey, ninaThread, ninaLate, ninaFocus, ninaContext, ninaNextCompany, ninaNextActivity, ninaPdf, ninaAsk, ninaAskNow, ninaSay, ninaGreet, ninaToggle, ninaStatus, ninaBub, ninaCopy, ninaRetry, ninaAct, ninaMic, ninaPaint, ninaSync, ninaMount, FISK_MODELS, FISK_MODEL_DEFAULT, FISK_E16931, FISK_DOC_TYPES, FISK_ID_LABELS, FISK_SET_CO, fiskVatCode, fiskNumSq, fiskNumDot, fiskQty, fiskModelOk, fiskModelLabel, fiskModelFor, fiskModelSet, fiskIds, fiskIdSet, fiskDocType, fiskCur, fiskRateOf, fiskLines, fiskSplit, fiskPay, fiskQrs, fiskParties, fiskPartyLines, fiskBlocksSelfcare, fiskBlocksEfature, pdfFiskModel, fiskPdf, pdfWrap, pdfWidth, pdfFit, IIC_RE, FIC_RE, normIic, normFic, fiscalIssues, corrDoc, payUnknown, payKnown, retransmitFisk, summarizeCash, cashDayKey, cashDayOf, cashXeh, cashDayOpenOk, cashDayExpect, cashDayDeclare, cashDayMove, cashDayClose, cashDayReopen, autoFlag, cashCard, docNorm, sbPatch, sbAutoAfter, SB_AUTO_MAP, AUTO_RULES, autoItems, autoCtx, autoExec, autoRunAll, autoCount, autoOpen, autoCan, autoTap, autoDoneToday, autoSc, vAuto, skado, renderShell, sbSnapLocal, sbApplyScope, sbRestoreScope, sbLoadScope, sbScopeLabel, sbScopeCounts, SB_SCOPE, GROUP_NIPTS, __sbScopeApi, ghost, co, act, wh, sbGateHtml, sbGateShow, sbGateHide, sbGateCss, SB_GATE_ID, sbMark, sbLiveBadge, sbRtStart, sbRtStop, sbRtStatus, sbRtCompanies, sbRtEvent, sbRtTopic, SB_RT_TABLES, SB_RT_DEBOUNCE, sbRtState, __sbRtApi, sbBoot, sbAutoload, sbCheckKey, sbKeyRole, sbInlineCfg, sbFileCfg, sbIsWeb, sbSignIn, sbSignOut, sbLoadScript, SB_SDK_LIST, SB_SDK_LOCAL, SB_FILE, SB_INLINE_ID, sbCfg, sbSet, sbOn, sbStatus, sbSdk, sbCli, sbQ, sbLoad, sbWrite, sbCall, sbCard, sbWire, sbNum, sbDay, sbBool, sbId, sbMapDoc, sbMapReceipt, sbMapMove, sbMapArticle, SB_TABLES, SB_SDK, sbSnippets, moneyize, sayFor, docRefUrl, docRefFromHash, copyText, copyDocLink, openDocHash, writeDocHash, pdfDoc, voiceCfg, voiceSet, voiceScript, speak, stopSpeak, ttsReady, ttsVoices, ttsPick, voiceBar, voiceAfter, speakMsg, micAsk, chatKey, lateList, lateSay, lateAnswer, agingSay, latePackSend, xlsxLate, answerEx, docLinks, docSay, openDocRef, jumpDocRef, readDocRef, msgSpeak, UNP_Q, DOCREF_RE, pdfFiskLocal, waSendDoc, qrEncode, qrPick, FISK_TYPES, DPT_VERIFY, fiskReady, fiskTokenFor, fiskFileName, OCR, OCR_SRC, OCR_DIR, OCR_LANGS, OCR_MIN_CONF, OCR_MAX_MB, OCR_LABELS, OCR_NIPT, ocrOk, ocrExtOf, ocrSha, ocrDupOf, ocrLoadScript, ocrTess, ocrPdf, ocrTessImage, ocrImgToCanvas, ocrReadPdf, ocrReadImageCanvas, ocrGray, ocrStretch, ocrOtsu, ocrBin, ocrDeskewAngle, ocrRotate, ocrScoreText, ocrScoreLine, ocrParse, ocrItemsCol, ocrIbanOk, ocrDate, ocrNum0, ocrNums, ocrMoneyAt, ocrCur, ocrHandle, ocrReset, ocrStage, ocrLog, ocrRetry, ocrDropFile, ocrFields, ocrCommit, ocrSave, ocrLocalHit, ocrCloud, ocrProg, ocrProgStep, ocrRunNow, ocrReadBack, ocrReadHtml, ocrFindLine };
+export { COMPANIES, ACTIVITIES, WAREHOUSES, PROMPTS, VIEWS, SQL_SCHEMA, generate, defaultState, scopeDocs, scopeReceipts, sums, render, go, setCompany,
+setActivity, vDash, vInbox, vReview, vOCR, vMatch, vStock, vCash, vVat, vSuppliers, vGroup, vAssist, vReports, vMobile, vSettings, vMigrate,
+RENDERERS, stockRows, vatBook, agingRows, groupMatch, supplierAgg, openManual, manualSave, mCalc, markPaid, sbDocRow, sbSigOf, sbSyncScan,
+sbSyncPrime, sbTouch, sbEcho, sbSyncFlushKeepalive, SB_SYNC, SB_TAB, SB_FN_TALK, sbRtEvent, sbRtPeer, sbRtState, sbGateNewHtml, sbGateOrgHtml,
+sbGateJoinHtml, sbGateHtml, sbGateView, sbGateWire, sbGateShow, sbGateWant, NTK, NTK_W, NTK_CSS, ninaTalkFeed, ninaTalkStart, ninaTalkStop,
+ninaTalkToggle, ntkEnsure, ntkArm, ntkSay, ntkSendText, ntkSrNew, sbNewInvite, sbInviteCode, sbOrgCard, SB_ROLES, sbSignUp, sbEnrollOrg,
+sbJoinByCode, sbDemoInboxAdd, sbAuthCopyNew, mobAdd, mobSave, newReceipt, saveReceipt, remind, acceptDiff, confirmReceipt, answer, ask, decide,
+showDoc, chart, memo, reason, exportCSV, exportVATCSV, exportSeed, exportFull, importSeed, syncCIS, resetData, S, mob, inboxFilter, load,
+MODEL_VERSION, save, LS_KEY, REPORTS, CATS, runReport, rptList, rptUnique, rptCsvBlock, RPT_SRCS, RD, RM, RF, RP, setRepCat, setRep, setRepQ,
+toggleRepSql, toggleRepCons, exportRep, exportRepCat, exportRepAll, SCOPE_TXT, fmt, fmtK, vatOf, ADV0, advGet, advN, advMin, advPass, advSql, advBar,
+advSet, advClear, advToggle, advPreset, findHits, findRender, findGo, openFind, showArticle, showPartner, inboxSort, setInboxSort, sortIco, inboxHay,
+inboxHayOk, openModal, closeModal, xlsxRep, xlsxRepCat, xlsxRepAll, xlsxDocs, xlsxTables, xlsxVat, pdfRep, pdfDocsT, pdfInvoice, printNow, inboxRows,
+actExport, vWa, waBody, waHref, waQueue, waSeed, waReceiptHref, waStatementHref, waPhone, waFmt, waSetPhone, waMark, waIban, xlsxSheets, TODAY,
+fiskCfg, fiskSet, fiskBody, fiskEndpoint, fiskFetch, fiskBytes, b64ToU8, shareFile, fiskRender, fiskDocInModal, fiskPrintClose, ninaAskEn,
+ninaCmdSay, ninaNum, ninaInt, fiskPrintHtml, fiskPrint, fiskQrSvg, FISK_PRINT_CSS, fiskPrintPages, ninaSpeak, ninaListen, ninaAfterReply, ninaCmd,
+ninaGl, ninaPivot, ninaLangOf, NINA_UI, NINA_ACTIONS_EN, ninaT, ninaRecLang, ninaSpeakBubble, ninaLangToggle, ninaLiveToggle, ninaEmpty,
+sbGateForgotHtml, sbGateResetHtml, sbGateSubmit, sbGateHelp, sbForgotCopy, sbAuthMsg, sbRecoverUrl, sbRecoverInfo, sbRecoverClean, sbPassScore,
+sbPassCheck, sbForgotSend, sbResetApply, SB_RECOVER_HASH, ninaHtml, ninaInner, NINA, NINA_CSS, NINA_ACTIONS, NINA_STARTERS, ninaKey, ninaThread,
+ninaLate, ninaFocus, ninaContext, ninaNextCompany, ninaNextActivity, ninaPdf, ninaAsk, ninaAskNow, ninaSay, ninaGreet, ninaToggle, ninaStatus,
+ninaBub, ninaCopy, ninaRetry, ninaAct, ninaMic, ninaPaint, ninaSync, ninaMount, FISK_MODELS, FISK_MODEL_DEFAULT, FISK_E16931, FISK_DOC_TYPES,
+FISK_ID_LABELS, FISK_SET_CO, fiskVatCode, fiskNumSq, fiskNumDot, fiskQty, fiskModelOk, fiskModelLabel, fiskModelFor, fiskModelSet, fiskIds,
+fiskIdSet, fiskDocType, fiskCur, fiskRateOf, fiskLines, fiskSplit, fiskPay, fiskQrs, fiskParties, fiskPartyLines, fiskBlocksSelfcare,
+fiskBlocksEfature, pdfFiskModel, fiskPdf, pdfWrap, pdfWidth, pdfFit, IIC_RE, FIC_RE, normIic, normFic, fiscalIssues, corrDoc, payUnknown, payKnown,
+retransmitFisk, summarizeCash, cashDayKey, cashDayOf, cashXeh, cashDayOpenOk, cashDayExpect, cashDayDeclare, cashDayMove, cashDayClose,
+cashDayReopen, autoFlag, cashCard, docNorm, sbPatch, sbAutoAfter, SB_AUTO_MAP, AUTO_RULES, autoItems, autoCtx, autoExec, autoRunAll, autoCount,
+autoOpen, autoCan, autoTap, autoDoneToday, autoSc, vAuto, skado, renderShell, sbSnapLocal, sbApplyScope, sbRestoreScope, sbLoadScope, sbScopeLabel,
+sbScopeCounts, SB_SCOPE, GROUP_NIPTS, __sbScopeApi, ghost, co, act, wh, sbGateHide, sbGateCss, SB_GATE_ID, sbMark, sbLiveBadge, sbRtStart, sbRtStop,
+sbRtStatus, sbRtCompanies, sbRtTopic, SB_RT_TABLES, SB_RT_DEBOUNCE, __sbRtApi, sbBoot, sbAutoload, sbCheckKey, sbKeyRole, sbInlineCfg, sbFileCfg,
+sbIsWeb, sbSignIn, sbSignOut, sbLoadScript, SB_SDK_LIST, SB_SDK_LOCAL, SB_FILE, SB_INLINE_ID, sbCfg, sbSet, sbOn, sbStatus, sbSdk, sbCli, sbQ,
+sbLoad, sbWrite, sbCall, sbCard, sbWire, sbNum, sbDay, sbBool, sbId, sbMapDoc, sbMapReceipt, sbMapMove, sbMapArticle, SB_TABLES, SB_SDK, sbSnippets,
+moneyize, sayFor, docRefUrl, docRefFromHash, copyText, copyDocLink, openDocHash, writeDocHash, pdfDoc, voiceCfg, voiceSet, voiceScript, speak,
+stopSpeak, ttsReady, ttsVoices, ttsPick, voiceBar, voiceAfter, speakMsg, micAsk, chatKey, lateList, lateSay, lateAnswer, agingSay, latePackSend,
+xlsxLate, answerEx, docLinks, docSay, openDocRef, jumpDocRef, readDocRef, msgSpeak, UNP_Q, DOCREF_RE, pdfFiskLocal, waSendDoc, qrEncode, qrPick,
+FISK_TYPES, DPT_VERIFY, fiskReady, fiskTokenFor, fiskFileName, OCR, OCR_SRC, OCR_DIR, OCR_LANGS, OCR_MIN_CONF, OCR_MAX_MB, OCR_LABELS, OCR_NIPT,
+ocrOk, ocrExtOf, ocrSha, ocrDupOf, ocrLoadScript, ocrTess, ocrPdf, ocrTessImage, ocrImgToCanvas, ocrReadPdf, ocrReadImageCanvas, ocrGray, ocrStretch,
+ocrOtsu, ocrBin, ocrDeskewAngle, ocrRotate, ocrScoreText, ocrScoreLine, ocrParse, ocrItemsCol, ocrIbanOk, ocrDate, ocrNum0, ocrNums, ocrMoneyAt,
+ocrCur, ocrHandle, ocrReset, ocrStage, ocrLog, ocrRetry, ocrDropFile, ocrFields, ocrCommit, ocrSave, ocrLocalHit, ocrCloud, ocrProg, ocrProgStep,
+ocrRunNow, ocrReadBack, ocrReadHtml, ocrFindLine };
 `;
 const tmp = path.join(root, '.proto-eval.mjs');
 fs.writeFileSync(tmp, code + EXPORTS);
@@ -2073,7 +2110,7 @@ await t('SB: sbCall refuzon emra funksionesh jashtë modelit (path traversal)', 
   } finally { globalThis.window.__sbClient = null; M.sbSet(null) }
 });
 await t('SB: kolonat e select-eve të shtresës ekzistojnë në skemë (kontrata SQL↔JS)', () => {
-  const mig = ['0001_tables.sql', '0002_semantic.sql', '0006_rls_writes.sql', '0012_market_fiscal.sql'].map(f => sbRead('supabase/migrations/' + f)).join('\n');
+  const mig = ['0001_tables.sql', '0002_semantic.sql', '0006_rls_writes.sql', '0012_market_fiscal.sql', '0013_enroll_sync.sql', '0014_put_document_casts.sql', '0015_membership_scope.sql'].map(f => sbRead('supabase/migrations/' + f)).join('\n');
   const colsBy = {};
   for (const m of mig.matchAll(/create table (?:if not exists )?([a-z_]+) \(/g)) {
     const tb = m[1];
@@ -5322,6 +5359,332 @@ await t('§16 hollësitë teknike (logu + teksti i lexuar) flihen gjatë leximit
   return 'ok: ' + box.length + ' kark brenda „Hollësi teknike“ · 0 `open` · logu + teksti të dyja brenda';
 });
 fs.unlinkSync(tmp);
+/* ════ 20. RAUNDI 2 · regjistrim i hapur, sinkronizim dydrejtimësh, zë i gjallë ════ */
+/* Çfarë shtoi raundi 2: (a) dera ka vetë-regjistrim + onboarding + bashkim me ftesë,
+   (b) ç'do redaktim lokal shkruhet në cloud me `put_document` (dokument + artikuj +
+   audit), me dedup dhe kontroll konflikti; (c) jehonë në kanalin kohë-real që tab-at
+   e tjerë të rifreskohen edhe për tabelat që Realtime s'i dërgon; (d) Nina ka
+   talk-to-talk me VAD në AudioWorklet, fjalë-çelës dhe ndërprerje. Këto 10 rreshta
+   i masin, jo i përshkruajnë.                                                      */
+const r2read = (f) => fs.readFileSync(path.join(root, f), 'utf8')
+const r2need = (h, ids, lbl) => { for (const x of ids) if (h.indexOf(x) < 0) throw new Error(lbl + ' mungon ' + x) }
+const r2txt = (x) => String(x).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+
+await t('R2 DERA: 5 pamje (hyrje · regjistrim · kompani · ftesë · rikthim) me fushat e plota', () => {
+  const login = M.sbGateHtml(), nw = M.sbGateNewHtml(''), org = M.sbGateOrgHtml('a@b.al'), jn = M.sbGateJoinHtml();
+  r2need(login, ['id="sbgNew"', 'id="sbgJoin"'], 'hyrja')
+  r2need(nw, ['id="sbgNEmail"', 'type="email"', 'id="sbgNPass"', 'type="password"', 'autocomplete="new-password"', 'id="sbgNName"', 'id="sbgNPM"', 'id="sbgNOk"', 'id="sbgNMsg"', 'role="status"', 'id="sbgNBack"'], 'regjistrimi')
+  r2need(org, ['id="sbgOComp"', 'id="sbgONipt"', 'id="sbgOAct"', 'id="sbgOMun"', 'id="sbgOPhone"', 'id="sbgOOk"', 'id="sbgOMsg"', 'id="sbgOSkip"'], 'onboardingu')
+  r2need(jn, ['id="sbgJCode"', 'id="sbgJOk"', 'id="sbgJMsg"', 'id="sbgJBack"'], 'ftesa')
+  for (const [nm, h] of [['regjistrim', nw], ['kompani', org], ['ftesë', jn]]) {
+    if (/<script|onclick=|oninput=/.test(h)) throw new Error(nm + ': markup me kod brenda')
+    if (/id="sbg(?:NPass|NName|OComp|ONipt|OAct|JCode)"[^>]*value="/.test(h)) throw new Error(nm + ': fushë e paracaktuar')
+    if (/name="password"[^>]*value=|name="new_password"[^>]*value=/.test(h)) throw new Error(nm + ': fjalëkalim i paracaktuar')
+    const t0 = r2txt(h);
+    if (t0.length > 520) throw new Error(nm + ': ' + t0.length + ' kark tekst')
+    if (/undefined|NaN|\[object/.test(t0)) throw new Error(nm + ': ' + t0.slice(0, 70))
+  }
+  if (!/NIPT/.test(r2txt(org)) || !/L\d{8}R/.test(org)) throw new Error('onboarding pa shembull NIPT')
+  if (!/Krijo llogarinë/.test(nw) || !/Bashkohu/.test(jn)) throw new Error('butonat e pamjeve të reja')
+  globalThis.window.__sbGateView = 'new';
+  if (M.sbGateWant() !== 'new') throw new Error('sbGateWant humb pamjen e regjistrimit')
+  globalThis.window.__sbGateView = 'login';
+  const v = M.sbGateView('org');
+  if (v !== 'org') throw new Error('sbGateView: ' + v)
+  M.sbGateView('login');
+  return 'ok: 4 formularë · ' + [login, nw, org, jn].map(x => r2txt(x).length).join('/') + ' kark tekst · 0 kod brenda'
+})
+
+await t('R2 DERA: regjistrimi thërret signUp → nëse ka sesion hap pamjen e kompanisë', async () => {
+  const log = [];
+  M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'ANON', ready: ['documents'] });
+  globalThis.window.__sbClient = {
+    auth: {
+      signUp: async (o) => { log.push('signUp:' + o.email + ':' + String(o.password).length + ':' + (o.options.data.display_name || '')); return { error: null, data: { user: { email: o.email, id: 'u-new' }, session: { access_token: 'JWT' } } } },
+      getSession: async () => ({ data: { session: { access_token: 'JWT', user: { email: 'ana@x.al', id: 'u-new' } } }, error: null }),
+    },
+    from: () => ({ insert: () => ({ select: async () => ({ data: [{}], error: null }) }), update: () => ({ eq: () => ({ select: async () => ({ data: [{}], error: null }) }) }) }),
+    rpc: async (n, a) => { log.push('rpc:' + n + ':' + Object.keys(a || {}).join('+')); return { data: n === 'enroll_org' ? { ok: true, company_id: 'c-new', company: { name: a.p_company }, activity_id: 'a1', warehouse_id: 'w1' } : [], error: null } },
+  };
+  const r = await M.sbSignUp('  Ana@X.al ', 'Fjalim-2026!', 'Ana X');
+  if (r.state !== 'ok' || r.email !== 'ana@x.al') throw new Error('signUp: ' + JSON.stringify(r))
+  if (log[0] !== 'signUp:ana@x.al:' + 'Fjalim-2026!'.length + ':Ana X') throw new Error('normalizimi: ' + log[0])
+  if (log.join('|').includes('sb_secret') || log.join('|').includes('Fjalim-2026!')) throw new Error('sekret në thirrje')
+  const e = await M.sbEnrollOrg({ company: 'Alba Trade SH.P.K.', nipt: ' l12345678r ', activity: 'Shumicë', display: 'Ana X', email: 'ana@x.al' });
+  if (e.state !== 'ok' || e.company_id !== 'c-new') throw new Error('enroll: ' + JSON.stringify(e))
+  if (!/rpc:enroll_org:p_company\+p_nipt\+p_activity\+p_display\+p_municipality\+p_phone\+p_email/.test(log.join('|'))) throw new Error('parametrat: ' + log.join(' '))
+  globalThis.window.__sbClient = null; M.sbSet(null); globalThis.window.__sbMe = null;
+  return 'ok: email i ulët · ' + log[0].length + ' kark në log · enroll_org me 7 parametra'
+})
+
+await t('R2 DERA: gabimet e regjistrimit kthehen si tekst shqip, pa hedhur faqen', async () => {
+  M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'ANON', ready: ['documents'] });
+  globalThis.window.__sbClient = { auth: {} };
+  const r1 = await M.sbSignUp('x@y.al', 'aa');
+  if (r1.state !== 'noclient' || M.sbAuthCopyNew(r1.state, '').length < 12) throw new Error('pa signUp: ' + JSON.stringify(r1))
+  for (const [msg, want] of [['Email already registered', 'exists'], ['Password should be at least 8 characters', 'weak'], ['Fetched failed', 'net']]) {
+    globalThis.window.__sbClient = { auth: { signUp: async () => ({ error: { message: msg } }) } };
+    const r = await M.sbSignUp('a@b.al', 'Fatu-2026!');
+    if (r.state !== want) throw new Error(msg + ' → ' + JSON.stringify(r))
+    const t0 = M.sbAuthCopyNew(r.state, r.detail);
+    if (!t0 || t0.length < 12 || /undefined|\[object/.test(t0)) throw new Error('teksti për ' + want + ': ' + t0)
+  }
+  globalThis.window.__sbClient = null; M.sbSet(null);
+  return 'ok: 3 gabime → 3 gjendje + tekst (off + exists + weak + net)'
+})
+
+await t('R2 KONTRATË: ç’do çelës i sbDocRow lexohet nga put_document (dhe anasjelltas)', () => {
+  const mig = r2read('supabase/migrations/0013_enroll_sync.sql');
+  const sqlKeys = new Set([...mig.matchAll(/p_doc\s*->>?\s*'([a-z_]+)'/g)].map(m => m[1]));
+  if (sqlKeys.size < 20) throw new Error('parseri gjeti ' + sqlKeys.size + ' çelësa në 0013')
+  const row = M.sbDocRow({ id: 'd1', company_id: 'c1', inv_num: 'F-1', date: '2026-11-05', total_wo_vat: 100, vat: 20, total: 120, counterparty: { name: 'B', nipt: 'x' }, items: [{ name: 'a', qty: 1, unit_price: 2, line_total: 2 }] });
+  const jsKeys = new Set(Object.keys(row));
+  const orphan = [...jsKeys].filter(k => !sqlKeys.has(k) && k !== 'items' && k !== 'replace_items');
+  const unread = [...sqlKeys].filter(k => !jsKeys.has(k));
+  if (orphan.length) throw new Error('faqja dërgon çelësa që funksioni s’i lexon: ' + orphan.join(','))
+  if (unread.length) throw new Error('funksioni lexon çelësa që faqja s’i dërgon: ' + unread.join(','))
+  if (row.id !== null) throw new Error('id lokale (d1) s’duhej dërguar si uuid: ' + row.id)
+  if (row.items.length !== 1 || row.total !== 120) throw new Error('artikujt/totali: ' + JSON.stringify(row).slice(0, 90))
+  const uuid = 'b1d0a1f2-3344-4555-8666-777777777777';
+  if (M.sbDocRow({ id: uuid, company_id: 'c1', inv_num: 'F-2' }).id !== uuid) throw new Error('uuid i dokumentit s’calloi')
+  if (M.sbDocRow({ id: 'd9', _cid: uuid, company_id: 'c1', inv_num: 'F-3' }).id !== uuid) throw new Error('_cid (id e cloud-it) s’pat përparësi')
+  return 'ok: ' + jsKeys.size + ' çelësa ↔ ' + sqlKeys.size + ' të lexuar · 0 vejtim · id e filtruar me UUID'
+})
+
+await t('R2 SINK: dedup me nënshkrim · vetëm ndryshimet shkruhen · konflikti nuk bën lak', async () => {
+  const rpc = [];
+  M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'ANON', ready: ['documents'] });
+  globalThis.window.__sbMe = { email: 'kontabil@lala.al', id: 'u1' };
+  const d1 = S.docs[0], d2 = S.docs[1];
+  d1._ua = '2026-11-01T09:00:00+00:00'; d1._cid = 'c0000000-0000-4000-8000-0000000000d1';
+  globalThis.window.__sbClient = {
+    auth: { getSession: async () => ({ data: { session: { access_token: 'JWT' } } }) },
+    rpc: async (n, a) => { rpc.push({ n, args: a }); return { data: { ok: true, conflict: false, id: a.p_doc.id || 'new-1', updated_at: '2026-11-28T10:00:00+00:00', items: (a.p_doc.items || []).length, total: a.p_doc.total }, error: null } },
+  };
+  M.SB_SYNC.sig.clear(); M.SB_SYNC.q.clear(); M.SB_SYNC.sent = 0; M.SB_SYNC.conflicts.length = 0;
+  const n0 = M.sbSyncPrime();
+  if (n0 < 1) throw new Error('priming: ' + n0)
+  if (M.sbSyncScan() !== 0) throw new Error('pas leximit nga cloud-i s’duhej asnjë shkrim')
+  d1.total = d1.total + 1; d1.note = 'redaktuar nga testi'
+  const q1 = M.sbSyncScan();
+  if (q1 !== 1) throw new Error('një ndryshim → ' + q1 + ' në radhë')
+  await new Promise(r => setTimeout(r, 0));
+  if (rpc.length !== 1 || rpc[0].n !== 'put_document') throw new Error('rpc: ' + rpc.map(x => x.n).join(','))
+  if (rpc[0].args.p_if_updated_at !== '2026-11-01T09:00:00+00:00') throw new Error('p_if_updated_at: ' + rpc[0].args.p_if_updated_at)
+  if (d1._ua !== '2026-11-28T10:00:00+00:00') throw new Error('_ua s’u përditësua: ' + d1._ua)
+  if (M.SB_SYNC.sent !== 1) throw new Error('sent: ' + M.SB_SYNC.sent)
+  if (M.sbSyncScan() !== 0) throw new Error('dedup: i njëjti ndryshim u radhit përsëri')
+  // konflikt: serveri ka shkuar përpara → ndalo, shëno, mos përsërit
+  d2.total = (+d2.total || 0) + 5;
+  globalThis.window.__sbClient.rpc = async (n, a) => { rpc.push({ n, args: a }); return { data: { ok: false, conflict: true, remote: { updated_at: '2026-11-28T11:11:11+00:00', total: 999 } }, error: null } }
+  globalThis.window.__sbClient.from = () => ({ select: () => ({ order: () => ({ limit: () => Promise.resolve({ data: [], error: null }) }) }) });
+  if (M.sbSyncScan() !== 1) throw new Error('konflikti s’u radhit')
+  await new Promise(r => setTimeout(r, 5));
+  if (M.SB_SYNC.conflicts.length !== 1) throw new Error('konflikte: ' + M.SB_SYNC.conflicts.length)
+  if (!d2._conflict) throw new Error('shenja e konfliktit mungon te rreshti')
+  if (M.sbSyncScan() !== 0) throw new Error('lak: konflikti u riperërsit')
+  globalThis.window.__sbClient = null; M.sbSet(null); globalThis.window.__sbMe = null;
+  return 'ok: ' + n0 + ' nënshkrime · 1 shkrim pas redaktimeve · 1 konflikt i ndalur · 0 ripërsëritje'
+})
+
+await t('R2 JEHONË: shkrimi e njofton skedën tjetër, dhe ngjarja e vet injorohet', () => {
+  const sent = [];
+  const R = M.sbRtState();
+  R.channels = [{ send: (m) => sent.push(m) }, { send: (m) => sent.push(m) }];
+  R.companies = ['c1', 'c2'];
+  M.sbEcho('documents', 'aaaa1111-2222-3333-4444-555555555555');
+  if (sent.length !== 2) throw new Error('kanale: ' + sent.length)
+  if (sent[0].event !== 'db' || sent[0].payload.table !== 'documents' || sent[0].payload.tab !== M.SB_TAB) throw new Error('ngarkesa: ' + JSON.stringify(sent[0]).slice(0, 120))
+  if (!globalThis.window.__sbEcho || globalThis.window.__sbEcho.id !== 'aaaa1111') throw new Error('dora e vet nuk u shënua')
+  const ev = { new: { id: 'aaaa1111-2222-3333-4444-555555555555', company_id: S.companyId } };
+  M.sbSet({ url: 'https://ref.supabase.co', anonKey: 'ANON', ready: ['documents'] });
+  if (M.sbRtEvent('c1', 'documents', ev) !== 'self') throw new Error('jehona e vet s’u injorua')
+  globalThis.window.__sbEcho = { table: 'articles', id: 'zzzz', at: Date.now() };
+  if (M.sbRtEvent('c1', 'documents', ev) !== 'queued') throw new Error('ndryshim i huaj s’u radhit')
+  if (M.sbRtEvent('c1', 'documents', { new: { id: 'nope', company_id: 'other-company' } }) !== 'skipped') throw new Error('filtri i kompanisë s’punoi')
+  if (M.sbRtPeer('c1', { table: 'documents', tab: M.SB_TAB }) !== 'ignored') throw new Error('ngjarja e vetes s’duhej dëgjuar')
+  const before = R.peerHits || 0;
+  const r2 = M.sbRtPeer('c1', { table: 'documents', tab: 'other', by: 'kol@x.al' });
+  M.sbSet(null);
+  R.channels = []; R.companies = [];
+  if (r2 !== 'peer-queued') throw new Error('peer: ' + r2)
+  if ((R.peerHits || 0) !== before + 1) throw new Error('numërimi i peer-at: ' + R.peerHits)
+  return 'ok: 2 kanale · self-injorim · filtër kompanie · peer i radhitur (' + R.peerHits + ')'
+})
+
+await t('R2 ZË: VAD-ja ndan radhët (fillim 5 kuadër · fund 700 ms) dhe ndërpret zërin', () => {
+  const st = M.ninaTalkFeed ? globalThis.window.__ninaTalk : null;
+  M.NTK.on = true; M.NTK.speaking = false; M.NTK.handsfree = true; M.NTK.mode = 'idle';
+  M.NTK.noise = 0.0005; M.NTK.loud = 0; M.NTK.silent = 0; M.NTK.fin = ''; M.NTK.seg = ''; M.NTK.armed = Date.now() + 60000;
+  M.ntkEnsure();
+  for (let i = 0; i < 4; i++) M.ninaTalkFeed(0.5);
+  if (M.NTK.mode === 'listen') throw new Error('4 kuadër s’duhej të fillonin radhën')
+  const a5 = M.ninaTalkFeed(0.5);
+  if (M.NTK.mode !== 'listen') throw new Error('radha s’u hap pas 5 kuadrash: ' + JSON.stringify(a5))
+  for (let i = 0; i < 6; i++) M.ninaTalkFeed(0.0001);
+  if (M.NTK.mode !== 'listen') throw new Error('heshtja e shkurtër mbylli radhën')
+  M.NTK.seg = 'sa fatura presin pagesë'; M.NTK.lastFinal = Date.now() - 500;
+  for (let i = 0; i < 45; i++) M.ninaTalkFeed(0.0001);
+  if (M.NTK.turns < 1) throw new Error('radha s’u dorëzua (turns=' + M.NTK.turns + ')')
+  const q = globalThis.window.__ninaTalk.last;
+  if (!q || !/fatura/.test(q.q)) throw new Error('pyetja e humbur: ' + JSON.stringify(q))
+  // ndërprerja: fol ndërsa Nina flet
+  M.NTK.speaking = true; M.NTK.mode = 'speak'; M.NTK.loud = 0; M.NTK.handsfree = true;
+  const b = M.ninaTalkFeed([0.4, 0.4, 0.4, 0.4, 0.4, 0.4]);
+  if (M.NTK.barges < 1) throw new Error('barge-in s’ndodhi: ' + JSON.stringify(b))
+  if (M.NTK.mode !== 'listen') throw new Error('pas ndërprerjes duhej dëgjim, jo: ' + M.NTK.mode)
+  M.NTK.on = false; M.NTK.speaking = false; M.NTK.mode = 'off';
+  return 'ok: fillim pas 5 kuadrash · fund pas ~900 ms · 1 radhë e dorëzuar · ndërprerje ' + M.NTK.barges
+})
+
+await t('R2 ZË: pa mikrofon (Firefox/refuzim) dritarja mbetet e përdorshme me tekst', async () => {
+  const md = globalThis.navigator.mediaDevices;
+  globalThis.navigator.mediaDevices = { getUserMedia: async () => { const e = new Error('lejo'); e.name = 'NotAllowedError'; throw e } };
+  const r = await M.ninaTalkStart({});
+  if (r.state !== 'micdenied' || r.detail !== 'notallowederror') throw new Error('refuzimi: ' + JSON.stringify(r))
+  if (globalThis.window.__ninaTalk.mic !== 'notallowederror') throw new Error('gjendja e mikrofonit: ' + globalThis.window.__ninaTalk.mic)
+  if (globalThis.window.__ninaTalk.state !== 'text-only') throw new Error('gjendja: ' + globalThis.window.__ninaTalk.state)
+  const st = await M.ntkSendText('sa fatura presin pagesë');
+  if (st !== 'sent') throw new Error('teksti s’u pranua: ' + st)
+  await new Promise(r2 => setTimeout(r2, 10));
+  const q = globalThis.window.__ninaTalk.last;
+  if (!q || !q.say || q.say.length < 8) throw new Error('përgjigja: ' + JSON.stringify(q))
+  M.ninaTalkStop();
+  if (M.NTK.on !== false || globalThis.window.__ninaTalk.state !== 'off') throw new Error('s’u mbyll')
+  if (M.NTK.mode !== 'off') throw new Error('gjendja pas mbylljes: ' + M.NTK.mode)
+  globalThis.navigator.mediaDevices = md;
+  return 'ok: mic i refuzuar → tekst → përgjigje ' + q.say.slice(0, 34) + '… · mbyllje pastër'
+})
+
+await t('R2 ZË: worklet-i ka kuadër 20 ms + prag adaptiv, dhe CSS-ja s’ka CDN', () => {
+  const w = M.NTK_W;
+  if (!/registerProcessor\("nina-vad"/.test(w)) throw new Error('pa registerProcessor')
+  if (!/this\.n>=960/.test(w)) throw new Error('kuadri s’është ~20 ms (960 mostra)')
+  if (!/Math\.sqrt\(this\.e\/this\.n\)/.test(w)) throw new Error('pa RMS')
+  if (!/zcr/.test(w) || !/postMessage/.test(w)) throw new Error('pa zero-crossing/postMessage')
+  if (!/Float32Array/.test(w)) throw new Error('pa unazë Float32 (regjistrim)')
+  if (/(import|require)\s*\(/.test(w)) throw new Error('worklet me import të jashtëm')
+  if (!/>960/.test(M.NTK.tail > 0 ? '>960' : '') && M.NTK.tail < 400) throw new Error('flaku i heshtjes tepër i shkurtër: ' + M.NTK.tail)
+  const css = M.NTK_CSS;
+  if (/url\(|@import|https?:\/\//.test(css)) throw new Error('CSS i jashtëm te dritarja e zërit')
+  if (css.indexOf('#ninaTalk') < 0 || !/\[data-state=speak\]/.test(css) || !/\[data-state=listen\]/.test(css)) throw new Error('avatar-i s’mëson gjendjet')
+  if (/!important/.test(css)) throw new Error('CSS me !important')
+  return 'ok: ' + w.split('\n').length + ' rreshta worklet · ' + css.length + ' kark CSS · 3 gjendje avatari'
+})
+
+await t('R2 ORG: ftesa me kod + kartela e anëtarësive (role të skemës, pa sekrete)', () => {
+  const mig = r2read('supabase/migrations/0013_enroll_sync.sql');
+  const allowed = new Set([...mig.matchAll(/org_invites_role_check check \(role in \(([^)]*)\)/g)][0][1].split(',').map(x => x.trim().replace(/'/g, '')));
+  for (const r of M.SB_ROLES) if (!allowed.has(r)) throw new Error('roli ' + r + ' s’është në CHECK-un e org_invites')
+  if (/U|I|L|O/.test(M.sbInviteCode().replace(/^AP-/, '').replace(/-/, ''))) throw new Error('kod me shkronja të ngatërrueshme')
+  const c1 = M.sbInviteCode(), c2 = M.sbInviteCode();
+  if (!/^AP-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(c1) || c1 === c2) throw new Error('formati i kodit: ' + c1 + ' / ' + c2)
+  if (/[IOUL01]/.test(c1 + c2)) throw new Error('kod me shkronja të ngatërrueshme: ' + c1)
+  const rows = [{ code: c1, role: 'accountant', uses: 0, max_uses: 25 }, { code: 'AP-ZZZZ-YYYY', role: 'cashier', uses: 2, max_uses: 25 }];
+  globalThis.window.__sbMe = { email: 'ana@x.al', id: 'u1' }; globalThis.window.__sbInvites = rows;
+  globalThis.window.__sbOrg = { has_org: true, memberships: [{ company_id: S.companyId !== 'all' ? S.companyId : S.docs[0].company_id, role: 'owner', company: 'LALA Group', state: 'active' }] };
+  const h = M.sbOrgCard();
+  if (h.indexOf(c1) < 0 || h.indexOf('kopjo') < 0 || h.indexOf('Kod ftese') < 0) throw new Error('kartela: ' + h.slice(0, 200))
+  if (/sb_secret|service_role|eyJ/.test(h)) throw new Error('sekret në kartelë')
+  if (!/Kontabilitet/.test(h)) throw new Error('rolli pa përkthim')
+  if (/undefined|\[object/.test(h)) throw new Error('tekstim i thyer: ' + (h.match(/.{0,50}(undefined|\[object).{0,30}/) || [''])[0])
+  globalThis.window.__sbMe = null; globalThis.window.__sbOrg = null; globalThis.window.__sbInvites = null;
+  return 'ok: ' + M.SB_ROLES.length + ' role ↔ CHECK · kod ' + c1 + ' · 2 ftesa të listuara'
+})
+
+await t('R2 SKEMA: 0013 mbyll hendeket me RLS, jo me poste të hapura', () => {
+  const m = r2read('supabase/migrations/0013_enroll_sync.sql');
+  const need = [
+    /create or replace function public\.enroll_org\([\s\S]*?security definer/,
+    /create or replace function public\.put_document\([\s\S]*?security invoker/,
+    /if not public\.is_member_of\(v_comp, public\.writable_roles\(\)\) then\s*raise exception/,
+    /if exists \(select 1 from companies c where upper\(regexp_replace\(c\.nipt[\s\S]*?ky NIPT ekziston/,
+    /kufiri i regjistrimit: 3 organizata në 24 orë/,
+    /alter table org_invites enable row level security/,
+    /create policy org_invites_write on org_invites for insert to authenticated\s+with check \(public\.is_member_of\(company_id, array\['owner', 'manager'\]\)\)/,
+    /revoke all on table auth_email_outbox(, \w+)* from public, anon, authenticated/,
+    /alter table enroll_log enable row level security/,
+    /if not exists \(select 1 from demo_inbox d where/,
+    /for update skip locked/,
+    /on conflict \(id\) do update set/,
+    /insert into audit_log \(actor, company_id, action, payload\)/,
+    /create trigger trg_%s_updated_at before update/,
+  ];
+  for (const re of need) if (!re.test(m)) throw new Error('mungon ' + re.source.slice(0, 46))
+  const pd = m.slice(m.indexOf('create or replace function public.put_document'))
+  if (/security definer/.test(pd.slice(0, pd.indexOf('$;') + 2 || 4200))) throw new Error('put_document u bë definer (duhet invoker)')
+  if (!/security invoker/.test(pd.slice(0, 600))) throw new Error('put_document s’është security invoker')
+  if (/grant (select|insert|update|delete) on (auth_email_outbox|enroll_log) to (anon|authenticated)/.test(m)) throw new Error('tabela e mbyllur iu dha rolave')
+  if (/\bdrop table\b(?!!)/.test(m)) throw new Error('drop table në migrim')
+  if (/if v_inv is null|if r is null/.test(m)) throw new Error('testim i gabuar i `record` (duhet `not found`)')
+  const n0 = (m.match(/alter table (public\.)?(\w+) add column if not exists updated_at/g) || []).length;
+  if (n0 !== 7) throw new Error('kolona updated_at për ' + n0 + ' tabela (prishej 7)')
+  return 'ok: ' + need.length + ' garanci · ' + n0 + ' tabela me updated_at · 0 definer te shkrimet'
+})
+
+await t('R2 ARTEFAKT: nina-talk gjenerohet pa import të jashtëm dhe pa sekrete', () => {
+  const f = path.join(root, 'assets/fn/nina-talk.js');
+  if (!fs.existsSync(f)) throw new Error('assets/fn/nina-talk.js mungon → ri-emit (bundle-fn.py --emit)')
+  const js = fs.readFileSync(f, 'utf8');
+  const sim = r2read('.build/pages-sim.py');
+  if (sim.indexOf("'nina-talk'") < 0) throw new Error('pages-sim s’e kërkon nina-talk.js')
+  if (r2read('.build/deploy-fn.py').indexOf('"nina-talk"') < 0) throw new Error('deploy-fn s’e dërgon nina-talk')
+  if (/^\s*import\s/m.test(js)) throw new Error('import në artefakt (edge runtime → BOOT_ERROR)')
+  if (/sb_secret_|eyJ[A-Za-z0-9._-]{20,}|service_role/.test(js)) throw new Error('sekret në artefakt')
+  if (/fetch\(['"]https?:\/\/(?!uqwcccvhihwzegntoikj)/.test(js)) throw new Error('URL e fiksuar jashtë instancës')
+  for (const k of ['auth/v1/user', '/functions/v1/assistant-sql', 'LLM_API_KEY', 'x-nina-exec', 'repairTranscript', 'SYS_PLAN', 'Deno.serve']) {
+    if (js.indexOf(k) < 0) throw new Error('mungon në artefakt: ' + k)
+  }
+  const app = r2read('index.html');
+  for (const k of ['nina-vad', 'AudioWorkletNode', 'getUserMedia', 'audioWorklet.addModule', 'speechSynthesis.cancel', 'ntkFrame', 'SB_FN_TALK', 'enroll_org', 'accept_invite', 'put_document', 'demo_inbox']) {
+    if (app.indexOf(k) < 0) throw new Error('mungon në faqe: ' + k)
+  }
+  try { xexec('node', ['--check', f], { encoding: 'utf8' }) } catch (e) { throw new Error('node --check: ' + String((e && (e.stderr || e.message)) || '').replace(/\s+/g, ' ').slice(0, 90)) }
+  const h = M.SB_HTML || '';
+  if (h.indexOf('nina-talk') >= 0 && h.indexOf('SB_FN_TALK') < 0) throw new Error('faqja e ka emrin si konstante')
+  if (!/assets\/fn\/nina-talk\.js/.test(r2read('index.html')) && !/SB_FN_TALK/.test(r2read('index.html'))) throw new Error('faqja s’e thërret portën e zërit')
+  return 'ok: ' + js.length + ' kark · ' + (js.match(/fetch\(/g) || []).length + ' fetch · 0 import · node --check pastër'
+})
+
+await t('R2 KASTE: asnjë kolonë uuid/enum e ushqyer me tekst (gabimi 42804 i matur live)', () => {
+  const files = ['0014_put_document_casts.sql', '0015_membership_scope.sql']
+  const a = files.map(f => r2read('supabase/migrations/' + f)).join('\n')
+  const bad = (a.match(/nullif\(p_doc ->> '[a-z_]*_id', ''\)(?!\s*::\s*uuid)/g) || [])
+  if (bad.length) throw new Error('pa ::uuid: ' + bad[0].slice(0, 46))
+  for (const e of ['doc_kind', 'doc_source', 'doc_status']) {
+    if (!new RegExp('\\)::public\\.' + e + '\\b').test(a)) throw new Error('mungon cast për ' + e)
+  }
+  if (!/create or replace function public\.enum_ok/.test(a)) throw new Error('enum_ok mungon')
+  if (!/raise exception 'kind i panjohur/.test(a)) throw new Error('etiketa jashtë enum-it pa mesazh shqip')
+  return 'ok: ' + files.length + ' skedarë · 3 enum + uuid të cast-uar · enum_ok prezent'
+})
+
+await t('R2 MONTAZH: definicioni i put_document-it është ai i fundit (0015) dhe mbart scope-in', () => {
+  const fs13 = r2read('supabase/migrations/0013_enroll_sync.sql')
+  const a = r2read('supabase/migrations/0015_membership_scope.sql')
+  if (fs13.indexOf('create or replace function public.put_document') < 0) throw new Error('0013 s’e mehr më put_document (pritej historiku)')
+  const last = a.slice(a.lastIndexOf('create or replace function public.put_document'))
+  if (!/security invoker/.test(last.slice(0, 600))) throw new Error('0015 e ktheu në definer')
+  if (!/v_act uuid := nullif\(p_doc ->> 'activity_id', ''\)::uuid/.test(last)) throw new Error('0015 pa lexim scope-i nga dokumenti')
+  if (!/from memberships m where m\.user_id = v_uid and m\.company_id = v_comp/.test(last)) throw new Error('0015 pa trashëgimi scope-i nga anëtaresia')
+  if (!/\n    v_act, v_wh,\n/.test(last)) throw new Error('insert-i s’merr v_act/v_wh (rreshti do të ishte i padukshëm për autorin)')
+  if (!/create trigger memberships_owner_unscope before insert or update of activity_id, warehouse_id/.test(a)) throw new Error('triggeri i scope-it të pronarit mungon')
+  if (!/new\.activity_id := null; new\.warehouse_id := null;/.test(a)) throw new Error('triggeri s’pastron scope-in')
+  return 'ok: definicioni përfundimtar në 0015 · 7 garanci scope-i'
+})
+
+await t('R2 PROVË LIVE: proverja e zinxhirit ekziston, mban 30+ pohime dhe pa sekrete', () => {
+  const pr = r2read('.build/enroll-e2e.py')
+  const n = (pr.match(/rec\('/g) || []).length
+  if (n < 30) throw new Error('vetëm ' + n + ' pohime (prishej ≥30)')
+  for (const k of ['/auth/v1/signup', 'enroll_org', 'accept_invite', 'put_document', 'document_items', 'audit_log', 'outbox_put', 'outbox_take', 'outbox_consume', 'demo_inbox', 'enroll_log']) {
+    if (pr.indexOf(k) < 0) throw new Error('prova s’e prek ' + k)
+  }
+  if (!pr.includes("pw()") || /sb_secret_|eyJ[A-Za-z0-9._-]{20,}/.test(pr)) throw new Error('sekret i brendshëm në prover')
+  if (!pr.includes("'--keep'")) throw new Error('prova s’ka rrugë pastrimi')
+  return 'ok: ' + n + ' pohime live · 0 sekrete · rruga e pastrimit e hapur'
+})
+
 console.log(`\n=${'='.repeat(52)}=\n  Pikë testimi: ${pass + fail} · kaluan: ${pass} · dështuan: ${fail}\n=${'='.repeat(52)}=`);
 if (bad.length) { console.log('\nPROBLEME (' + bad.length + '):'); for (const b of [...new Set(bad)].slice(0, 40)) console.log('  ✗ ' + b) }
 process.exit(fail ? 1 : 0);

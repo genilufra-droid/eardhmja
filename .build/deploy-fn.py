@@ -22,7 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # → `BOOT_ERROR: Module not found`. jsdelivr në URL-në me SHA jep application/javascript
 # + `cache-control: immutable`, pra trupi mbetet i pinjuar (s'lëviz kur benej commit të tjerë).
 CDN = "https://cdn.jsdelivr.net/gh/genilufra-droid/eardhmja@%s/assets/fn/%s.js"
-SLUGS = ["ocr-extract", "sync-cis", "assistant-sql"]
+SLUGS = ["ocr-extract", "sync-cis", "assistant-sql", "nina-talk"]
 
 
 LOADER = """// AutoPilot · %(slug)s — ngarkues i artefaktit të gjeneruar (deployment 14 rreshtash).

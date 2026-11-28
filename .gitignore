@@ -56,3 +56,6 @@ __pycache__/
 
 # libra rikutjeje për Chromium (të shkarkuar me dpkg-deb, jo pjesë e depos)
 .pwlibs/
+
+# Kopjet e raundit 2 (emër me pikë në krye që pages-sim të mos i numërojë; ashtu edhe pa git)
+.index.html.bak-r2

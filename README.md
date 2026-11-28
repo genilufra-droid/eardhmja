@@ -453,10 +453,27 @@ pori i butonit: 2 hyrje file · 1 buton i madh · 0 textarea · 0 mostra · 14 k
 
 ---
 
+## 3i · Raundi 2 — vetë-regjistrim, rikthim, kohë-real, zë (të matura 28-11-2026)
+
+Asnjë hap nuk bëhet më në panelin e Supabase për të punuar me sistemin:
+
+| Ç'do të thotë | si punon tani | prova |
+|---|---|---|
+| **Përdoruesit regjistrohen vetë** | dera me 6 pamje: hyrje · krijo llogari (`POST /auth/v1/signup`) · krijo organizatë (`enroll_org`) · bashkohu me kod ftese (`accept_invite`) · fjalëkalim i haruar · të dhënat e demonstrimit | `python3 .build/enroll-e2e.py` → **31/31 ✓** live |
+| **Rikthim pa ndërhyrë njeri** | kod njëpërdorimësh në `auth_email_outbox`, lexohet nga `demo_inbox` (s'ka SMTP) dhe harxhohet me `outbox_consume`; dy tentime të kodit të harxhuar → refuzim | 7 pohime në të njëjtën prover |
+| **Sinkronizim në kohë reale** | `sbEcho` pas ç'do shkrimi (500 ms debounce) + `sbRtEvent`/`sbRtPeer` mbi kanalet private të Supabase Realtime; tab-i tjetër e sheh rreshtin brenda një dysheke, pa u rifreskuar | 4 pohime + 14 pohimet e vjetra `realtime-tenant.mjs` |
+| **Nina fol me ty, ti flet me Ninën** | pulsanti i parë „Fol" — VAD në AudioWorklet (5 kuadër për fillim, 700 ms për fund), ndërprerja (barge-in) gjatë të folurit, `POST /functions/v1/nina-talk`, dhe teksti si rrugë rezervë kur mikrofoni refuzohet (`state: text-only`) | `node tests/proto-test.mjs` → rreshtat `R2 ZË` |
+| **Konfliktet s'mbullohen** | `put_document` mban `updated_at` të bazës: redaktim mbi version të vjetër → `{ok:false, conflict:true, remote:…}` dhe faqja rishfaq versionin e largët | 2 pohime live |
+
+Rregulla e re e skemës (0015): **anëtaresia `owner` nuk mban kufizim aktiviteti/magazini** —
+trigger në `memberships`. Pa këtë, dokumentet e krijuara nga faqja ishin të padukshme edhe për
+pronarin (dhe `ON CONFLICT` dështonte me `42501`). Matjet e plotë, dy gabimet reale që i zbuloi
+prova live dhe receta e rivendosjes: `supabase/DEPLOY-LOG.md` ## 60.
+
 ## 4. Kontrolli (para çdo shtytjeje)
 
 ```bash
-node tests/proto-test.mjs                     # 615 pika (§12 + §13 + §14 + §16 skaneri + figura e Ninës)
+node tests/proto-test.mjs                     # 631 pika (§12 + §13 + §14 + §16 + figura e Ninës + raundi 2: dera/sync/zë/skema)
 node .build/pdf-geo-check.mjs                 # gjeometria e PDF-ve të modeleve: 6/6 pastër
 python3 .build/mknina.py --check                # figura e Ninës: 1:1 me .build/nina-avatar.png
 python3 .build/install-fiskmodels.py --check   # moduli §12 1:1 me .build/fiskmodels.js
@@ -472,13 +489,14 @@ DEMO_PW=$(cat /tmp/demopw) node .build/scope-live.mjs  # 32 pohime: ndërrues + 
 DEMO_PW=$(cat /tmp/demopw) node .build/cash-live.mjs   # 16 pohime live: `cash_days` (RLS/role) + NIVF numerik nëpër REST
 DEMO_PW=$(cat /tmp/demopw) node .build/cashday-live.mjs # 12 pohime: veprim i app-it → `cash_days` → `sbLoad` (end-to-end, pa mockime)
 python3 supabase/tools/check_migrations.py    # 221 pohime · 0 gabime · 2 paralajmërime placeholder
-python3 .build/pages-export.py                     # deploy-out/ (10 skedarë, të njëjtë me Pages) · --check për krahasim
+python3 .build/pages-export.py                     # deploy-out/ (22 skedarë, të njëjtë me Pages) · --check për krahasim
+python3 .build/enroll-e2e.py --keep               # raundi 2 live: signup → enroll_org → ftesë → put_document (31 pohime, pa asnjë hyrje në panel)
 node .build/pgparse.mjs                       # gramatika reale e Postgres për 177 deklarata
 node .build/parse-selftest.mjs && node .build/check-plans.mjs   # degjenerojnë në PARALAJMËRIM pa libpg-query
 ./supabase/tools/typecheck.sh                 # Edge Functions (Deno)
 node .build/mkseed.mjs --check                # seed ↔ skema
 python3 .build/reinstall-seam.py              # ripërsërit .build/sbseam.js → index.html
-python3 .build/pages-sim.py                   # ç'do të botojë Pages (10 skedarë · 0 rrjedhje)
+python3 .build/pages-sim.py                   # ç'do të botojë Pages (22 skedarë · 10 676 939 kark · 0 rrjedhje)
 ```
 
 Ndryshimet logjike bëhen te `.build/sbseam.js` (burimi i shtresës), jo te `index.html`;
@@ -497,7 +515,7 @@ migrimet gjenerohen nga `.build/supabase-extra.py` + `.build/mkappschema.py`.
    19 rregullat e automatizmit që tregu i paraqet. Payload-et reale të shkrimit
    (vlerat e `pendingType`/`confirmType`) mbeten të paspecifikuara: hyrja me
    kredencialet e dhënë u refuzua nga `auth-service` (400 `InvalidCredentials`).
-2. **Edge Functions janë të deployuara (3/3)** — `ocr-extract`, `sync-cis`, `assistant-sql`,
+2. **Edge Functions janë të deployuara (3/3 aktive · e 4-ta `nina-talk` e përgatitur dhe e gjeneruar, pret `deploy-fn.py` pas shtytjes)** — `ocr-extract`, `sync-cis`, `assistant-sql`,
    të gjallë në `https://uqwcccvhihwzegntoikj.supabase.co/functions/v1/<slug>` (të matur 2026-11-28:
    `GET ocr-extract` → `405 {"error":"Vetëm POST (ngarkesë dokumenti)"}` · `POST` me `path` të
    gabuar → `400 path i papranuar…` (85 ms) · `POST sync-cis` pa Bearer → `401 Mungon Bearer` ·

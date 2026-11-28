@@ -1709,3 +1709,92 @@ që gjendja pas hyrjes të lexohet nga testi pa supozime.
 të gjalla me të njëjtin identitet → faqe e publikuar 1:1 me depozitën. E vetmja rrugë që s'mund të
 mbyllet këtu është burimi i të dhënave CIS (`EASYPOS_TOKENS`) dhe modeli i vizionit (`LLM_*`),
 të dyja vendim i përdoruesit „më vonë".
+
+
+## 60 · Raundi 2 — dera e vetë-regjistrimit, sinkronizim kohë-real, zë dydrejtimësh (2026-11-28)
+
+Sjellja e parë e përdoruesit: „asistenti është amator" — pra u mat hendeku para se të ndërtohej.
+`grep` mbi `index.html` (para raundit): `signUp` **0** · shkrim cloud **1** (vetëm `sbPatch`) ·
+`broadcast` **0** · VAD **0** · `syncQueue` **0**. Hulumtimi mbi Diella (AKSHI, 19.01.2025 → 2.0 me
+zë + avatar → 3.0 me komanda zanore dhe login me njohje fytyre; >1M ndërveprime; dokumentet me vulë
+elektronike merren me komandë bisedore) u shkrua si vijë udhëzuese: **ndihmon, nuk vendos**; ç'do fazë
+e rrezikshme kthehet te njeriu; audit i plotë.
+
+### 60a · Ç'u ndërtua (4 patch-e, të gjeneruar nga skript, ç'do ndërrim me numër përputhjesh)
+
+| patch | forca | matje |
+|---|---|---|
+| `patch_r2_sync.py` (13 ndërrime) | `SB_SYNC` + `sbEcho` pas shkrimeve (debounce 500 ms) + `sbSyncScan/Prime/Flush(Keepalive)` + `sbRtEvent/Peer/State` mbi kanale private; `updated_at` nga baza si version | `644 235 → 659 968` kark |
+| `patch_r2_gate.py` (13) | dera me 6 pamje: `sbGateNewHtml/OrgHtml/JoinHtml` + `sbSignUp` + `sbEnrollOrg` (7 parametra) + `sbJoinByCode` + `sbNewInvite`/`sbInviteRefresh`/`sbOrgCard` + `demo_inbox`; kodi `AP-XXXX-XXXX` pa I/L/O/U/0/1; `sbCopy` (clipboard + execCommand + toast) | `→ 669 594` |
+| `patch_r2_voice.py` (4) | `NTK`: `getUserMedia` + AudioWorklet `nina-vad` (fillim 5 kuadër / fund 700 ms), barge-in 6 kuadër, `SB_FN_TALK='nina-talk'`, tekst si rrugë rezervë | `→ 699 427` |
+| `patch_r2_org.py` (7 + 11 ndreqje) | `sbPatch`/`sbCashDay` → `sbEcho`; `SB_ROLES`/`SB_ROLE_SQ`; `sbOrgCard` te `vMigrate` + hook `render()`; F1 `sbDocRow` + `country`; F2–F8 guard-a DOM-i (`ntkSet`, `ntkArm`, `ntkPush`) që i rezistojnë shim-it pa `setAttribute`; `state: text-only` kur mikrofoni refuzohet | `→ 715 430` |
+
+Sipas raundit: `node --check` mbi bllokun e extract-uar = **pastër**; `nina-talk` u paketua
+(`bundle-fn.py` → `--tsc` → `--emit`) → `assets/fn/nina-talk.js` **19 870 bait · 0 import të jashtëm ·
+0 sekrete · node --check pastër**. `0013_enroll_sync.sql` (26 739 kark) u aplikua pjesë-pjesë me
+`execute_query` (një bllok i vetëm dha `502 provider_unavailable`): 7 funksione · 4 tabela · 7 triggerë
+`updated_at` · `revoke` mbi `auth_email_outbox`/`enroll_log` · `supabase_realtime` = **21 tabela**.
+
+### 60b · Konfigurimi i Auth-it që u desh (një ndryshim, i matur)
+
+`POST /auth/v1/signup` jepte **422 `signup_disabled`**. Matja: `get_auth_config` →
+`disable_signup: true` (dhe `mailer_autoconfirm: false` me `smtp_host = null` → ç'do regjistrim i ri
+mbetej i pa-konfirmueshëm, pra i pa-hyrshëm). `update_auth_config` me **vlerat e mbetura të
+paprekuara** → `disable_signup: false` · `mailer_autoconfirm: true`. Pas propagimit (6 s), e njëjta
+thirrje dha **200 + `access_token`**. Për prodhim: SMTP i vendosur + `mailer_autoconfirm:false` +
+`security_captcha_enabled:true`; pa SMTP, rikthimi shërbehet nga `auth_email_outbox` + `demo_inbox`.
+
+### 60c · Prova LIVE e zinxhirit — dhe dy gabimet reale që zbuloi
+
+`.build/enroll-e2e.py` vrapon vetëm me `apikey`-in publik + JWT përdoruesi (pa hyrje në panel, pa
+sekret shërbyesi). Renditja: **31 pohime · 31 ✓ · 0 ✗** (përdorues `r2-a-1795898526@autopilot.al`,
+kompani `91a80313`, NIPT `L95898526R`).
+
+| pohimi | përgjigja e matur |
+|---|---|
+| signup ×2 · `enroll_status` para | `200` me sesion · `has_org:false` |
+| NIPT i pavlefshëm · dytë kompani e të njëjtit user | `400` „emri i kompanisë: të paktën 3 shkronja" · `400` „…përdor «Bashkohu me ftesë»" |
+| `enroll_org` → `enroll_status` pas | `200 · company_id` · `role:owner · state:pending` |
+| ftesa (insert) nga pronari · nga jo-anëtari | `201` · **`403 42501`** (RLS, jo grant) |
+| `accept_invite` · përsëritja · `uses` | `200 · role:accountant` · `already:true` · `uses=1` |
+| `put_document` (dok + artikuj + audit) | `200 · items=1 · total=1422.3600` · `document_items` 1 rresht · `audit_log` 1 rresht |
+| konflikti optimistik · aritmetika e TVSH-së | `ok:false conflict:true` · `sum_fixed:true` |
+| izolimi RLS me 3 shikues | B sheh vetëm dokumentet e kompanisë ku u bashkua; përdorues i ri pa ftesë sheh **0** me të njëjtën pyetje ku A sheh ≥1 |
+| `enroll_log` · outbox-i | `403` për përdoruesin · `outbox_put/take/consume` → kod njëherësh, i dyti `ok:false` |
+| pa JWT | `400` si për `enroll_org` ashtu dhe për `put_document` |
+| pastrimi nga vetë përdoruesi | `1 → 0 rreshta` (DELETE nën `documents_delete`) |
+
+**Gabimi 1 (zbuluar nga prova, jo nga leximi):** `42804 · column "activity_id" is of type uuid but
+expression is of type text` — `INSERT` me vlerë të derivuar nga `jsonb` s'ka cast (dhe
+`text → uuid`/`text → enum` s'kanë kast asignimi). `0014_put_document_casts.sql`: `::uuid` për
+`activity_id`/`warehouse_id`, `::public.doc_kind|doc_source|doc_status` për enum-et, plus
+`public.enum_ok(text,text)` që kthen mesazh shqip („kind i panjohur: …") në vend të
+`invalid input syntax`.
+
+**Gabimi 2:** pas kast-ave, e njëjta rrugë dha **`403 42501 · new row violates row-level security
+policy for table "documents"`**. Tri eksperimente në të njëjtin transaksion (rollback, pa gjurmë):
+`insert` i thjeshtë → **OK**; `on conflict (id) do nothing` → **42501**; `… do update` → **42501**.
+`select count(*) from documents` pas insert-it → **0** rreshta për autorin. Shkaku: me
+`ON CONFLICT` PostgreSQL zbaton politikat e **LEXIMIT** mbi rreshtin e ri, dhe `documents_read`
+kërkon `m.activity_id IS NULL OR m.activity_id = d.activity_id` — ndërsa `enroll_org` e lidhte
+pronarin me aktivitetin e vetëm që krijonte, kur `put_document` dërgonte `activity_id = null`.
+`0015_membership_scope.sql`: trigger `memberships_owner_unscope` (`owner` → pa scope) +
+`put_document` trashëgon scope-in e anëtaresisë (me `if found`, që `select … into` pa rreshta të
+mos i zerojë vlerat). Verifikim pariteti: `md5` mbi `prosrc` pa komente dhe me hapësira të
+normalizuara = **`ae085c28cee2baf06f59dd643db6653e`** (6 171 kark) si te baza ashtu dhe te skedari.
+
+### 60d · Kontrolli statik dhe hostimi
+
+`node tests/proto-test.mjs` → **631 pika · 631 ✓ · 0 ✗** (616 baza + 15 rreshta të rinj `R2`: 6 pamje
+derë · kontrata `signUp`→`enroll_org` me 7 parametra · 3 gabime regjistrimi · kontrata
+`sbDocRow`↔`put_document` (dedup + konflikt + 0 lak) · jehona në 2 kanale me self-injorim dhe filtër
+kompanie · VAD fillim/fund/barge-in · mikrofoni i refuzuar → tekst · `audioWorklet`/CSS pa CDN ·
+kartat e ftesave me role ↔ CHECK-un e `org_invites` · 14 garanci të 0013 · kastet e 0014 · montazhi
+i scope-it te 0015 · prova live me 30+ pohime). `python3 .build/pages-sim.py` → **22 skedarë ·
+10 676 939 kark · 0 rrjedhje · 3/3 referenca `./assets` · 6 PNG**; lista e skedarëve të funksioneve
+nxirret një herë nga `need` (`_fnWant`), prandaj `nina-talk.js` është brenda paketës.
+
+**Mbetet hap pas shtytjes në `origin/main`** (artefakti lexohet nga jsDelivr sipas SHA):
+`python3 .build/deploy-fn.py <SHA>` për `nina-talk`, `python3 .build/pages-export.py`, pastaj
+`live-probe.py --login --shot` me `ninaTalkStart`/`__sbLogoFail` të mock-uar. Përdoruesit dhe
+kompanitë `TESTO R2-* / r2-[abc]-*` nga prova mbeten në bazë (të izoluara nga RLS, pa të dhëna reale).
