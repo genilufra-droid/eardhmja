@@ -93,8 +93,8 @@ def main():
     rec('x-nina-exec:1 → numrat nën RLS (meta.rows > 0)', s == 200 and isinstance(j, dict) and int(m2.get('rows') or 0) > 0,
         'HTTP %s · rows=%s · via=%s' % (s, m2.get('rows'), m2.get('via')))
     import re as _re
-    rec('pa model: numrat rrëfehen me zë (jo „s’mbulohet")', bool(_re.search(r'[0-9]', say2)) and 'mbulohet pa' not in say2,
-        'say=„%s"' % say2[:96])
+    rec('pa model: emrat+shumat rrëfehen (jo „Rreshta: N")', bool(_re.search(r'\d[\d ]{2,},?\d*|\d{3,}', say2)) and 'mbulohet pa' not in say2 and not say2.startswith('Rreshta:'),
+        'say=„%s"' % say2[:120])
 
     big = [{'role': 'user', 'content': 'përshkruaj gjendjen ' + ('x' * 900)} for _ in range(4)]
     s, j = call(url, key, FN, {'messages': big}, tok)

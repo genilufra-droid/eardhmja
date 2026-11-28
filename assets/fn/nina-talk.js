@@ -232,22 +232,55 @@ async function localAnswer(url, key, q, companyId) {
     }
 }
 /** rrëfimi i rreshtave, që TTS t'i lexojë numrat si shqip */
+const KEY_SQ = {
+    per_tatim: 'për tatim', vat_out: 'TVSH dalëse', vat_in: 'TVSH hyrëse', n_sales: 'fatura shitjeje',
+    n_purchases: 'fatura blerjeje', n_without_fic: 'pa FIC', rezultati: 'rezultati', sales: 'shitje',
+    expenses: 'shpenzime', purchases: 'blerje', vlera: 'vlera', sasia: 'sasia', qty: 'sasia',
+    price: 'çmim', unit_price: 'çmim', qmim: 'çmim', total: 'totali', line_total: 'totali i rreshtit',
+    spend: 'shpenzim', leads: 'udhërrëfyes', budget: 'buxhet', sales_value: 'shitje', month: 'muaji',
+    move: 'lëvizja', kind: 'lloji', channel: 'kanali', name: 'emri', article_name: 'artikulli',
+    activity_name: 'aktiviteti', partner_name: 'palë', counterparty_name: 'palë', status: 'gjendja',
+    count: 'numër', n: 'numër', diff: 'diferencë', vat: 'TVSH',
+};
+const LABEL_RE = /muaj|month|aktivitet|activity|emra?|name|pal[aë]|partner|artikull|article|kanal|channel|kompani|company|dokument|inv_num|nr/i;
+const VAL_RE = /vler|total|fitim|rezultat|tvsh|tatim|sasi|qty|qmim|price|spend|shitje|sales|pagesa|expense|budget|leads|count|diff|n_|^n$/i;
+/** rrëfim për TTS: emërtojmë fushat me shqipen e tyre, pa e lënë përgjigjen në „Rreshta: N” */
 function narrate(rows) {
     if (!rows.length)
         return '';
     const first = rows[0];
     const ks = Object.keys(first);
-    const label = ks.find((k) => /muaj|aktivitet|emra?|pal[aë]|artikull|kanal/i.test(k));
-    const val = ks.find((k) => /vler|total|fitim|tvsh|sasi|qty|qmim|spend|shitje/i.test(k));
-    if (label && val) {
-        const head = rows.slice(0, 3).map((x) => String(x[label]) + ' → ' + fmt(num(x[val]))).join('; ');
-        return head + (rows.length > 3 ? ' (më shumë në ekran)' : '');
+    const label = ks.find((k) => LABEL_RE.test(k));
+    const numv = ks.filter((k) => k !== label && typeof first[k] === 'number');
+    const vals = (numv.length ? numv : ks.filter((k) => k !== label && first[k] !== null && first[k] !== undefined))
+        .filter((k) => !label || k !== label)
+        .slice(0, 3);
+    const said = (x, k) => {
+        const v = x[k];
+        const nm = KEY_SQ[k] || k.replace(/_/g, ' ');
+        if (typeof v === 'number')
+            return nm + ' ' + fmt(v);
+        if (v === null || v === undefined)
+            return '';
+        if (typeof v === 'boolean')
+            return nm + ' ' + (v ? 'po' : 'jo');
+        return nm + ' ' + String(v);
+    };
+    if (label || vals.length) {
+        const max = rows.length === 1 ? 1 : 2;
+        const lines = rows.slice(0, max).map((x) => {
+            const parts = vals.map((k) => said(x, k)).filter(Boolean);
+            const head = label ? String(x[label]) : '';
+            return (head ? head + ' → ' : '') + parts.join(' · ');
+        }).filter((t) => t.length > 3);
+        if (lines.length) {
+            const more = rows.length > max ? ' (të tjerët në ekran)' : '';
+            return lines.join(' | ') + more;
+        }
     }
-    const nums = ks.filter((k) => typeof first[k] === 'number');
-    const key = nums[0] || ks[ks.length - 1];
-    if (key && /vler|total|fitim|tvsh|sasi|qty|spend/i.test(key)) {
-        return rows.slice(0, 3).map((x) => fmt(num(x[key]))).join(' · ') + ' ( gjithsej ' + rows.length + ' rreshta)';
-    }
+    const key = VAL_RE.test(ks[0] || '') ? ks[0] : ks.find((k) => VAL_RE.test(k));
+    if (key)
+        return rows.slice(0, 3).map((x) => fmt(num(x[key]))).join(' · ') + ' (gjithsej ' + rows.length + ' rreshta)';
     return rows.length === 1 ? 'Një rresht: ' + ks.slice(0, 4).map((k) => String(first[k])).join(', ')
         : 'Rreshta: ' + rows.length + '.';
 }
@@ -411,7 +444,7 @@ async function handle(req) {
                 // pa model gjuhe: `assistant-sql` kthen rreshtat por jo fjalinë — rrëfimin e bëjmë këtu
                 const n = num(local && local.count);
                 say = told + (n > 3 ? ' — gjithsej ' + n + ' rreshta.' : '');
-                via = 'lokal+refim:' + q;
+                via = 'lokal+rrëfim:' + q;
             }
             else if (local && local.error) {
                 say = 'Nuk arrita te baza: ' + String(local.error).slice(0, 90);
@@ -459,7 +492,7 @@ async function handle(req) {
         meta: {
             via,
             model: cfg ? cfg.model : null,
-            fallback: cfg ? null : 'LLM_API_KEY/LLM_BASE_URL s\'janë të konfiguruar → përgjigjet nga plani lokal (kufizimi i matur në 59d)',
+            fallback: cfg ? null : 'LLM_API_KEY/LLM_API_URL s\'janë të konfiguruar → përgjigjet nga plani lokal (kufizimi i matur në 59d)',
             rows: data && data.ok ? data.rows.length : local && typeof local.count === 'number' ? local.count : 0,
             chars,
             turns: msgs.length,

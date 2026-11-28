@@ -5699,7 +5699,11 @@ await t('R2 PORTA E ZËRIT: nina-talk kërkon JWT dhe katalogu ka 19 ndjesa pa m
   const js = fs.readFileSync(f, 'utf8')
   if (!/Mungon Bearer \(JWT i përdoruesit\)/.test(js)) throw new Error('mungon refuzimi pa JWT (kishim 200 pa sesion)')
   if (!/if \(!raw \|\| !\/\^\(\?:\[A-Za-z0-9_-\]\+\\.\)\{2\}/.test(js)) throw new Error('formati i tokenit s’kontrollohet')
-  if (!/LLM_API_KEY\/LLM_BASE_URL/.test(js)) throw new Error('mesazhi i fallback ka emër çelësi të gabuar')
+  if (!/LLM_API_KEY\/LLM_API_URL/.test(js)) throw new Error('mesazhi i fallback ka emër çelësi të gabuar (duhet LLM_API_URL, si te _shared/config.ts)')
+  if (/LLM_BASE_URL/.test(js)) throw new Error('emër çelësi që lexohet kurrë: LLM_BASE_URL')
+  for (const k of ['per_tatim', 'vat_out', 'article_name', 'activity_name']) {
+    if (js.indexOf(k) < 0) throw new Error('rrëfimi s’e njeh fushën ' + k)
+  }
   const n = (js.match(/id: '[a-z]+\.[a-z.]+'/g) || []).length
   if (n < 19) throw new Error('katalog ka ' + n + ' ndjesa (prishej ≥19)')
   if (!/function normQ/.test(js) || !/normalize\('NFD'\)/.test(js)) throw new Error('pa normalizim diacritikësh (të folura kthen «fjalakalim»)')
