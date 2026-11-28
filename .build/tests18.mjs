@@ -183,6 +183,50 @@ await t('§18 foto e çfarthët: fushat e pasigura shënohen, asnjë vlerë nuk 
   return 'ok: zhurma → konf ' + o.confidence + ' · fusha me dyshim [' + o.fields_low.join(',') + '] → radhë përjashtimesh';
 });
 
+await t('§18 shiriti i progresit: ocrProg shkruan % tek DOM (hap real, jo animim)', async () => {
+  const bar = document.getElementById('ocrbar'), pct = document.getElementById('ocrbarpct'), st = document.getElementById('ocrstage');
+  M.ocrProg(0.42, 'faqja 2 / 5');
+  if (bar.style.width !== '42.0%') throw new Error('shiriti: ' + bar.style.width);
+  if (pct.textContent !== '42%') throw new Error('përqindja: ' + pct.textContent);
+  if (st.textContent !== 'faqja 2 / 5') throw new Error('etapa: ' + st.textContent);
+  M.ocrProg(2); if (bar.style.width !== '100.0%') throw new Error('klipi i sipërm: ' + bar.style.width);
+  M.ocrProg(0.3); if (bar.style.width !== '100.0%') throw new Error('shiriti u kthye mbrapsht: ' + bar.style.width);
+  M.ocrReset(); if (M.OCR.prog !== 0) throw new Error('ocrReset s’zeroi progresin: ' + M.OCR.prog);
+  M.ocrProg(0.9); if (bar.style.width !== '90.0%') throw new Error('shiriti s’rico pas ricaktimit: ' + bar.style.width);
+  M.ocrReset(); M.ocrProg(-1); if (bar.style.width !== '0.0%') throw new Error('klipi i poshtëm: ' + bar.style.width);
+  const src = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const n = (src.match(/ocrProg\(/g) || []).length + (src.match(/ocrProgStep\(/g) || []).length;
+  if (n < 14) throw new Error('thirrje progresi në faqe: ' + n);
+  M.ocrReset();
+  return 'ok: ' + n + ' pika progresi · 0–100% të klipuara · etapa shkruhet në shirit';
+});
+
+await t('§18 «Ç’u lexua» tregon rreshtin burimor për ç’donjë fushë (pa shpikur burime)', async () => {
+  const o = M.ocrParse(OCR_FIX, { engine: 'pdf-text', cid: 'c1' });
+  const rows = M.ocrReadBack(o, OCR_FIX);
+  const by = {}; rows.forEach(r => { by[r.k] = r });
+  for (const k of ['name', 'nipt', 'nr', 'date', 'total']) {
+    if (!by[k] || !by[k].value) throw new Error('vlera mungon: ' + k);
+    if (!by[k].src) throw new Error('pa rresht burimor: ' + k + ' · ' + (by[k] ? by[k].value : ''));
+    /* rreshti i raportuar DUHET të përmbajë vlerën (në formën e vet të tekstit, datës ose numrit) */
+    const fl = (x) => String(x == null ? '' : x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const dg = (x) => String(x == null ? '' : x).replace(/[^0-9]/g, '');
+    const ln = fl(by[k].src.line);
+    const hit = (fl(by[k].value).slice(0, 12) && ln.includes(fl(by[k].value).slice(0, 12)))
+      || (k === 'date' && ln.includes(fl(String(o.date).split('-').reverse().join('.'))))
+      || (ln.length && dg(by[k].value).length >= 5 && dg(by[k].src.line).includes(dg(by[k].value)));
+    if (!hit) throw new Error('rreshti s’përmban vlerën (' + k + '): ' + by[k].src.line.slice(0, 60) + ' ≠ ' + by[k].value);
+  }
+  const html = M.ocrReadHtml(o, OCR_FIX);
+  if (!/rreshti \d+/.test(html)) throw new Error('HTML pa numër rreshti');
+  if (!/class="ocr-read"/.test(html)) throw new Error('pa bledhun e lexuar');
+  const miss = rows.filter(r => r.miss).map(r => r.k);
+  if (miss.length && rows.filter(r => r.miss).every(r => /s’u lexua/.test(M.ocrReadHtml(o, OCR_FIX)) === false))
+    throw new Error('fusha bosh pa shënim');
+  return 'ok: ' + rows.length + ' fusha në panel · ' + rows.filter(r => r.src).length + ' me burim · ' +
+    miss.length + ' pa vlerë · «' + by.nr.src.line.slice(0, 30) + '…»';
+});
+
 await t('§18 formatet: foto/PDF lejohen, HEIC/TIFF dhe teksti i ngjitur jo', async () => {
   const ok = (n, t, s) => M.ocrOk({ name: n, type: t, size: s == null ? 90000 : s });
   if (ok('a.pdf', 'application/pdf') || ok('a.jpg', 'image/jpeg') || ok('a.png', 'image/png') || ok('a.webp', 'image/webp'))
@@ -218,6 +262,9 @@ await t('§18 mostra u fshi: asnjë SAMPLES / pickSample / tekst për t’u ngji
   if (typeof M.SAMPLES !== 'undefined' || typeof M.pickSample !== 'undefined') throw new Error('simboli i mostrës është ende i eksportuar');
   const h = M.vOCR();
   if (!/id="ocrFile"/.test(h) || !/capture="environment"/.test(h)) throw new Error('hyrja e fotos/kamerës mungon');
+  if (!/id="ocrFile"[^>]*style="display:none"/.test(h)) throw new Error('hyrja e skedarit të jetë e fshehur (butoni i madh e hap)');
+  if (!/id="ocrGo"[^>]*class=/.test(h) && !/class="btn primary ocr-go" id="ocrGo"/.test(h)) throw new Error('butoni i madh Lexo mungon');
+  if (!/id="ocrbar"/.test(h) || !/id="ocrbarpct"/.test(h)) throw new Error('shiriti i progresit mungon');
   if (!/Hidh këtu foton/.test(h)) throw new Error('drop-zone mungon');
   if (/<textarea/.test(h)) throw new Error('ka fushë teksti për t’u ngjitur në pamjen e skanimit');
   return 'ok: ' + h.length + ' kark pamje · 2 input file (skedar + kamerë) · 0 mostra · 0 textarea';
@@ -387,6 +434,20 @@ await t('§18 regjistrimi me total 0 ndalohet (s’shpiket vlera, kërkohet korr
   return 'ok: commit u ndal (total 0) · rruga „i papërpunuar” regjistron me raw=1';
 });
 
+await t('§18 provenanca e shumës zgjedh rreshtin me etiketë, jo atë të artikullit', async () => {
+  const txt = ['Faturë nr 9/2026', 'Data: 01.03.2026', 'Alba-Food sh.p.k.',
+    '1 Mall copë 100 1 416,00 1 416,00 S-VAT 20',
+    'Shuma totale pa TVSH 1 416,00', 'Shuma totale e TVSH-së 283,20', 'Shuma totale me TVSH 1 699,20'].join('\n');
+  const o = M.ocrParse(txt, { engine: 'pdf-text', cid: 'c1' });
+  const rows = {}; M.ocrReadBack(o, txt).forEach(r => { rows[r.k] = r });
+  if (!rows.total || !rows.total.src) throw new Error('pa burim për totalin');
+  if (rows.total.src.n !== 7) throw new Error('rreshti i totalit: ' + rows.total.src.n + ' («' + rows.total.src.line + '»)');
+  if (!rows.total_wo_vat.src || rows.total_wo_vat.src.n !== 5)
+    throw new Error('rreshti pa TVSH: ' + (rows.total_wo_vat.src ? rows.total_wo_vat.src.n + ' («' + rows.total_wo_vat.src.line + '»)' : '—'));
+  if (Math.abs(o.total - 1699.2) > 0.01 || Math.abs(o.total_wo_vat - 1416) > 0.01) throw new Error('shumat: ' + [o.total_wo_vat, o.total].join('/'));
+  return 'ok: total ← rreshti ' + rows.total.src.n + ' · pa TVSH ← rreshti ' + rows.total_wo_vat.src.n + ' (1 416,00 shfaqet edhe te rreshti 4)';
+});
+
 await t('§18 skedari lexohet me të njëjtën rrugë edhe pa rrjet: rruga e fazave dhe dedupimi njoftohen', async () => {
   const src = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const seg = src.slice(src.indexOf('§16 · SKANIMI I DOKUMENTEVE'), src.indexOf('/* ---------- Sinkronizim CIS'));
@@ -396,7 +457,8 @@ await t('§18 skedari lexohet me të njëjtën rrugë edhe pa rrjet: rruga e faz
   for (const banned of ['fetch(', 'XMLHttpRequest', 'Beamer', 'TODO', 'Math.random()', 'https://'])
     if (seg.includes(banned) && banned !== 'fetch(') throw new Error('§16 përmban: ' + banned);
   if (!/sbCall\('ocr-extract'/.test(seg)) throw new Error('rruga cloud s’është në §16');
-  const stages = (seg.match(/ocrStage\('([^']+)'\)/g) || []).map(x => x.split("'")[1]);
-  if (stages.length < 5) throw new Error('faza: ' + stages.join(','));
+  const stages = [...new Set(Array.from(seg.matchAll(/ocr(?:Stage\('|Prog(?:Step)?\()[^,]*,\s*'([^']*)'/g), m => m[1]))].filter(Boolean);
+  if (stages.length < 8) throw new Error('faza: ' + stages.length + ' (' + stages.slice(0, 6).join(', ') + ')');
+  if (!/logger:\s*\(m\)/.test(seg)) throw new Error('progresi i tesseract s’është i lidhur me shiritin');
   return 'ok: ' + (seg.length / 1024).toFixed(1) + ' KB logjikë lokale · ' + stages.length + ' faza (' + stages.slice(0, 4).join(' → ') + ' …) · 0 rete të parespektozuara';
 });

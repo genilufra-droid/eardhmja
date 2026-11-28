@@ -7,14 +7,14 @@ pranimeve, Bordi, eksportet xlsx/PDF, regjistrimi fiskal, zëri dhe thellimi i U
 
 | Sa | Vlera (e matur, jo e supozuar) |
 |---|---|
-| `index.html` | 634 700 kark · 643 706 bait · 7 406 rreshta · i vetmi skedar që kërkon shfletuesi për të punuar (plus `./assets/brand/*` për markën dhe `./assets/ocr/*` për motorët e skanerit) |
+| `index.html` | 643 390 kark · 652 547 bait · 7 533 rreshta · i vetmi skedar që kërkon shfletuesi për të punuar (plus `./assets/brand/*` për markën dhe `./assets/ocr/*` për motorët e skanerit) |
 | Motorët e skanerit | `assets/ocr/` · **9.5 MB · 7 skedarë** (pdf.js 20 KB + worker, tesseract.js + worker + core SIMD, `eng`/`sqi` të ngjeshur) + `PROVENANCE.txt` (versionet · sha256 · lejet Apache-2.0) · të vinçuar në depo, pa CDN |
 | `vendor/supabase-2.45.0.js` | 108 678 kark · UMD, `createClient` — SDK i vinçuar në repo, pa detyrim CDN |
 | `supabase/migrations/` | **12 skedarë**, të 12 zbatuar në instancën `uqwcccvhihwzegntoikj` (0011 = kohë-real · 0012 = pariteti me tregun) |
 | Struktura live | **22 tabela · 8 pamje · 1 matview · 51 politika · RLS aktive 22/22** · `documents` 37 kolona · publikimi kohë-real 14 tabela · Postgres 17.12 (introspektim me `information_schema`/`pg_policies`, §48) |
 | Prova e identitetit | `select * from public.rls_selftest()` → **45/45** (matje live para 0012); skeda ka tani **52 kontrolle** — grupi i ri `C1..C6` për arkën e ditës u verifikua me prober ekuivalentë live (`§48`) dhe `psql -f e rinxjeh të gjithë serinë` |
 | Demo live | 6 role (`manager`, `accountant`, `cashier`, `warehouse`, `marketing`, **`owner`**) · tabela e matur te §3 |
-| Suite e faqes | `node tests/proto-test.mjs` → **612 pika · 542 kaluan · 0 dështuan** (18 për hostimin, 24 për shtresën Supabase, 18 për paritetin me tregun §10: 15 në app + 3 në cloud; ~26 s, pa timeout-e të humbur) |
+| Suite e faqes | `node tests/proto-test.mjs` → **615 pika · 542 kaluan · 0 dështuan** (18 për hostimin, 24 për shtresën Supabase, 18 për paritetin me tregun §10: 15 në app + 3 në cloud; ~26 s, pa timeout-e të humbur) |
 | Multi-kompani | ndërruesi i sipërm merr emrat nga `companies` **nën RLS** · `node .build/scope-live.mjs` → **32/32** pohime me 5 përdorues realë (§3c, §3d) |
 | Automatizime | pamja 17: **12 rregulla** Ekonomist/Jurist/Magazinier me prag L1–L2 + shkrim në cloud (`sbPatch`) + gate «arka e ditës» · §3d, §48 |
 | Kohë-real | kanale private `autopilot:<companyId>` · **14/14** pohime mbi REST+WebSocket (`node .build/realtime-tenant.mjs`) · 2 kompani demo |
@@ -414,7 +414,9 @@ Brenda §16 **nuk ka asnjë deklaratë SQL** (`select…from`/`insert into`/`upd
 
 | Hapi | Realiteti i matur |
 |---|---|
-| Hyrja | drop-zone + buton «Zgjidh skedar» (`accept="image/*,application/pdf"`, + një hyrje me `capture="environment"` për kamerën); pranon **JPG · PNG · WEBP · GIF · BMP · PDF** deri në 14 MB; HEIC/TIFF/RAW refuzohen me mesazh («eksportoje si JPG ose PNG») — jo me vlera të rreme |
+| Hyrja | **një buton i madh** (`#ocrGo`) mbi drop-zone: pa skedar thotë „📷 Zgjidh foton ose PDF-në e faturës" (hap zgjedhësin), me skedar „▶ Lexo faturën". Pranon **JPG · PNG · WEBP · GIF · BMP · PDF** deri në 14 MB; HEIC/TIFF/RAW refuzohen me mesazh («eksportoje si JPG ose PNG») — jo me vlera të rreme. `Ctrl+V` për imazh të kopjuar; kamera (`capture="environment"`) te rreshti dytësor |
+| Progresi | shiriti `#ocrbar` + përqindja + etapa: të dhënat janë **hapat realë** — faqet e PDF-së (`lexohet faqja 4 / 5`) dhe `logger`-i i tesseract (ngarkimi i motorit, gjuhës eng+sqi, dy variantet e njohjes); shiriti s'kthehet mbrapsht (clamping) dhe `ocrReset()` e kthen në 0 |
+| «Ç'u lexua» | paneli i djathtë fillon me 11 rreshta (pala · NIPT · nr · data · 3 shumat · artikuj · IBAN · NSLF · NIVF) ku ç'do vlerë ka **rreshtin burimor**: `↳ rreshti 18 · «Numri i faturës 287/2026»`. Për shumat zgjidhet rreshti me etiketën (`Shuma totale me TVSH…`), jo rreshti i artikullit që rastësisht ka të njëjtin numër; fusha pa vlerë shkruan „s'u lexua" |
 | PDF | `pdf.js` lokal: nëse ka shtresë teksti, lexohet direkt (**~0.4 s**, pa OCR); nëse është foto brenda PDF-së, rasterizohet faqja + tesseract |
 | Foto | `tesseract.js` lokal me `eng+sqi` — **~6 s** për 150 dpi (1 241×1 754) |
 | Gjetja e fushave | vetëm nga teksti: emri/NIPT-i sipas seksionit (Furnitori mban, Klienti mohohet — NIPT-i yni `K94431401T` ndalon faturën vetë), nr + data brenda ±2 rreshtave, shumat nga rreshta me etiketat zyrtare DPT + parashkrimi |
@@ -439,12 +441,14 @@ Rrjeti: skanimi **nuk kërkon asnjë URL të jashtme** — referencat janë 7 li
 Prova fund-më-fund (Chromium, `python3 .build/scan-e2e.py`, e matura tani):
 
 ```
-PDF (5 faqe)  → pdf→text · ~0.4 s · ~4.4 k shkronja · 84 rreshta · name/nipt/num/date/wo/vat/tot/nslf/nivf ✓
+PDF (5 faqe)  → pdf→text · 371 ms · 4 415 shkronja · 84 rreshta · name/nipt/num/date/wo/vat/tot/nslf/nivf ✓
                 ∑ ✓ · conf 0.90 · low [iban] · 1 artikull (10 × 141,60 = 1 416,00) · 0 fusha të kuqe
-                regjistrimi HYRI → added 1 · status 'review' · extraction {sha 3072e76d32db, ms 358, ver 'v4'}
-Foto 150 dpi  → image→ocr · ~6 s · 2 152 shkronja · conf 0.45 · low [total,total_wo_vat,totals_arith]
-                f_wo/f_tot të kuq · klikimi i «Rregullo & regjistro» → REFUZOHET me mesazh · added 0
-rrjeti: 13 kërkesa lokale · 0 të JASHTME · 0 gabime faqeje · pamja 1 775 kark · 0 textarea
+                «Ç'u lexua» 11/11 me burim · progres 3 kampionë 0→52 % monoton ✓ · regjistrimi HYRI (added 1)
+Foto 150 dpi  → image→ocr · 5 824 ms · 1 505 shkronja · conf 0.45 · low [total,total_wo_vat,totals_arith]
+                «Ç'u lexua» 9/11 me burim · 5 pa vlerë (Pa TVSH · TVSH · Total · Artikuj · IBAN)
+                f_wo/f_tot të kuq · «Rregullo & regjistro» → REFUZOHET me mesazh · added 0
+                progres 45 kampionë 0→100 % me etapa reale (ngarkohet gjuha · lexohet teksti 1/2 · 2/2)
+pori i butonit: 2 hyrje file · 1 buton i madh · 0 textarea · 0 mostra · 14 kërkesa lokale · 0 të JASHTME · 0 gabime
 ```
 
 ---
@@ -452,7 +456,7 @@ rrjeti: 13 kërkesa lokale · 0 të JASHTME · 0 gabime faqeje · pamja 1 775 ka
 ## 4. Kontrolli (para çdo shtytjeje)
 
 ```bash
-node tests/proto-test.mjs                     # 612 pika (§12 + §13 + §14 + §16 skaneri + figura e Ninës)
+node tests/proto-test.mjs                     # 615 pika (§12 + §13 + §14 + §16 skaneri + figura e Ninës)
 node .build/pdf-geo-check.mjs                 # gjeometria e PDF-ve të modeleve: 6/6 pastër
 python3 .build/mknina.py --check                # figura e Ninës: 1:1 me .build/nina-avatar.png
 python3 .build/install-fiskmodels.py --check   # moduli §12 1:1 me .build/fiskmodels.js

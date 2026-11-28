@@ -1344,3 +1344,65 @@ vete (`fuser -k`) para se të nisë serverin.
 **E hapur**: `ocr-extract` s'është i deployuar (cloud zbret te lokalja); §16 s'është shtyrë online
 (faqja e publikuar ende te `a9a42a1`); tokeni GitHub duhet revokuar.
 
+## 57. §16 rruga e thjeshtuar: një buton i madh «Lexo» + progres bar + «Ç'u lexua» (28-11-2026)
+
+**Ç'u kërkua**: „thjesht hidh foto fatures dhe nje buton i madh lexo dhe te lexoj faturen me
+progres bar dhe te shfaqi cfare eshte lexuar” — pra pa dy butona të vegjël mbi drop-zone, pa
+log pa progres, pa rezultate të pakctuara. (U ripohua edhe urdhri që **sekretet s'duhet të
+dalë kurrë në faqe/depo**.)
+
+**Ç'bërë kodi** (gjithçka kalon nga `.build/ocr.js` + `.build/install-ocr.py`):
+
+- **Butoni i madh** `#ocrGo` (`button.ocr-go`, 16 px/`padding:16px`): pa skedar → hap zgjedhësin
+  e skedarit; me skedar → „▶ Lexo faturën" (dhe „përsëri" kur ka përfunduar). Hyrja `#ocrFile`
+  u bë `style="display:none"` — nuk ka më dy rreshta `Choose File` të shfaqur; kamera
+  (`capture="environment"`), „↻ Rishkano" dhe „✨ Saktësi maksimale (cloud)" u grupuan te
+  rreshti i vogël dytësor `.ocr-more` (të çaktivizuar kur s'ka skedar).
+- **Progres bar** `#ocrbar` + `#ocrbarpct` + etapa `#ocrstage`: `ocrProg(v, label)` merr vlera
+  0…1 nga **hapët realë** — `sha256 0.08 → faqja i/n (0.12…0.62) → përgatitja e imazhit → dy
+  variantet e tesseract → nxjerrja e fushave 0.86 → gati 1.00`. Progresi i tesseract vjen nga
+  `logger:` i `createWorker` (që më parë s'matosej) i cili përkthehet në shqip me
+  `OCR_TESS_LBL` (loading core / loading language traineddata / recognizing text …). Shiriti
+  **s'kthehet mbrapsht** (`Math.max` — hapat e ngarkimit të gjuhës vijnë jashtë rendit) dhe
+  `ocrReset()` e zero. `ocrProgStep(base, span, label)` hap dritaren e variantit.
+- **«Ç'u lexua»**: `ocrReadBack(o, text)` + `ocrReadHtml` — 11 rreshta (pala · NIPT · nr · data ·
+  pa TVSH · TVSH · total · artikuj · IBAN · NSLF · NIVF). Ç'do vlerë kërkohet tek teksti i
+  papërpunuar (`ocrFindLine`, normalizim pa hathe/majquska) dhe rreshti printohet
+  `↳ rreshti 18 · «Numri i faturës 287/2026»`; kur e njëjta numër shfaqet edhe te rreshti i
+  artikullit, preferohet rreshti me **etiketën** e fushës (`pa\s*tvsh`, `total|per\s*pagese`,
+  `tvsh|vat|iva`). Fusha pa vlerë shkruan „s'u lexua" + arsyeja („plotësoje te formulari" /
+  „lexohet vetëm nëse dokumenti e ka").
+- CSS: +13 rregulla (`.ocr-go`, `.ocr-bar`, `.ocr-progline`, `.ocr-more`, `.ocr-read*`);
+  instaluesi i fut **rregull sipas rregulli** (ajo që mungon), prandaj edhe faqet ekzistuese i
+  marrin pa prekër tjeter. SENTINELS 25 · NEGATIVES 9 (shtoi „hyrje e dukshme skedari" → 0).
+- `NEW_EXPORTS` +6 (`ocrProg`, `ocrProgStep`, `ocrRunNow`, `ocrReadBack`, `ocrReadHtml`,
+  `ocrFindLine`) dhe blloku i EXPORTS në `tests/proto-test.mjs` u bë **idempotent** (shto
+  vetëm simbolet që mungojnë — më parë ishte `if (EXPS_ANCHOR && !ocrParse)` që nuk
+  përseritej kurrë).
+
+**Matjet e radhës**: `index.html` **643 390 kark · 652 547 bait · 7 533 rreshta**
+(sha256 `5c7f3fd969633ceb…`); `proto-test` **615 · 615 ✓ · 0 ✗** (+3 pikë: shiriti i progresit
+me clip/reset, «Ç'u lexua» me burim për ç'do fushë, preferenca e rreshtit me etiketë);
+`install-ocr --check` „0 mostra · 7/7 motorë lokalë"; `pdf-geo-check` 6/6; `pages-sim`/
+`pages-export` 18 skedarë · 0 rrjedhje; `typecheck.sh` OK (u rinstaluam `pypdf 7.2.0` dhe
+`typescript` sepse mjedisit i ishin humbur paketat).
+
+**Prova reale në Chromium** — skripti u rishkrua si rrugë 8-hedhëse
+(`python3 .build/scan-e2e.py`, me bootstrap për `libnspr4` etj. sepse në sandbox s'ka root):
+gjendja bosh **1 buton i madh** (25 butona të dukshëm gjithsej, 0 `textarea`, 2 hyrje file) ·
+klikimi hap `file chooser` ✓ · PDF 371 ms · conf 0.90 · ∑ ✓ · 1 artikull · «Ç'u lexua» **11/11
+me burim** · `added 1` te përjashtimet · foto 5 824 ms me **45 kampionë progresi**
+(monoton ✓, etapa reale: „ngarkohet gjuha (eng+sqi)", „lexohet teksti (1/2 · rreshta)",
+„(2/2 · blloqe)") · «Ç'u lexua» 9/11, 5 pa vlerë · regjistrimi **refuzohet** (`added 0`) ·
+klikimi i butonit të madh me skedar gati e rithith pa regjistruar dy herë ·
+**14 kërkesa lokale · 0 të jashtme · 0 gabime faqeje** · 7 asetet `assets/ocr/*` u ngarkuan.
+Proof: `.build/proof/16-scan-{empty,progress,pdf,committed,photo,refused}.png`
+(`16-scan-progress.png` = shiriti në 46 % me „ngarkohet gjuha (eng+sqi)").
+
+**Pastërtia e sekreteve**: `grep -rlF "$TOKEN"` mbi `index.html assets supabase tests .build vendor`
+→ **0 skedarë**, `git log --all -S$TOKEN` → **0 commit-e**; dokumentet përmendin vetëm
+emrin e klasës (`ghp_…`), jo vlerën.
+
+**E hapur**: `ocr-extract` s'është i deployuar (cloud zbret te lokalja); IBAN s'ka fushë te
+Cilësimet; tokeni GitHub duhet revokuar pasi të mbyllet shtytja.
+

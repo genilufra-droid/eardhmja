@@ -40,6 +40,27 @@ CSS_NEW = (
     "  .ocr-drop img{max-width:100%;max-height:340px;border-radius:10px;border:1px solid var(--line);display:block;margin:0 auto}\n"
 )
 
+# rregullat e raundit të dytë: butoni i madh, shiriti i progresit, «Ç'u lexua»
+CSS_NEW2 = (
+    "  button.ocr-go{width:100%;padding:16px 18px;font-size:16px;font-weight:700;letter-spacing:.2px;"
+    "border-radius:14px;margin-top:12px}\n"
+    "  .ocr-bar{height:8px;border-radius:99px;background:#e6ebf1;overflow:hidden;margin-top:12px}\n"
+    "  .ocr-bar > i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent2),var(--accent));"
+    "transition:width .18s ease-out}\n"
+    "  .ocr-progline{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--muted);margin-top:7px}\n"
+    "  .ocr-progline b{color:var(--accent);font-variant-numeric:tabular-nums}\n"
+    "  .ocr-more{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}\n"
+    "  .ocr-read{display:grid;gap:6px;margin:0 0 10px}\n"
+    "  .ocr-read-row{display:grid;grid-template-columns:104px 1fr;gap:1px 10px;padding:7px 10px;"
+    "border:1px solid var(--line);border-radius:10px;background:#fff}\n"
+    "  .ocr-read-row .k{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);align-self:center}\n"
+    "  .ocr-read-row .v{font-weight:600;font-size:13px;word-break:break-word}\n"
+    "  .ocr-read-row .src{grid-column:2;font-size:11px;color:var(--muted);word-break:break-word}\n"
+    "  .ocr-read-row.miss{border-color:#f0c9c9;background:#fff8f8}\n"
+    "  .ocr-read-row.miss .v{color:var(--bad);font-weight:600}\n"
+)
+CSS_RULES = CSS_NEW + CSS_NEW2
+
 VIEW_OLD = "{id:'ocr',label:'📷 Skanim OCR'}"
 VIEW_NEW = "{id:'ocr',label:'📷 Skanim & hyrje'}"
 
@@ -50,7 +71,8 @@ NEW_EXPORTS = [
     "ocrTessImage", "ocrImgToCanvas", "ocrReadPdf", "ocrReadImageCanvas", "ocrGray", "ocrStretch",
     "ocrOtsu", "ocrBin", "ocrDeskewAngle", "ocrRotate", "ocrScoreText", "ocrScoreLine", "ocrParse",
     "ocrItemsCol", "ocrIbanOk", "ocrDate", "ocrNum0", "ocrNums", "ocrMoneyAt", "ocrCur",
-    "ocrHandle", "ocrReset", "ocrStage", "ocrLog", "ocrRetry", "ocrDropFile", "ocrFields",
+    "ocrHandle", "ocrReset", "ocrStage", "ocrLog", "ocrProg", "ocrProgStep", "ocrRunNow",
+    "ocrReadBack", "ocrReadHtml", "ocrFindLine", "ocrRetry", "ocrDropFile", "ocrFields",
     "ocrCommit", "ocrSave", "ocrLocalHit", "ocrCloud",
 ]
 EXPS_ANCHOR = "fiskTokenFor, fiskFileName };"
@@ -98,6 +120,10 @@ SENTINELS = [
     ("referenca e RENDERERS", "ocr:vOCR", 1),
     ("Ctrl+V", "document.addEventListener('paste'", 1),
     ("CSS i drop-zone", ".ocr-drop.over", 1),
+    ("butoni i madh Lexo", 'id="ocrGo"', 1),
+    ("shiriti i progresit", 'id="ocrbar"', 1),
+    ("bledhu i progresit", ".ocr-bar{", 1),
+    ("«Ç'u lexua»", 'class="ocr-read"', 1),
     ("etiketa e anës", VIEW_NEW, 1),
 ]
 # gjërat që nuk duhet të ketë MËS në faqe
@@ -110,6 +136,7 @@ NEGATIVES = [
     ("ngarkesë mostre", "Duke ngarkuar mostrën"),
     ("state i vjetër", "let ocr={step"),
     ("rutë e vjetër", "OCR_ASSET"),
+    ("hyrje e dukshme skedari", 'id="ocrFile" accept="image/*,application/pdf" class="small"'),
 ]
 
 
@@ -200,12 +227,13 @@ def apply_patches():
         app = app[:i] + mod + "\n\n" + app[j:]
         changed.append("§16: %d kark simulimi → %d kark logjikë reale" % (len(removed), len(mod)))
 
-    # 2) CSS i drop-zone-it
-    if ".ocr-drop.over" not in app:
+    # 2) CSS i drop-zone-it / progresit / «Ç'u lexua» — rregull sipas rregulli
+    missing = [ln for ln in CSS_RULES.split("\n") if ln.strip() and ln.rstrip("\n") not in app]
+    if missing:
         if counts(app, CSS_ANCHOR) != 1:
             sys.exit("SPËRMA: anchori i CSS s'është unik (%d)" % counts(app, CSS_ANCHOR))
-        app = app.replace(CSS_ANCHOR, CSS_ANCHOR + CSS_NEW, 1)
-        changed.append("CSS: +5 rregulla për .ocr-drop")
+        app = app.replace(CSS_ANCHOR, CSS_ANCHOR + "\n".join(missing).rstrip() + "\n", 1)
+        changed.append("CSS: +%d rregulla (drop-zone · buton i madh · progres · «Ç'u lexua»)" % len(missing))
 
     # 3) etiketa e anës (nuk është më „OCR” si motor i brendshëm, është skanim)
     if counts(app, VIEW_OLD) == 1:
@@ -219,9 +247,18 @@ def apply_patches():
                     ", mob, ocr, inboxFilter": ", mob, inboxFilter"}   # `mob`/`inboxFilter` jetojnë; `ocr` (state i vjetër) jo
             tests = tests.replace(dead, keep.get(dead, ","), 1)
             changed.append("tests: EXPORTS − %s" % dead.strip(','))
-    if EXPS_ANCHOR in tests and "ocrParse" not in tests:
-        tests = tests.replace(EXPS_ANCHOR, "fiskTokenFor, fiskFileName, " + ", ".join(NEW_EXPORTS) + " };", 1)
-        changed.append("tests: EXPORTS + %d simbole të §16" % len(NEW_EXPORTS))
+    # simbolet e §16 që testi duhet t'i sjellë në scope — idempotent (shto vetëm ato që mungojnë)
+    mm = re.search(r'(const EXPORTS = `)([^`]*)(`)', tests)
+    if not mm:
+        sys.exit("SPËRMA: const EXPORTS s'u gjet në tests/proto-test.mjs")
+    body = mm.group(2)
+    miss = [x for x in NEW_EXPORTS
+            if not re.search(r'(?<![A-Za-z0-9_$])' + re.escape(x) + r'(?![A-Za-z0-9_$])', body)]
+    if miss:
+        nb = re.sub(r'\s*\};\s*$', '', body.rstrip())
+        nb = nb + ", " + ", ".join(miss) + " };\n"
+        tests = tests[:mm.start(2)] + nb + tests[mm.end(2):]
+        changed.append("tests: EXPORTS + %d simbole të §16 (%s)" % (len(miss), ", ".join(miss[:6])))
     if OLD_TESTS in tests:
         tests = tests.replace(OLD_TESTS, OLD_TESTS_NEW, 1)
         changed.append("tests: 2 testet e simulimit u zëvendësuan me shënim")
