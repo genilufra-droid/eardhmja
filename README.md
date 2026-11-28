@@ -314,7 +314,15 @@ shtesë, as numra të rishkruar, as CSS që përpiqet të rregullojë layout-in 
   `afterprint` e çliron);
 * QR-at sjellin faqen 4: me IBAN të vendosur te Cilësimet delën **dy** kode (verifikimi +
   pagesa, si në mostër), pa IBAN vetëm ai i verifikimit dhe shkruhet hapur pse mungon;
-* `Esc` e mbyll; shiriti `🖨 Printo · ⬇ PDF i të njëjtit model · ✕ Mbyll` është `.noprint`.
+* `Esc` e mbyll; shiriti `🖨 Printo · ⬇ PDF · ✕ Mbyll` është `.noprint` dhe mban edhe
+  **ndërruesin e modelit** (`Vetëfaturim DPT · Faturë elektronike`, `fiskModelShort`) — pra modeli
+  ndryshohet aty ku shihet fleta, jo në modalin e dokumentit;
+* **modali i dokumentit është i qetë (§15c)**: një buton `🖨 Fatura · print / PDF`
+  (`fiskPrint(id)` → modeli i konfiguruar te Cilësimet), `📲 Dërgo në WhatsApp`, `✎ Redakto`,
+  `Mbyll`, plus `⋯ Më shumë` (`<details>` + CSS `fiskUiStyle`, pa biblioteka) ku jetojnë
+  `↩ Notë Krediti` · `↪ Notë Debiti` · `⬇ PDF i modelit` · `📄 Fatura si PDF` · `🔗 Kopjo linkun` ·
+  `🖨 Printo pamjen`; kur dokumenta është `review` shtohen `Refuzo` · `✓ Konfirmo & regjistro`.
+  Asnjë veprim s'u hoq — nuk ka më dy butona të njëjtin model (12 elemente → 4 + ⋯);
   Poronia e tij te testet: `fiskPrint('<id>','selfcare'|'efature')`.
 
 ## 3f. Nina — asistentja në cepin e poshtëm (§13, sjellje si Nina e Nitro)

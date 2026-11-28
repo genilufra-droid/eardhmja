@@ -324,20 +324,60 @@ sub("""    <div class="mini muted" style="margin-top:8px\">Kërkesa: <span class
     """    <div class="mini muted" style="margin-top:8px">Fatura tatimore (shitje DHE blerje) printohet gjithmonë me njërën nga dy formatet zyrtare: <span class="mono">vetëfaturim DPT</span> — kreu i qendërzuar, dy QR (pagesa + fiskalizim), blloku SHITËSI/BLERËSI/pagesa, tabela 8-shtyllëshe, PA TVSH/TVSH/TOTALI PER TU PAGUAR/TOTALI ALL, Kodi TVSH-së, Shënimet, nënshkrimet; ose <span class="mono">platforma elektronike</span> — EN 16931 me kodin e llojit (388/381/383), INFORMACIONE TË FATURËS, ARTIKUJT 11-shtyllësh, SHPËRNDARJA E TVSH-SË, INFORMACIONI I PAGESËS dhe kokëhilën DPT/AKSHI. Të dyja lexohen vetëm nga dokumenti: NSLF = <span class="mono">iic</span>, NIVF = <span class="mono">fic</span>, asnjë numër nuk ri-llogaritet. Butonat janë te dritarja e dokumentit.</div>
     <div class="mini muted" style="margin-top:8px">Kërkesa: <span class="mono">POST {base}/fiscalisation-service/v1/invoice/pdf</span>""", 1, 'cilësimet:shpjegim')
 
-sub("""    <button class="btn sm" onclick="pdfInvoice('${d.id}')">📄 Fatura si PDF</button>""",
-    """    <button class="btn sm" title="Printo faturën me modelin zyrtar të DPT-së (vetëfaturim: dy QR, SHITËSI/BLERËSI, TOTALI ALL)" onclick="fiskPdf('${d.id}','selfcare')"> Faturë Tatimore</button>
-    <button class="btn sm" title="Printo faturën si Faturë Elektronike e Platformës Qendrore (EN 16931)" onclick="fiskPdf('${d.id}','efature')">🖨 Faturë Elektronike (platforma)</button>
-    <button class="btn sm" onclick="pdfInvoice('${d.id}')">📄 Fatura si PDF</button>""", 1, 'showDoc:butonat')
+# (hiqet) showDoc:butonat — zëvendësohet me showDoc:fleta më poshtë, një buton i vetëm
 
 # ── §15b · print i pastër: butonat e dokumentit hapin FLETËN e modelit (jo pamjen e app-it) ──
 sub("""    + `<button class="icob" title="Printo" onclick="showDoc('${d.id}');printNow('modal')">🖨</button>`""",
     """    + `<button class="icob" title="Printo faturën sipas modelit (faqe A4 pa menu, pa butona)" onclick="fiskPrint('${d.id}')">🖨</button>`""",
     1, 'print:filiza')
 
-_q = "'"
-for _mm in ('selfcare', 'efature'):
-    sub('" onclick="fiskPdf(' + _q + '${d.id}' + _q + ',' + _q + _mm + _q + ')"',
-        '" onclick="fiskPrint(' + _q + '${d.id}' + _q + ',' + _q + _mm + _q + ')"', 1, 'print:modal-' + _mm)
+# (hiqet) print:modal-selfcare/efature — modali ka një buton të vetëm (showDoc:fleta)
+
+# ── §15c · modal i qetë: NJË buton veprimi për faturën, të tjerat në «Më shumë» ──
+# Rajoni zëvendësohet i tërë (idempotent): funksionon si me kodin e vjetër (12 butona,
+# dyfishim modeli) ashtu me këtë. Asnjë veprim s'humbet — shkojnë te dropdown-i.
+_NEWFOOT = """  <div class="flex dof" style="margin-top:14px;justify-content:flex-end">
+    <button class="btn sm primary" title="Hap fletën A4 të modelit zyrtar — print i pastër (pa butona); PDF i së njëjtës fletë dhe ndërrimi i modelit janë aty" onclick="fiskPrint('${d.id}')">🖨 Fatura · print / PDF</button>
+    <a class="btn sm" target="_blank" rel="noopener" href="${waHref(d)}" onclick="waMark('${d.id}','${waEsc(d.counterparty.name)}')">📲 Dërgo në WhatsApp</a>${(S.waSent||{})[d.id]?`<span class="mini muted">hapur ${S.waSent[d.id]}</span>`:''}
+    <button class="btn sm ghost" title="Ndrysho vlerat e dokumentit" onclick="openManual('${d.id}')">✎ Redakto</button>
+    ${d.status==='review'?`<button class="btn danger" onclick="decide('${d.id}','rejected')">Refuzo</button><button class="btn sm primary" onclick="decide('${d.id}','posted')">✓ Konfirmo &amp; regjistro</button>`:''}
+    <details class="more"><summary title="Veprime të rralla">⋯ Më shumë</summary><div class="more-pop">
+      ${d.status==='posted'&&!d.corr_of?`<button class="btn sm" title="DPT: fatura duhet të jetë fiskalizuar para korrigjimit" onclick="corrDoc('${d.id}','nk')">↩ Notë Krediti</button><button class="btn sm" onclick="corrDoc('${d.id}','nd')">↪ Notë Debiti</button>`:''}
+      ${d.kind==='sale'&&!d.paid?`<button class="btn sm" title="terminali s ktheu përgjigje" onclick="payUnknown('${d.id}')">? Pagesë e panjohur</button>`:''}
+      ${d.pay_state==='unknown'?`<button class="btn sm" title="terminali konfirmoi pagesën" onclick="payKnown('${d.id}')">✓ Konfirmo nga terminali</button>`:''}
+      <button class="btn sm" title="Shkarko PDF-në e fletës zyrtare pa e hapur në ekran" onclick="fiskPdf('${d.id}')">⬇ PDF i modelit</button>
+      <button class="btn sm" title="Paraqitja e brendshme e dokumentit (jo formulari zyrtar i DPT-së)" onclick="pdfInvoice('${d.id}')">📄 Fatura si PDF</button>
+      <button class="btn sm" title="Kopjo linkun e këtij dokumenti (hap faturën me nyjën #doc=ID)" onclick="copyDocLink('${d.id}')">🔗 Kopjo linkun</button>
+      <button class="btn sm" title="Printo vetë dritaren e dokumentit, jo fletën zyrtare A4" onclick="printNow('modal')">🖨 Printo pamjen</button>
+    </div></details>
+    <button class="btn" onclick="closeModal()">Mbyll</button></div>"""
+_OLD_A = '  <div class="flex" style="margin-top:14px;justify-content:flex-end">'
+_NEW_A = '  <div class="flex dof" style="margin-top:14px;justify-content:flex-end">'
+_END = 'Mbyll</button></div>'
+_sd = s.find('function showDoc(id){')
+if _sd < 0:
+    ops.append('SHOWDOC: funksioni showDoc s’u gjet — Ndreqse')
+_sd_end = s.find('\nfunction ', _sd + 10) if _sd >= 0 else -1
+_i = -1
+if _sd >= 0:
+    for _anc in (_OLD_A, _NEW_A):
+        _k = s.find(_anc, _sd, _sd_end if _sd_end > 0 else None)
+        if _k >= 0:
+            _i = _k
+            break
+if _i >= 0:
+    _j = s.find(_END, _i)
+    if _j > _i:
+        _j += len(_END)
+        if s[_i:_j] != _NEWFOOT:
+            s = s[:_i] + _NEWFOOT + s[_j:]
+            ops.append('showDoc:fleta')
+        else:
+            ops.append('tashmë: showDoc:fleta')
+    else:
+        ops.append('SHOWDOC: fundi i rajonit s’u gjet — Ndreqse')
+else:
+    ops.append('SHOWDOC: fillimi i raferit s’u gjet — Ndreqse')
 
 sub("    body.print-mode .card{border:none;box-shadow:none;padding:0;margin:0 0 10px}",
     "    body.print-mode .card{border:none;box-shadow:none;padding:0;margin:0 0 10px}\n"
@@ -361,9 +401,14 @@ sub("    .icob,.nina-mini,.nina-quick,.nina-bar,.nina-fab,.nina-panel,.actions,.
     "    .icob,.nina-mini,.nina-quick,.nina-bar,.nina-fab,.nina-panel,.actions,.noprint,#sbGate{display:none!important}\n"
     "    button,select,input[type=file]{display:none!important} @page{margin:12mm}", 1, 'print:pa-kontrolle')
 
-SENTINELS = ['function pdfWrap', '/*FISKPDF2*/', '<span>Modeli zyrtar i faturës</span>',
-             "fiskPrint('${d.id}','selfcare')", "fiskPrint('${d.id}','efature')",
-             'printohet gjithmonë me njërën nga dy formatet zyrtare', 'bytes = pdfFiskModel(d)',
+SENTINELS = ['function pdfWrap',
+             '<div class="flex dof" style="margin-top:14px;justify-content:flex-end">',
+             '⋯ Më shumë', '🖨 Fatura · print / PDF', 'const FISK_UI_CSS', '.fp-sw button.on',
+             'function fiskModelShort(m)', "FISK_MODEL_SHORT = { selfcare: 'Vetëfaturim DPT'",
+             '.more .more-pop{position:absolute;right:0;bottom:calc(100% + 6px);z-index:30;width:max-content',
+             '<span class="fp-sw" title="Modeli zyrtar">',
+             'function fiskDocInModal()', '/*FISKPDF2*/', '<span>Modeli zyrtar i faturës</span>',
+                          'printohet gjithmonë me njërën nga dy formatet zyrtare', 'bytes = pdfFiskModel(d)',
              "it.k === 'trow2'", 'pdfWrap(s0, max, size, bold)', "const gw = it.k === 'cols' ? 8",
              "it.hl ? (it.hl[i] || [String(c)])", "sect('INFORMACIONE T\u00cb FATUR\u00cbS')",
              "if (it.k === 'page') { if (cur.length) newPage(); continue }", "rows2: it.rows.map",

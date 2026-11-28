@@ -252,7 +252,7 @@ await t('CILËSIMET §12: modeli i paracaktuar + ID-të DPT ndikojnë në të pr
 await t('UI §12: select i modelit + fushat DPT te cilësimet, dy butona te dokumenti, WhatsApp përdor modelin', () => {
   const src = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const need = ['<span>Modeli zyrtar i faturës</span>', 'onchange="fiskModelSet(this.value)"', 'FISK_MODELS.map(t=>`<option',
-    "onchange=\"fiskIdSet(FISK_SET_CO(),'${k}',this.value)\"", "onclick=\"fiskPrint('${d.id}','selfcare')\"", "onclick=\"fiskPrint('${d.id}','efature')\"",
+    "onchange=\"fiskIdSet(FISK_SET_CO(),'${k}',this.value)\"",
     "onclick=\"fiskPrint('${d.id}')\"", 'onclick="pdfInvoice(', 'body.print-mode .icob,body.print-mode .btn',
     'bytes = pdfFiskModel(d)', 'paraqitje vendase · modeli', 'printohet gjithmonë me njërën nga dy formatet zyrtare'];
   const miss = need.filter(x => !src.includes(x));
@@ -264,6 +264,36 @@ await t('UI §12: select i modelit + fushat DPT te cilësimet, dy butona te doku
   const last = (S.audit || [])[0] || {};
   if (!/vetëfaturim/.test(String(last.what || ''))) throw new Error('audit pa shënimin e modelit: ' + JSON.stringify(last).slice(0, 80));
   return 'ok: ' + need.length + ' grepime · fiskPdf ' + n + ' B · audit «' + String(last.what).slice(0, 44) + '…»';
+});
+
+await t('§15c modali i dokumentit: NJË buton fature + «Më shumë», pa dyfishime modeli', () => {
+  const src = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const i = src.indexOf('function showDoc(id){');
+  if (i < 0) throw new Error('showDoc nuk u gjet');
+  const a = src.indexOf('<div class="flex dof" style="margin-top:14px', i);
+  const j = src.indexOf('\nfunction ', i + 10);
+  if (a < 0 || a > j) throw new Error('rreshti i veprimeve s’u gjet brenda showDoc');
+  const foot = src.slice(a, src.indexOf('</div>`', a) > 0 ? src.indexOf('Mbyll</button></div>', a) + 20 : j);
+  for (const gone of ['Faturë Tatimore', 'Faturë Elektronike (platforma)', "fiskPrint('${d.id}','selfcare')", "fiskPrint('${d.id}','efature')"]) {
+    if (foot.includes(gone)) throw new Error('ka ende dyfishim: ' + gone);
+  }
+  if (!foot.includes('onclick="fiskPrint(\'${d.id}\')"')) throw new Error('mungon butoni i vetëm i fletës');
+  const cut = foot.indexOf('<details class="more"');
+  if (cut < 0) throw new Error('«Më shumë» mungon');
+  const nMain = (foot.slice(0, cut).match(/<button|<a class/g) || []).length;
+  const nMore = (foot.slice(cut).match(/<button/g) || []).length;
+  if (nMain > 5) throw new Error('shumë butona kryesorë: ' + nMain);
+  if (nMore < 4) throw new Error('në «Më shumë» ka ' + nMore + ' veprime (duhen ≥4)');
+  for (const keep of ["corrDoc('${d.id}','nk')", "corrDoc('${d.id}','nd')", "payUnknown('${d.id}')", "payKnown('${d.id}')",
+    "copyDocLink('${d.id}')", "pdfInvoice('${d.id}')", "printNow('modal')", "fiskPdf('${d.id}')", "openManual('${d.id}')"]) {
+    if (!foot.includes(keep)) throw new Error('veprim u humb: ' + keep);
+  }
+  if (!/id="modal"|closeModal\(\)\)">Mbyll/.test(src)) throw new Error('Mbyll u preka');
+  if (!src.includes('<span class="fp-sw" title="Modeli zyrtar">')) throw new Error('ndërruesi i modelit mungon në shiritin e fletës');
+  if (!src.includes('.fp-sw button.on')) throw new Error('stili i ndërruesit mungon');
+  if (!src.includes("getElementById('fiskUiStyle')")) throw new Error('CSS i modalit (fiskUiStyle) nuk injektohet');
+  if (!/fiskRender\(cur\.id, cur\.model \|\| ''\)|fiskRender\(cur\.id, cur\.model\)/.test(src)) throw new Error('beforeprint s’përdor modelin e lexuar nga modali');
+  return 'ok: ' + nMain + ' butona kryesorë + ⋯ Më shumë (' + nMore + ' veprime) · 0 dyfishime · ndërrues modeli te fleta';
 });
 
 await t('MOTORRI PDF: pdfWrap + cols me dy QR + tabela me qeliza dhe tema shumë-rreshtore', () => {

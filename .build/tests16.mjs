@@ -129,7 +129,7 @@ await t('NINA anglisht: përgjigjet ngjallen nga e njëjta të dhënë (lateList
 await t('§15b Ctrl+P direkt nga dokumenti → fleta A4 (beforeprint/afterprint) · print pa butona', () => {
   const src = f16app;
   const need = ["window.addEventListener('beforeprint'", "window.addEventListener('afterprint'",
-                "m.classList.contains('show')", 'modalEfature|modalSelfcare|fiskPrint', 'let FISK_AUTO = null;',
+                "m.classList.contains('show')", 'fiskPrint|fiskPdf', 'fiskPrint|modalEfature|modalSelfcare', 'let FISK_AUTO = null;',
                 'function fiskRender(id, model) {', '.fp-page:last-child{page-break-after:auto',
                 'button,select,input[type=file]{display:none!important}'];
   const miss = need.filter(x => !src.includes(x));
@@ -137,6 +137,7 @@ await t('§15b Ctrl+P direkt nga dokumenti → fleta A4 (beforeprint/afterprint)
   if (!/beforeprint[ -ÿ]{0,340}fiskRender\(cur\.id, cur\.model\)/.test(src)) throw new Error('beforeprint s’e thërret fiskRender');
   if (!/afterprint[ -ÿ]{0,220}fiskPrintClose\(\)/.test(src)) throw new Error('afterprint s’e çlirës fletën');
   if (/fiskPrintHtml[\s\S]{0,80}<button/.test(src)) throw new Error('fleta përmban butona');
+  if (!/onclick="fiskPrint\(\'\$\{d\.id\}\'\)"/.test(src)) throw new Error('modali s’ka butonin e vetëm të fletës');
   return 'ok: Ctrl+P → fletë A4 · afterprint → pësëritet · 0 kontrolle nër print';
 });
 

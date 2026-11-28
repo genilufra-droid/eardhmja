@@ -353,6 +353,9 @@ function fiskPdf(id, model, ev) {
    panelin e asistentes, derën e hyrjes) me `body>*:not(#fiskPrint){display:none}` — prandaj në
    preview nuk shfaqet asnjë buton. QR vizatohet si SVG nga i njëjti `qrEncode` (asnjë figurë e
    jashtme, asnjë URL). `fiskPrintHtml` është i pastër (kthen varg) që të matet edhe pa shfletues.  */
+/* Etiketa e shkurtër për ndërruesin e modelit (te shiriti i fletës); e gjata mbetet te titulli */
+const FISK_MODEL_SHORT = { selfcare: 'Vetëfaturim DPT', efature: 'Faturë elektronike', udhezim: 'Udhëzimi 16/2020' };
+function fiskModelShort(m) { const k = String(m || ''); return FISK_MODEL_SHORT[k] || (fiskModelLabel ? fiskModelLabel(k) : k); }
 const FISK_PRINT_CSS = `
 #fiskPrint{display:none}
 body.fp-on #fiskPrint{display:block;position:fixed;inset:0;z-index:10003;overflow:auto;background:#e6ebf1;
@@ -363,6 +366,9 @@ body.fp-on #fiskPrint{display:block;position:fixed;inset:0;z-index:10003;overflo
 .fp-bar span{font-size:11.5px;color:#66717f;margin-right:auto}
 .fp-bar button{border:1px solid #e3e8ee;background:#fff;border-radius:9px;padding:6px 11px;font-size:12.5px;cursor:pointer;font-family:inherit}
 .fp-bar button.p{background:#0f766e;border-color:transparent;color:#fff;font-weight:700}
+.fp-sw{display:inline-flex;gap:3px;background:#f1f5f9;border-radius:10px;padding:2px}
+.fp-sw button{border:0!important;background:transparent;padding:5px 9px;font-size:11.5px;color:#4b5563;box-shadow:none}
+.fp-sw button.on{background:#fff;color:#0f766e;font-weight:700;box-shadow:0 1px 3px rgba(16,24,40,.14)}
 .fp-page{position:relative;width:210mm;min-height:296mm;box-sizing:border-box;background:#fff;
   margin:0 auto 14px;padding:14mm 13mm 18mm;box-shadow:0 10px 26px rgba(16,24,40,.16);font-size:8.4pt;line-height:1.42}
 .fp-h1{font-weight:800;margin:0 0 2pt;letter-spacing:.01em}
@@ -499,11 +505,14 @@ function fiskPrintHtml(d, model) {
     + foot.map((ln, li) => '<div>' + fiskPrintEsc(ln) + (li === foot.length - 1 ? ' · faqja ' + (i + 1) + '/' + pages.length : '') + '</div>').join('')
     + '</div>' : '') + '</div>').join('');
   const lbl = fiskModelLabel(m);
-  return '<div class="fp-bar"><b>Printo · ' + fiskPrintEsc(lbl) + '</b>'
-    + '<span>' + fiskPrintEsc(d.inv_num || d.id) + ' · ' + pages.length + ' faqe A4 · pa menu, pa butona, pa panelin e asisten'
-    + 'tes</span>'
+  const sw = ['selfcare', 'efature'].map(x => '<button type="button" class="' + (x === m ? 'on' : '')
+    + '" title="' + fiskPrintEsc(fiskModelLabel(x)) + ' — rishkruaj fletën me këtë model" onclick="fiskPrint(\''
+    + d.id + '\',\'' + x + '\')">' + fiskPrintEsc(fiskModelShort(x)) + '</button>').join('');
+  return '<div class="fp-bar"><b>' + fiskPrintEsc(lbl) + '</b>'
+    + '<span>' + fiskPrintEsc(d.inv_num || d.id) + ' · ' + pages.length + ' faqe A4 · print i pastër, pa butona</span>'
+    + '<span class="fp-sw" title="Modeli zyrtar">' + sw + '</span>'
     + '<button class="p" type="button" onclick="fiskPrintGo()">🖨 Printo</button>'
-    + '<button type="button" onclick="fiskPdf(\'' + d.id + '\',\'' + m + '\')">⬇ PDF i të njëjtit model</button>'
+    + '<button type="button" onclick="fiskPdf(\'' + d.id + '\',\'' + m + '\')">⬇ PDF</button>'
     + '<button type="button" onclick="fiskPrintClose()">✕ Mbyll</button></div>' + body;
 }
 function fiskRender(id, model) {
@@ -556,6 +565,29 @@ try { if (typeof document !== 'undefined' && document.addEventListener) document
 /* Ctrl+P ose „Print“ e menysë së shfletuesit, pa prekur butonin e fletës: nës dokumenti
    është i hapur në modal, printohet e njëjta fletë A4 (pa butona, pa panelin e aplikacionit),
    dhe sapo mbyshet dialogu i printimit fleta ështohet vetë. */
+/* ── veglat e modalit të dokumentit: një buton kryesor + «Më shumë» (pa biblioteka, pa rrjet) ── */
+const FISK_UI_CSS = `.dof{flex-wrap:wrap;gap:6px}
+.more{position:relative;display:inline-flex}
+.more>summary{list-style:none;cursor:pointer;font-size:12.5px;padding:6px 11px;border:1px solid #e3e8ee;
+  border-radius:9px;background:#fff;color:#4b5563;font-family:inherit;line-height:1.3}
+.more>summary::-webkit-details-marker{display:none}
+.more[open]>summary{background:#f1f5f9;color:#0f766e;font-weight:700}
+.more .more-pop{position:absolute;right:0;bottom:calc(100% + 6px);z-index:30;width:max-content;display:flex;flex-wrap:wrap;
+  gap:6px;justify-content:flex-end;max-width:min(430px,74vw);background:#fff;border:1px solid #e3e8ee;
+  border-radius:12px;padding:8px;box-shadow:0 10px 26px rgba(16,24,40,.14)}
+.more .more-pop .btn{font-size:11.5px;padding:5px 9px}`;
+try { if (typeof document !== 'undefined' && document.head && document.createElement && !document.getElementById('fiskUiStyle')) {
+  const __ui = document.createElement('style'); __ui.id = 'fiskUiStyle'; __ui.textContent = FISK_UI_CSS;
+  document.head.appendChild(__ui);
+} } catch (e) { }
+/* veprimi zgjedhur nga «Më shumë» e mbyll listën (render-i i ri e mbyll vetë) */
+try { if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('click', e => {
+  const el = e && e.target && e.target.closest ? e.target.closest('.more-pop .btn, .more-pop a') : null;
+  if (!el) return;
+  const dt = el.closest('details');
+  if (dt && typeof setTimeout === 'function') setTimeout(() => { dt.open = false }, 12);
+}, true) } catch (e) { }
+
 let FISK_AUTO = null;
 function fiskDocInModal() {
   if (typeof document === 'undefined' || !document.getElementById) return null;
@@ -563,9 +595,11 @@ function fiskDocInModal() {
   if (!m || !m.classList || !m.classList.contains('show')) return null;
   const box = document.getElementById('modalBox');
   const html = box ? String(box.innerHTML) : '';
-  const hit = /(?:modalEfature|modalSelfcare|fiskPrint)\('([^']{1,40})'/.exec(html);
+  let hit = /(?:fiskPrint|fiskPdf)\('([^']{1,40})'\s*,\s*'(selfcare|efature)'/.exec(html);
+  if (hit) return { id: hit[1], model: hit[2] };
+  hit = /(?:fiskPrint|modalEfature|modalSelfcare)\('([^']{1,40})'/.exec(html);
   if (!hit) return null;
-  return { id: hit[1], model: /modalSelfcare\('/.test(html) ? 'selfcare' : 'efature' };
+  return { id: hit[1], model: /modalSelfcare\('/.test(html) ? 'selfcare' : '' };
 }
 try { if (typeof window !== 'undefined' && window.addEventListener) {
   window.addEventListener('beforeprint', () => {

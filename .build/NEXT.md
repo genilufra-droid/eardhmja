@@ -1,4 +1,4 @@
-# Gjendja pas §15b + NINË dygjuhëshe live (28-11-2026) — **e pamaturuar në Pages**
+# Gjendja pas §15b + §15c + NINË dygjuhëshe live (28-11-2026)
 
 ## E mbyllur dhe e matur këtë raund
 - **§15b · FLETA E PRINTIMIT** — ekrani = printimi = PDF-ja. `#fiskPrint` + `FISK_PRINT_CSS`
@@ -14,8 +14,8 @@
   (`ninaCmdSay`) + butonin e veprimit me etiketën sipas gjuhës; EN ndërtuar amtare me `ninaAskEn`
   (mbi `lateList`/`sums`/`scopeDocs`); `ninaGl` me kufij `\p{L}` (`giu`); live me
   `SpeechRecognition` + ringjallje automatike të dëgjimit (`ninaAfterReply`).
-- `.build/fiskmodels.js` **38 593 kark** · `.build/nina.js` **60 684 kark** · `index.html`
-  **585 475 kark · 593 503 bait · 6 548 rreshta**. `node --check` OK · `proto-test`
+- `.build/fiskmodels.js` **41 329 kark** · `.build/nina.js` **60 684 kark** · `index.html`
+  **588 157 kark · 596 216 bait · 6 583 rreshta** — `proto-test` **601 · 601 ✓ · 0 ✗**. `node --check` OK · `proto-test`
   **600 · 600 ✓ · 0 ✗** · `pdf-geo-check` 6/6 · `pages-sim` 10 skedarë · 0 rrjedhje ·
   të 4 instaluesit `--check` OK · `check_migrations` 221/0/2 · `typecheck.sh` OK · `mkseed` OK.
 - Proof i ruajtur në `.build/proof/`: `15b-sheet-ef-print.pdf` · `15b-sheet-self-print.pdf`
@@ -37,7 +37,7 @@ python3 .build/install-copy.py              # 4) tekstet §14
 python3 .build/splice-tests.py              # 5) blloqet e testeve në tests/proto-test.mjs
 node tests/proto-test.mjs                   #    600 pika · 600 ✓ · 0 ✗
 node .build/pdf-geo-check.mjs               #    6 dokumente · 0 anormale
-python3 .build/install-fiskmodels.py --check   # 30 shenjues ×1 · moduli 1:1
+python3 .build/install-fiskmodels.py --check   # 38 shenjues ×1 · moduli 1:1
 python3 .build/install-nina.py --check         # 16 presentë · 3 të ndaluara 0 · 1:1
 python3 .build/install-copy.py --check && python3 .build/mknina.py --check
 python3 .build/pages-sim.py                 #    10 skedarë · 0 rrjedhje · ./assets ✓
@@ -48,6 +48,13 @@ python3 supabase/tools/check_migrations.py && bash supabase/tools/typecheck.sh &
 nuk futet kurrë JS me regex nëpër dy shtresa heredoc (patch-i i parë i `ninaGl` dyfishoi
 backslash-at → `missing ) after argument list`). Shkruaj bllokun në skedar të vetëm
 (`/tmp/*.js`, `node --check` aty) dhe kopjo tekstin, ose shmang regex-in në patch.
+
+## §15c (i fundit) — modali i dokumentit
+- Një buton hyrjeje `🖨 Fatura · print / PDF` (`fiskPrint(id)` pa model → `fiskModelFor`);
+  ndërruesi i modelit te shiriti i fletës (`.fp-sw`, `fiskModelShort`); pjesa tjetër te
+  `⋯ Më shumë` (`<details class="more">` + CSS `fiskUiStyle` i injektuar nga moduli).
+- Rajoni ndërrohet nga `install-fiskmodels.py` (`showDoc:fleta`) **brenda kufijve të `showDoc`** —
+  mos e ankoroni tek `<div class="flex dof">` pa kufij, se `showPartner` e ka të njëjtin rresht.
 
 ## E hapur
 1. **Publikimi — bërë**: `fbc0add → 8bb587f`, Pages `built`, faqja e gjallë 593 503 bait me

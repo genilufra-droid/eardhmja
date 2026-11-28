@@ -1213,3 +1213,52 @@ Tokeni i përdorur u shkrua vetëm në `/tmp/ghtok` (`umask 077`), u jepte `x-ac
 `shred`-ua menjëherë; **duhet revokuar** nga github.com/settings/tokens. Të dhënat `S.iban`
 (vlerat e llogarive të kompanisë) janë konfigurim në Cilësime, jo në seed, prandaj në instalim të
 pushtetit QR e pagesës dhe rreshtat e bankës duken vetëm pasi përdoruesi t'i vendosë.
+
+## 55. §15c — modali i dokumentit u shkurtua: 4 butona + «⋯ Më shumë» (28-11-2026)
+
+Përgjigje për ankimin e përdoruesit (me foto të radhës së veprimeve): „pse ka kaq shumë butona
+poshtë modalit — duhet të zgjedh printimin, kjo është e ngarkuar shumë". Radha përmbante **12**
+elemente dhe dyfishonte modelin: `Faturë Tatimore` + `Faturë Elektronike (platforma)` për
+**printim** dhe të njëjtat dy për **PDF**, plus `📄 Fatura si PDF`, `🔗 Kopjo linkun`,
+`🖨 Printo (pamjen)`, `Mbyll`, Redakto, korrigjueset, WhatsApp.
+
+**Ç'bëj**: hyrja te fatura u bë **një veprim** — `🖨 Fatura · print / PDF` → `fiskPrint('${d.id}')`
+(që merr modelin e konfiguruar te Cilësimet). Ndërrimi i modelit nuk është më në modal: ai ndodhet
+**në shiritin e fletës** (`<span class="fp-sw">` me `Vetëfaturim DPT · Faturë elektronike`,
+etiketat e shkurtra nga `fiskModelShort`, `fiskModelLabel` mbetet te titulli) — pra modeli ndryshohet
+atë ku shihet fleta, jo përpara se të hapet. `⬇ PDF` dhe `✕ Mbyll` janë aty; gjithçka tjetër
+shkoi në `⋯ Më shumë` (dropdown me `<details>`, CSS i injektuar nga moduli si `fiskUiStyle`,
+pa biblioteka, pa rrjet; klikimi mbyll listën): `↩ Notë Krediti` · `↪ Notë Debiti` ·
+`⬇ PDF i modelit` · `📄 Fatura si PDF` · `🔗 Kopjo linkun` · `🖨 Printo pamjen` (dhe
+`? Pagesë e panjohur` / `✓ Konfirmo nga terminali` sipas gjendjes). Butonat e gjendjes
+(`Refuzo` · `✓ Konfirmo & regjistro`) mbeten të dukshëm kur dokumenta është `review`, se aty
+çelësi është vendimi. Asnjë veprim s'u hoq — ndryshoi vetëm renditja.
+
+**Teknika e patch-it**: rajoni i ri shkruhet nga `install-fiskmodels.py` (`showDoc:fleta`) me
+zëvendësim të rajonit `<div class="flex dof" …> … Mbyll</button></div>` **brenda `showDoc`** —
+idempotent si për kodin e vjetër (12 butona) ashtu për këtë. Kur u provua për herë të parë, ankorimi
+i përgjithshëm i ra addit te `showPartner` (e njëjta klasë rreshti) dhe e prishi atë modal — u ndreq
+duke kufizuar kërkimin në `[s.index('function showDoc(id){'), s.index('\nfunction ', …)]`; patch-at
+`showDoc:butonat` dhe `print:modal-selfcare|efature` u fshinë (zëvendësimi i rajonit i përmban të
+gjitha), dhe SENTINELS kaloi në 38 (asanë `fiskPrint('${d.id}','selfcare')`/`'efature'` janë
+**0** në faqe — provë se dyfishimi u hoq). `fiskDocInModal` tani lejon buton pa model
+(`(?:fiskPrint|modalEfature|modalSelfcare)`) dhe e lë `model: ''` → `fiskRender` merr
+`fiskModelFor(d)`, pra Ctrl+P printon modelin e konfiguruar.
+
+**Matjet**: `index.html` **588 157 kark · 596 216 bait · 6 583 rreshta**; `node --check` OK;
+`proto-test` **601 · 601 ✓ · 0 ✗** (u shtua pika `§15c modali i dokumentit` që kërkon: ≤5 butona
+kryesorë, ≥4 në «Më shumë», 0 dyfishime modeli, 9 veprime të ruajtura me emër, ndërruesi i modelit
+dhe `fiskUiStyle` presentë); `install-fiskmodels --check` „38 shenjues ×1 · moduli 1:1 (41 329
+kark)"; `install-nina --check` „16 · 3 të ndaluara 0 · 1:1 (60 684 kark)"; `pdf-geo-check` 6/6;
+`pages-sim` 10 skedarë · 966 664 kark · 0 rrjedhje; `check_migrations` 221/0/2; `typecheck.sh` OK;
+`mkseed --check` OK.
+
+**Chromium (pa gabime konsoli)**: radha e modalit = **4 butona** (`🖨 Fatura · print / PDF` ·
+`📲 Dërgo në WhatsApp` · `✎ Redakto` · `⋯ Më shumë` · `Mbyll`) dhe **6** brenda popover-it;
+ klikimi te `⬇ PDF i modelit` **shkarkoi** `Fature-fiskale-287-2026-selfcare.pdf` dhe lista u mbyll
+ vetë (`open:false`); butoni kryesor hapi fletën (**1 faqe** Vetëfaturim, ndërruesi me
+ `Vetëfaturim DPT*`), klikimi te `Faturë elektronike` e rishkroi në **5 faqe** me kokën
+ `Faturë Elektronike / PLATFORMA QENDRORE E FATURAVE`; `0 butona` brenda faqeve; `beforeprint`
+ detektoi `{id:"d287",model:""}` → 1 faqe sipas konfigurimit; në `@media print` numri i butonave të
+ dukshëm = **0**. Proof: `.build/proof/15c-modal-row.png` · `15c-modal-more.png` · `15c-sheet-bar.png`
+ · `15c-sheet-selfcare.png`.
