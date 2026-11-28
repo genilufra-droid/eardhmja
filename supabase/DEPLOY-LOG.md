@@ -1262,3 +1262,11 @@ kark)"; `install-nina --check` „16 · 3 të ndaluara 0 · 1:1 (60 684 kark)"; 
  detektoi `{id:"d287",model:""}` → 1 faqe sipas konfigurimit; në `@media print` numri i butonave të
  dukshëm = **0**. Proof: `.build/proof/15c-modal-row.png` · `15c-modal-more.png` · `15c-sheet-bar.png`
  · `15c-sheet-selfcare.png`.
+
+**Shtytja (e kryer):** `9dd7c06 → a9a42a1`; Pages `builds/latest` `building` → **`built`**; faqja e
+gjallë `HTTP 200 · 596 216 bait` dhe **sha256 identike** me lokalin; në faqe:
+`<div class="flex dof"` ×1 · `⋯ Më shumë` ×1 · `fp-sw` ×4 (rregulli i stilit + span + dy butonat), kurse `Faturë Tatimore` dhe
+`Faturë Elektronike (platforma)` **×0** — dyfishimi nuk ekziston më online. Tokeni u përdor një herë
+në `/tmp/ghtok` (`umask 077`) dhe u `shred`-ua; **duhet revokuar** nga github.com/settings/tokens.
+Ky shënim është komendë vetëm lokalis (`c18ba3e`) — shtytja e radhës e merr
+për pas (dokumenti nuk prek faqen).
