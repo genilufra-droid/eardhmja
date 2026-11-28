@@ -466,6 +466,11 @@ async function handle(req: Request): Promise<Response> {
         say = 'Kjo pyetje s\'mbulohet pa një model gjuhe. Provo: TVSH mujore, gjendja e stokut, fitimi sipas aktiviteteve, fushatat, anomali cmimesh.';
         via = 'lokal:pa plan';
       }
+      // Propozim, jo urdhër (si te Diella): kur pyetja u përgjigj me të dhëna, dera i
+      // përmet klientit të ofrojë pamjen përkatëse — lëvizja bëhet vetëm me «shko» me zë.
+      if (!action && say && intent && intent.route && via !== 'lokal:pa plan' && via !== 'lokal:gabim') {
+        action = { intent: intent.id, needs: '—', route: intent.route, auto: false };
+      }
     }
   }
 

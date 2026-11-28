@@ -1798,3 +1798,68 @@ nxirret një herë nga `need` (`_fnWant`), prandaj `nina-talk.js` është brenda
 `python3 .build/deploy-fn.py <SHA>` për `nina-talk`, `python3 .build/pages-export.py`, pastaj
 `live-probe.py --login --shot` me `ninaTalkStart`/`__sbLogoFail` të mock-uar. Përdoruesit dhe
 kompanitë `TESTO R2-* / r2-[abc]-*` nga prova mbeten në bazë (të izoluara nga RLS, pa të dhëna reale).
+
+## 61 · Porta e zërit `nina-talk`: v1 → v5 (2026-11-28/29, të matura mbi instancën)
+
+Funksioni i katërt aktiv te `uqwcccvhihwzegntoikj`. Wrapp-i është 14 rreshta që lexon
+`assets/fn/nina-talk.js` nga jsDelivr i lidhur me SHA-n, prandaj ç'do ndreqje = commit + shtytje +
+`deploy-fn.py <SHA> nina-talk`; asnjë kopjim dore të kodit të gjeneruar.
+
+### 61a · Ç'zbuloi prova, jo sytë
+
+| Matja | gjendja para | gjendja pas |
+|---|---|---|
+| `POST` pa `Bearer` | `200` + përgjigje (portë publike) | `401 Mungon Bearer (JWT i përdoruesit)` — e njëjta rreptësi si `_shared/auth.ts` |
+| `GET` / trup bosh / 2 500 karkë | `200` ose `500` i heshtur | `405` · `400 pyetja bosh` · `413 biseda kalon 2400 karkë` |
+| «tvsh mujore» pa model | `Rreshta: 6.` (i pamundur për TTS) | `2026-11-01 → TVSH hyrëse 204 301,49 · fatura shitjeje 21 · TVSH dalëse 402 163,90 | … — gjithsej 6 rreshta.` |
+| «gjendja e stokut» | pa përgjigje | `Farë domate hibride (1000 kokrra) → sasia 97 · vlera 950 600 … gjithsej 40 rreshta.` |
+| «fitimi sipas aktiviteteve» | muaji si etikë (`2026-11-01 → shitje …`) | emri i entitetit përpara: `Transport mallrash → shitje 318 891,96 · shpenzime 83 756,95` |
+| katalogu i ndjesave | 12 | **19** (shtuar `auth.signup/reset`, `join.code`, `invite.new`, `sync.realtime`, `voice.use`, `security.audit` + `anti`) |
+
+Shkaku i `Rreshta: 6.`: dega lokale mbështetej te `o.answer`, që `assistant-sql` e kthen `null`
+kur `LLM_API_KEY` s'është dhënë (matur direkte: `count` 6/40/15, `answer: None`, çelësat
+`month, vat_in, vat_out, per_tatim, n_sales, n_purchases, n_without_fic` /
+`article_name, move, sasia, vlera` / `month, activity_name, sales, purchases, expenses, rezultati`).
+U shtua `narrate()` me `KEY_SQ` + `LABEL_RE`/`VAL_RE` dhe `via='lokal+rrëfim:<pyetja>'` që burimi
+të jetë i dukshëm në përgjigje — «pa model» s'duhet të duket si «s'ka përgjigje».
+
+### 61b · Dy gabime të provës (jo të produktit) — u ndreqën, u rimatuan
+
+1. Premtimi kërkonte `LLM_BASE_URL`; `_shared/config.ts:18-20` lexon `LLM_API_URL`. Emri u ndreq
+   në provë dhe në mesazhin e fallback-it (gjithashtu i mbrojtur me një assert në `proto-test`).
+2. Regex i shtuar me heredoc u shkrua me dyfishim të tepërt (`\d` → literalisht `\d` në skedar)
+   dhe nuk përkonte kurrë «950 600»; pohimi dështonte për faj të vetë provës. U rishkrua si
+   `r'\d{1,3}( \d{3})+(,\d+)?|\d+,\d{2}'`; u ripërsërit → **20 ✓**. Rregulli që ndoqëm: lexo
+   burimin para se të shkruash premtimin.
+
+### 61c · Matjet e raundit
+
+- `.build/nina-probe.py` (0 sekrete, 20 pohime) kundër funksionit të gjallë → **20 ✓ · 0 ✗**;
+  përmasa `x-nina-exec:1` → `meta.rows=6 · via=lokal+rrëfim:TVSH mujore`; katalogu 7/7 pa model.
+- `.build/live-probe.py --login` mbi `https://genilufra-droid.github.io/eardhmja/` → **14/14 ✓**,
+  0 gabime faqeje, `auth:2 · rest:14 · functions:1`; widget-i: `data-state=off` → `text-only`
+  (mikrofoni i refuzuar: `mic=notfounderror`) → pyetja e shkruar merr `via=lokal+rrëfim:TVSH mujore`
+  pa lëvizur pamjen (`review → review`, `st.go=null`) → «shto fature» PROPONON `ocr` → «jo» e heq →
+  «shko» hap `ocr`; karta e organizatës: `Kod ftese` + 5 role = CHECK-unë, pa udhëzim paneli.
+- Që prova live të punojë në këtë sandbox u shtua `_pwlibs_fix()` te `live-probe.py`: snapshot-i i
+  hapësirës s'i mban simlinget SONAME (`libatk-1.0.so.0` → `libatk-1.0.so.0.25611.1`), pa to
+  Chromium del me `error while loading shared libraries`; tani i rikthen vetë (37 simlinge).
+- `node tests/proto-test.mjs` → **633 · 633 ✓**; e fundit (`R2 PORTA E ZËRIT: artefakti
+  ekzekutohet`) e thërret `assets/fn/nina-talk.js` si modul me `Deno.env`/`fetch` të
+  zëvendësuara: 4 raste (të dhëna → `route=vat, auto:false` · gabim → pa propozim · katalog →
+  `cash` · pa përgjigje → pa propozim) + «të gjitha thirrjet shkojnë te instanca».
+- `python3 .build/bundle-fn.py --tsc nina-talk` → `✓ tsc pastër`; `node --check` pastër;
+  0 import të jashtëm; 0 rreshta me `supabase_service_role|eyJ|sb_secret|ghp_`;
+  `.build/pages-export.py` → 17 tabela ready, pa rrjedhje.
+
+### 61d · Ende hap
+
+- **v6 (artefakti `26 936 bait · sha256 75cc9402…`) është komituar lokalisht por s'është i
+  deployuar**: propozimi i pamjes pas përgjigjes me të dhëna. Deploy-ri kërkon shtytjen në
+  `origin/main` (artefakti lexohet nga jsDelivr sipas SHA) → pa token GitHub s'bëhet;
+  `python3 .build/deploy-fn.py <SHA> nina-talk` + `nina-probe.py` mjaftojnë për ta mbyllur.
+- `LLM_API_KEY` / `LLM_API_URL` / `LLM_MODEL` s'janë dhënë: `nina-talk` dhe `assistant-sql`
+  punojnë me katalogun + rrëfimin lokal, pa fjali të gjeneruara.
+- Backfill opsional: `update memberships set activity_id=null, warehouse_id=null where
+  role='owner' and activity_id is not null` (2 rreshta, të izoluar nga triggeri i 0015).
+

@@ -470,10 +470,38 @@ trigger në `memberships`. Pa këtë, dokumentet e krijuara nga faqja ishin të 
 pronarin (dhe `ON CONFLICT` dështonte me `42501`). Matjet e plotë, dy gabimet reale që i zbuloi
 prova live dhe receta e rivendosjes: `supabase/DEPLOY-LOG.md` ## 60.
 
+### 3i′ · Porta e zërit `nina-talk` — nën JWT, pa model gjuhe (e matura 28-11-2026 · v5 live)
+
+Kontrata: `{ ok, say, action:{intent,route,needs,auto}, meta:{via,rows,fallback} }` — klienti
+bën veprimin, funksioni s'shkruan asgjë (lexon nën RLS me JWT-në e përdoruesit).
+
+- **Derë e mbyllur për publikun.** Pa `Bearer` të formatit JWT → `401 {"error":"Mungon Bearer
+  (JWT i përdoruesit)"}`; `GET` → `405`; trup bosh → `400`; bisedë mbi 2 400 karkë → `413`.
+  Para këtij raundi e njëjta portë jepte `200` edhe pa sesion (matur, jo dyshim).
+- **Katalog me 19 ndjesa pa model gjuhe.** `normQ` (të shkruara pa diakritikë, siç i kthen
+  njohja e zërit) + `hitsQ` + `anti` (që «harrova fjalëkalimin» të mos hajë me «ftesë»). Ç'do
+  `route` e katalogut është përballur me `VIEWS` (17 pamje) — asnjë rrugë e vdekur.
+- **Rrëfim lokal kur mungon modeli.** `assistant-sql` pa `LLM_API_KEY` kthen rreshta por jo
+  fjali, prandaj `narrate()` i rrëfen vetë: `KEY_SQ` (çelës → shqip), ≤3 fusha × 2 rreshta,
+  numra me ndarës mijëshe hapësirë dhe presje dhjetore, emri i entitetit para datës. `meta.via` tregon burimin
+  real: `lokal:<pyetja>` · `lokal+rrëfim:<pyetja>` · `katalog` · `lokal:gabim` · `<model>`.
+- **Propozim, jo urdhër (ndjek Diellën).** Kur përgjigja ka të dhëna, funksioni bashkërendon
+  `action.route` me `auto:false`; faqja e mban si `st.go` dhe lëviz vetëm pasi përdoruesi thotë
+  «shko» — «jo» e heq propozimin pa prekur pamjen. Gabimi i bazës s'propozon lëvizje.
+
+Provat (të gjitha të matura, asnjë pretendim): `.build/nina-probe.py` → **20 pohime · 20 ✓ · 0 ✗**
+kundër funksionit të gjallë (hyrje demo → JWT, 405/401/400/413, `x-nina-exec:1` → `rows=6`,
+cilësia e rrëfimit për 3 pyetje, 7 pyetje katalogu); `.build/live-probe.py --login` → **14/14 mbi
+faqen e botuar** (widget i mbyllur → `text-only` kur Chromium refuzon mikrofonin → pyetja e
+shkruar përgjigjet me `via=lokal+rrëfim:TVSH mujore` → katalogu propozon `ocr` → «jo» → «shko» e
+hap → dera ka «Bashkohu me ftesë» me fushën `AP-XXXX-XXXX`), 0 gabime faqeje;
+`node tests/proto-test.mjs` → **633 pika · 633 ✓** (i fundit e ekzekuton artefaktin e deployuar
+me instancë të rreme: 4 raste + «të gjitha thirrjet shkojnë te instanca»).
+
 ## 4. Kontrolli (para çdo shtytjeje)
 
 ```bash
-node tests/proto-test.mjs                     # 631 pika (§12 + §13 + §14 + §16 + figura e Ninës + raundi 2: dera/sync/zë/skema)
+node tests/proto-test.mjs                     # 633 pika (§12 + §13 + §14 + §16 + figura e Ninës + raundi 2: dera/sync/zë/skema)
 node .build/pdf-geo-check.mjs                 # gjeometria e PDF-ve të modeleve: 6/6 pastër
 python3 .build/mknina.py --check                # figura e Ninës: 1:1 me .build/nina-avatar.png
 python3 .build/install-fiskmodels.py --check   # moduli §12 1:1 me .build/fiskmodels.js

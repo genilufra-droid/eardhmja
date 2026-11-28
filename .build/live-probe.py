@@ -15,6 +15,32 @@ import os
 import sys
 import time
 
+def _pwlibs_fix():
+    """Rikthen simlinget e SONAME-hy që snapshot-i i hapësirës s'i mban
+    (libatk-1.0.so.0 → libatk-1.0.so.0.25611.1): pa to, ngarkuesi i Chromium-it
+    thotë «error while loading shared libraries» edhe kur libraria ekziston."""
+    import re
+    for base in ('/home/user/.pwlibs', '/tmp/pwlibs', os.path.expanduser('~/.cache/pwlibs')):
+        n = 0
+        for d in glob.glob(os.path.join(base, '**', 'lib*'), recursive=True):
+            if not os.path.isdir(d):
+                continue
+            for f in glob.glob(os.path.join(d, '*.so.*.*')):
+                m = re.match(r'^(lib.*?)\.so\.(\d+)', os.path.basename(f))
+                if not m:
+                    continue
+                link = os.path.join(d, m.group(1) + '.so.' + m.group(2))
+                if not os.path.exists(link):
+                    try:
+                        os.symlink(os.path.basename(f), link)
+                        n += 1
+                    except OSError:
+                        pass
+        if n:
+            print('· .pwlibs: %d simlinge SONAME u rikthyen' % n)
+
+
+_pwlibs_fix()
 for _base in ('/home/user/.pwlibs', '/tmp/pwlibs', os.path.expanduser('~/.cache/pwlibs')):
     _libs = glob.glob(os.path.join(_base, '**', 'lib'), recursive=True) + glob.glob(os.path.join(_base, 'usr', 'lib', '*'))
     _libs = [l for l in _libs if os.path.isdir(l)]
@@ -62,6 +88,7 @@ with sync_playwright() as pw:
     b = pw.chromium.launch(args=['--no-sandbox'])
     pg = b.new_page(viewport={'width': 1420, 'height': 980})
     seen, errs = [], []
+    R2 = []
     pg.on('request', lambda r: seen.append(r.url))
     pg.on('pageerror', lambda e: errs.append(str(e)[:170]))
     pg.goto(URL, wait_until='domcontentloaded', timeout=45000)
@@ -111,6 +138,106 @@ with sync_playwright() as pw:
         gate = pg.evaluate("() => { const g = document.getElementById('sbGate'); return !!g && getComputedStyle(g).display !== 'none' }")
         after = dict(pg.evaluate(STATUS_JS) or {})
         after.update({'login_ok': ok, 'gate_visible': gate, 'tabelat_rreshta': rows})
+        # ── raundi 2: porta e zërit + karta e organizatës, mbi faqen e GJITHË publikuar ──
+        # Kontrata e ndjekur nga Diella: pyetja me të dhëna PËRGJIGJET pa lëvizur pamjen;
+        # udhëzimi i katalogut PROPONON pamjen (st.go) dhe lëviz vetëm pasi konfirmohet me tekst.
+        r2 = []
+
+        def rec(n, c, det):
+            r2.append((n, bool(c), str(det)[:160]))
+
+        ST_JS = '''() => {
+          const d = document.getElementById("ninaTalk"), st = window.__ninaTalk || {};
+          return { present: !!d, state: d ? d.getAttribute("data-state") : null, st: st.state || null,
+                   mic: st.mic || null, view: (typeof S !== "undefined" && S) ? S.view : null,
+                   via: st.llm || null, go: st.go || null, turns: st.turns | 0,
+                   last: st.last ? String(st.last.say || "").slice(0, 150) : null,
+                   cmd: typeof st.cmd === "function", fn: (typeof SB_FN_TALK !== "undefined") ? SB_FN_TALK : null }
+        }'''
+        JOIN_JS = '''() => {
+          try { window.__sbGateView = "join"; sbGateShow() } catch (e) { }
+          const i = document.getElementById("sbgJCode"), g = document.getElementById("sbGate");
+          const r = { mounted: !!g, input: !!i, kodi: i ? String(i.placeholder || "").slice(0, 30) : null,
+                      butoni: (() => { const b = document.getElementById("sbgGo"); return b ? String(b.textContent || "").trim().slice(0, 24) : null })() };
+          try { sbGateHide(false) } catch (e) { }
+          return r
+        }'''
+
+        v0 = pg.evaluate(ST_JS)
+        rec('widget-i i zërit ekziston në faqen live (i mbyllur)',
+            v0.get('present') and v0.get('state') == 'off' and v0.get('fn') == 'nina-talk', v0)
+        rec('udhëheqësi i komandës është funksion i lidhur me portën', v0.get('cmd'), v0.get('cmd'))
+        try:
+            pg.click('#ntkPush')
+            pg.wait_for_timeout(1200)
+        except Exception as e:  # noqa: BLE001
+            errs.append('klikimi i «Fol»: ' + str(e)[:60])
+        v1 = pg.evaluate(ST_JS)
+        s1 = str(v1.get('st') or '')
+        rec('Chromium pa leje mikrofoni → widget-i s’bllokohet (text-only / mic i refuzuar)',
+            s1 in ('text-only', 'push', 'handsfree', 'ready') or s1.startswith('mic-'), v1)
+
+        pg.evaluate("() => { try { go('review') } catch (e) { } }")
+        pg.wait_for_timeout(700)
+        base = pg.evaluate(ST_JS)
+        pg.fill('#ntkIn', 'tvsh mujore')
+        pg.press('#ntkIn', 'Enter')
+        pg.wait_for_timeout(7000)
+        v2 = pg.evaluate(ST_JS)
+        say2 = v2.get('last') or ''
+        rec('pyetja e shkruar në widget merr përgjigje nga porta (faqe e publikuar)',
+            ('TVSH' in say2 or 'tatim' in say2) and 'lokal' in str(v2.get('via')), v2)
+        rec('rrëfimi vjen nga funksioni, jo nga ninaAsk lokalishte',
+            'lokal+rrëfim' in str(v2.get('via')), v2.get('via'))
+        rec('përgjigje me të dhëna NUK e lëviz pamjen pa pyetur',
+            base.get('view') == v2.get('view') and not v2.get('go'),
+            {'para': base.get('view'), 'pas': v2.get('view'), 'go': v2.get('go')})
+
+        pg.fill('#ntkIn', 'shto fature')
+        pg.press('#ntkIn', 'Enter')
+        pg.wait_for_timeout(4200)
+        v3 = pg.evaluate(ST_JS)
+        rec('udhëzimi i katalogut PROPONON pamjen (st.go=ocr) pa hyrë brenda',
+            v3.get('go') == 'ocr' and v3.get('view') == v2.get('view'), v3)
+        declined = pg.evaluate('''() => {
+          const r = (typeof ntkCmd === "function") ? ntkCmd("jo") : null;
+          const st = window.__ninaTalk || {};
+          return { refuzim: r ? String(r.say || "").slice(0, 60) : null, go: st.go || null,
+                   view: (typeof S !== "undefined" && S) ? S.view : null }
+        }''')
+        rec('«jo» e heq propozimin dhe e lë pamjen aty ku është',
+            declined.get('go') is None and declined.get('view') == v3.get('view'), declined)
+        pg.fill('#ntkIn', 'shto fature')
+        pg.press('#ntkIn', 'Enter')
+        pg.wait_for_timeout(4200)
+        done = pg.evaluate('''() => {
+          const r = (typeof ntkCmd === "function") ? ntkCmd("shko") : null;
+          const st = window.__ninaTalk || {};
+          return { pranim: r ? String(r.say || "").slice(0, 60) : null, go: st.go || null,
+                   view: (typeof S !== "undefined" && S) ? S.view : null }
+        }''')
+        rec('«shko» e konfirmuar me tekst hap pamjen e propozuar',
+            done.get('view') == 'ocr' and done.get('go') is None, done)
+
+        pg.evaluate("() => { try { go('migrate') } catch (e) {} }")
+        pg.wait_for_timeout(1200)
+        v4 = pg.evaluate('''() => {
+          const r = document.getElementById("ntkRole");
+          const txt = String((document.getElementById("app") || document.body).innerText || "");
+          return { role_select: !!r, roles: r ? (r.options || []).length : 0,
+                   ftesa: txt.indexOf("Kod ftese") >= 0, Rifresko: txt.indexOf("Rifresko") >= 0,
+                   paneli: txt.indexOf("Panele Supabase") >= 0 || txt.indexOf("shërbimit") >= 0 }
+        }''')
+        rec('kartela e organizatës ofron ftesë me kod (pa hap në panel)', v4.get('ftesa') and v4.get('role_select'), v4)
+        rec('rolet e ftesës pasqyrojnë CHECK-un e databazës (≥5)', v4.get('roles', 0) >= 5, v4.get('roles'))
+        rec('asnjë udhëzim për panelin Supabase në pamjen e organizatës', not v4.get('paneli'), v4.get('paneli'))
+        gj = pg.evaluate(JOIN_JS)
+        rec('derëja e publikuar ka «Bashkohu me ftesë» me fushë kodi AP-', 
+            gj.get('mounted') and gj.get('input') and 'AP-' in str(gj.get('kodi')), gj)
+        rec('pasi u hiq dera, mbetet gjendja e identifikuar', pg.evaluate(
+            "() => { const g = document.getElementById('sbGate'); const s = (typeof sbStatus === 'function') ? sbStatus() : {}; return !g && !!(s.me && s.me.email) }"), None)
+        after['raundi2'] = [{'pohim': n, 'ok': k, 'det': d} for n, k, d in r2]
+        R2 = r2
 
     pg.screenshot(path=SHOT)
     b.close()
@@ -126,5 +253,10 @@ print('pari  :', json.dumps(before, ensure_ascii=False))
 if after is not None:
     print('pas   :', json.dumps(after, ensure_ascii=False))
 print('kërkesa te supabase.co:', json.dumps(buckets, ensure_ascii=False), '· gjithsej:', len([u for u in seen if 'supabase.co' in u]))
+if R2:
+    print('── raundi 2 (mbi faqen e publikuar) ──')
+    for n, k, d in R2:
+        print('%s  %-58s %s' % ('✓' if k else '✗', n, str(d)[:110]))
+    print('pohime R2: %d/%d' % (sum(1 for _, k, _ in R2 if k), len(R2)))
 print('gabime faqeje:', len(errs), ('· ' + ' | '.join(errs[:4])) if errs else '')
 print('prova:', SHOT)

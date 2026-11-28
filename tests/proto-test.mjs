@@ -5723,6 +5723,66 @@ await t('R2 PORTA E ZËRIT: nina-talk kërkon JWT dhe katalogu ka 19 ndjesa pa m
   return 'ok: JWT i detyrueshëm · ' + n + ' ndjesa · route të gjitha në VIEWS · urdhra shko/jo/përsërit/ndalo'
 })
 
+await t('R2 PORTA E ZËRIT: artefakti ekzekutohet — propozim pamjeje vetëm kur ka të dhëna', async () => {
+  // Ekzekutojmë SKEDARIN E DEPLOYUAR (assets/fn/nina-talk.js) me një instancë të rreme
+  // në funksion të zëvendësuar: kjo mbron logjikën reale, jo një rishkrim të saj.
+  const src = fs.readFileSync(path.join(root, 'assets/fn/nina-talk.js'), 'utf8')
+  const js = src.replace(/Deno\.serve\(handle\);?/, 'export { handle };')
+  if (!/export \{ handle \}/.test(js)) throw new Error('artefakti s’thirret si modul (ndryshoi forma e server-it)')
+  const tmp = path.join(root, '.build', '.nina-unit-' + process.pid + '.mjs')
+  fs.writeFileSync(tmp, js)
+  const seen = []
+  let sqlFail = false
+  const realDeno = globalThis.Deno, realFetch = globalThis.fetch
+  globalThis.Deno = { env: { get: (k) => (k === 'SUPABASE_URL' ? 'https://stub.supabase.co' : k === 'SUPABASE_ANON_KEY' ? 'stub-anon' : '') } }
+  const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { 'content-type': 'application/json' } })
+  globalThis.fetch = async (u) => {
+    const url = String(u)
+    seen.push(url)
+    if (url.indexOf('/auth/v1/user') >= 0) return json({ id: 'u-1', email: 'demo@autopilot.al' })
+    if (url.indexOf('/functions/v1/assistant-sql') >= 0) {
+      if (sqlFail) return json({ error: '42501: policy rls' }, 400)
+      // ashtu siç kthen instanca pa model gjuhe: rreshta, pa `answer`
+      return json({ ok: true, count: 6, rows: [
+        { month: '2026-11-01', vat_in: 204301.49, vat_out: 402163.9, per_tatim: 197862.41, n_sales: 21, n_purchases: 8 },
+        { month: '2026-10-01', vat_in: 181002.1, vat_out: 399120.4, per_tatim: 218118.3, n_sales: 19, n_purchases: 6 },
+      ] })
+    }
+    return json({ error: 'rrugë e papritur: ' + url }, 599)
+  }
+  try {
+    const mod = await import('file://' + tmp + '?v=' + Date.now())
+    const call = async (text) => {
+      const r = await mod.handle(new Request('http://nina/functions/v1/nina-talk', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer eyAAAAA.BBBBB.CCCCC' },
+        body: JSON.stringify({ lang: 'sq', messages: [{ role: 'user', content: text }] }),
+      }))
+      return { status: r.status, o: await r.json() }
+    }
+    const a = await call('tvsh mujore')
+    const viaA = (a.o.meta && a.o.meta.via) || ''
+    if (viaA.indexOf('lokal+rrëfim') !== 0) throw new Error('via = ' + viaA + ' (prishej lokal+rrëfim:TVSH mujore)')
+    if (!/TVSH hyrëse/.test(String(a.o.say))) throw new Error('rrëfimi s’quhet: ' + String(a.o.say).slice(0, 60))
+    if (!a.o.action || a.o.action.route !== 'vat') throw new Error('ka të dhëna por s’propozon pamjen: ' + JSON.stringify(a.o.action))
+    if (a.o.action.auto !== false) throw new Error('propozimi s’është i pahyrshëm (duhet auto:false)')
+    sqlFail = true
+    const b = await call('tvsh mujore')
+    sqlFail = false
+    if (b.o.action) throw new Error('gabimi i bazës propozon lëvizje: ' + JSON.stringify(b.o.action))
+    if (String((b.o.meta && b.o.meta.via) || '').indexOf('lokal:gabim') !== 0) throw new Error('via = ' + (b.o.meta && b.o.meta.via))
+    const c = await call('si e mbyll arkën mbrëma')
+    if (!c.o.action || c.o.action.route !== 'cash' || c.o.action.intent !== 'cash.close') throw new Error('katalogu s’udhëheq te Kasa: ' + JSON.stringify(c.o.action))
+    const d = await call('pershendetje')
+    if (d.o.action) throw new Error('pyetja pa përgjigje propozon lëvizje: ' + JSON.stringify(d.o.action))
+    if (!seen.length || !seen.every((u) => String(u).indexOf('stub.supabase.co') >= 0)) throw new Error('artefakti kërkon rrjet tjetër')
+    return 'ok: lokal+rrëfim → route=vat (auto:false) · gabim → pa propozim · katalog → cash · ' + seen.length + ' thirrje, të gjitha te instanca'
+  } finally {
+    globalThis.Deno = realDeno; globalThis.fetch = realFetch
+    try { fs.unlinkSync(tmp) } catch (e) { /* mos lër gjurmë */ }
+  }
+})
+
 console.log(`\n=${'='.repeat(52)}=\n  Pikë testimi: ${pass + fail} · kaluan: ${pass} · dështuan: ${fail}\n=${'='.repeat(52)}=`);
 if (bad.length) { console.log('\nPROBLEME (' + bad.length + '):'); for (const b of [...new Set(bad)].slice(0, 40)) console.log('  ✗ ' + b) }
 process.exit(fail ? 1 : 0);
