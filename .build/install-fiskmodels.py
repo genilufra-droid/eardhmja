@@ -329,17 +329,53 @@ sub("""    <button class="btn sm" onclick="pdfInvoice('${d.id}')">📄 Fatura si
     <button class="btn sm" title="Printo faturën si Faturë Elektronike e Platformës Qendrore (EN 16931)" onclick="fiskPdf('${d.id}','efature')">🖨 Faturë Elektronike (platforma)</button>
     <button class="btn sm" onclick="pdfInvoice('${d.id}')">📄 Fatura si PDF</button>""", 1, 'showDoc:butonat')
 
+# ── §15b · print i pastër: butonat e dokumentit hapin FLETËN e modelit (jo pamjen e app-it) ──
+sub("""    + `<button class="icob" title="Printo" onclick="showDoc('${d.id}');printNow('modal')">🖨</button>`""",
+    """    + `<button class="icob" title="Printo faturën sipas modelit (faqe A4 pa menu, pa butona)" onclick="fiskPrint('${d.id}')">🖨</button>`""",
+    1, 'print:filiza')
+
+_q = "'"
+for _mm in ('selfcare', 'efature'):
+    sub('" onclick="fiskPdf(' + _q + '${d.id}' + _q + ',' + _q + _mm + _q + ')"',
+        '" onclick="fiskPrint(' + _q + '${d.id}' + _q + ',' + _q + _mm + _q + ')"', 1, 'print:modal-' + _mm)
+
+sub("    body.print-mode .card{border:none;box-shadow:none;padding:0;margin:0 0 10px}",
+    "    body.print-mode .card{border:none;box-shadow:none;padding:0;margin:0 0 10px}\n"
+    "    body.print-mode .icob,body.print-mode .btn,body.print-mode .nina-mini,body.print-mode .nina-quick,\n"
+    "    body.print-mode .actions,body.print-mode .modal .noprint{display:none!important}", 1, 'print:pa-butona')
+
 # ── SCRIM i shkronjave që nuk i ka WinAnsi (²³ nga emërtimet e mallit) ──
 if "'\\u00b2': '2'" not in s:
     sub("const W_MAP = { '\\u2192': '->'", "const W_MAP = { '\\u00b2': '2', '\\u00b3': '3', '\\u00d7': 'x', '\\u2022': '-', '\\u2192': '->'", 1, 'W_MAP:²³')
 
+# Ctrl+P i drejtpërdrejtë (pa butonin e printimit) s'duhet të sjellë butona në letër
+_REDUNDANT = "    .icob,.nina-mini,.nina-quick,.nina-chips,.nina-bar,.nina-fab,.nina-panel,#sbGate,.doclink{visibility:visible}\n"
+if _REDUNDANT in s:                     # pastron versionin e ndërmjetëm të këtij patch-i
+    s = s.replace(_REDUNDANT, "", 1)
+sub("    body.print-mode .actions,body.print-mode .modal .noprint{display:none!important}",
+    "    body.print-mode .actions,body.print-mode .modal .noprint{display:none!important}\n"
+    "    .icob,.nina-mini,.nina-quick,.nina-bar,.nina-fab,.nina-panel,.actions,.noprint,#sbGate{display:none!important}",
+    1, 'print:ctrl-p')
+
+sub("    .icob,.nina-mini,.nina-quick,.nina-bar,.nina-fab,.nina-panel,.actions,.noprint,#sbGate{display:none!important}",
+    "    .icob,.nina-mini,.nina-quick,.nina-bar,.nina-fab,.nina-panel,.actions,.noprint,#sbGate{display:none!important}\n"
+    "    button,select,input[type=file]{display:none!important} @page{margin:12mm}", 1, 'print:pa-kontrolle')
+
 SENTINELS = ['function pdfWrap', '/*FISKPDF2*/', '<span>Modeli zyrtar i faturës</span>',
-             "fiskPdf('${d.id}','selfcare')", "fiskPdf('${d.id}','efature')",
+             "fiskPrint('${d.id}','selfcare')", "fiskPrint('${d.id}','efature')",
              'printohet gjithmonë me njërën nga dy formatet zyrtare', 'bytes = pdfFiskModel(d)',
              "it.k === 'trow2'", 'pdfWrap(s0, max, size, bold)', "const gw = it.k === 'cols' ? 8",
              "it.hl ? (it.hl[i] || [String(c)])", "sect('INFORMACIONE T\u00cb FATUR\u00cbS')",
              "if (it.k === 'page') { if (cur.length) newPage(); continue }", "rows2: it.rows.map",
-             "const FISK_PAGE_FOOT = [", "lsv.forEach", "fiskDateSq(pay.deadline)", "const FISK_SPEC_HDR ="]
+             "const FISK_PAGE_FOOT = [", "lsv.forEach", "fiskDateSq(pay.deadline)", "const FISK_SPEC_HDR =",
+             'function fiskPrintHtml(d, model)', 'const FISK_PRINT_CSS',
+             'function fiskRender(id, model) {', 'function fiskDocInModal()',
+           "window.addEventListener('beforeprint'", "window.addEventListener('afterprint'",
+           'body.fp-on>*:not(#fiskPrint){display:none!important}',
+             'body.fp-on #fiskPrint, #fiskPrint{display:block!important;position:static!important;',
+             'Printo faturën sipas modelit', 'body.print-mode .icob,body.print-mode .btn',
+             'button,select,input[type=file]{display:none!important} @page{margin:12mm}',
+             '.icob,.nina-mini,.nina-quick,.nina-bar,.nina-fab,.nina-panel,.actions,.noprint,#sbGate{display:none!important}']
 
 if '--check' in sys.argv:
     s2 = io.open(APP, encoding='utf-8').read()
@@ -352,7 +388,8 @@ if '--check' in sys.argv:
             raise SystemExit('--check: moduli i inline-uar ≠ .build/fiskmodels.js → xhiro instaluesin pa --check')
     else:
         raise SystemExit('--check: shenjuesit e modulit mungojnë')
-    print('  instaluesi §12: --check OK · 8 shenjues nga 1 herë · moduli 1:1 me burimin (%d kark)' % len(mod))
+    print('  instaluesi §12/§15: --check OK · %d shenjues nga 1 herë · moduli 1:1 me burimin (%d kark)'
+          % (len(SENTINELS), len(mod)))
     raise SystemExit(0)
 
 io.open(APP, 'w', encoding='utf-8').write(s)

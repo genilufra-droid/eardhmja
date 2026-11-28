@@ -1125,3 +1125,87 @@ paneli 392×660 mbi derë, 3 hapat, 12 butona veprimi, 4 filisa. Proof vizual:
 **Shtytja (e kryer):** `2808f65 → c710de9`; Pages `builds/latest` `building` (10:02:34Z) → **`built`** (10:03:05Z). Matja e faqes së gjallë: `HTTP 200 · 556 498 bait` me **sha256 identike** me skedarin lokal (`c0698bfd0fb0b07e…`); në të gjallë: `Faturë Elektronike` ×4 · `PLATFORMA QENDRORE E FATURAVE` ×2 · `TOTAL NË ALL` ×1 · `faqja` ×5 · `Shuma bazë` ×2 · `Hap Ninën` ×1 · `Nina · asistentja juaj` ×1 · `nina-face` ×12 · `Sesioni mban 1 orë` **0** · `prototip lokal` **0**; `supabase/*`, `tests/*`, `.build/*`, `uploads/*`, `_config.yml` → **404**, `autopilot.supabase.json` → 200 (vetëm URL + `publishable`, pa `service_role`). Tokeni u përdor vetëm nga `/tmp/ghtok` (`umask 077`, `chmod 600`, i maskuar në dalje, `shred -u` pas punës; asnjë gjurmë në `.git/config` as në `~/.git-credentials`) — **PAT-et klasike që qarkulluan në bisedë duhen revokuar** nga github.com/settings/tokens.
 
 **E hapur:** `smtp_host = null` (email-et e Auth shkojnë vetëm te pronari i projektit derisa të vendoset SMTP) dhe 7 shabllonet anglisht — tekstet e përkthyera gati në `supabase/AUTH-EMAILS-SQ.md`.
+
+## 54. Fatura = modeli në ekran *dhe* në printim; Nina pa sugjerime, me zë dhe dygjuhëshe (§15b · 28-11-2026)
+
+Kërkesa e përdoruesit: „nuk janë faturat sipas formatit që dërgova“, „kur jep print nuk duhet të
+dalim butona etj — print i pastër i faturës si modeli“, „asistenti live talk, pa pyetje
+sugjeruese, flet ose shkruan → ekzekuton, anglisht + shqip“.
+
+**Vendimi: layout-i i faturës nuk ndreqet me CSS mbi aplikacionin.** §15b ndërtoi një **fletë A4
+në DOM** (`#fiskPrint` + `FISK_PRINT_CSS`) që ushqehet me të njëjtat blloqe që ushqejnë PDF-në
+(`fiskBlocksSelfcare` / `fiskBlocksEfature`) → ekrani, printimi dhe PDF-ja dalin nga e njëjta
+strukturë, fjalë për fjalë me mostrën. Kontrata: `fiskPrintHtml(d,model)`, `fiskRender(id,model)`,
+`fiskPrint(id,model,ev)`, `fiskPrintGo/Close`, `fiskQrSvg`, `fiskPrintPages(cfg)`,
+`FISK_PRINT_ON`; klasat `#fiskPrint/.fp-bar/.fp-page/.fp-h1/.fp-rule/.fp-t/.fp-kv/.fp-tb/.fp-cols/.fp-qr/.fp-foot`;
+gjendja në `body.fp-on`. Model i pavlefshëm → `''` → bjerë te `fiskPdf(id,'udhezim')`.
+
+**Gjetja më e rëndësishme u bë vetëm me printin e vërtetë.** Kontejneri i fletës është
+`body.fp-on #fiskPrint{position:fixed;inset:0;overflow:auto}` (për ekranin ky overlay është i
+duhur), por rregulli i printimit shkruhej si `#fiskPrint{position:static}` — me **më pak specifikë**
+se rregulli i ekranit, prandaj Chromium printonte vetëm faqen e parë (5 faqet ndonin brenda
+kontejnerit me scroll). `page.pdf()` i Chromium me `@media print` e zbuloi menjëherë (1 faqe në
+vend të 5); tani printi e çliron kontejnerin me të njëjtën specifikë
+(`body.fp-on #fiskPrint, #fiskPrint{position:static!important;inset:auto!important;overflow:visible!important}`)
+dhe testi §15b e mban këtë si pohim që të mos kthehet. Mësimi: DOM-i me 5 `.fp-page` s'e
+demonstron faqësimin — matet me dalje printimi (`page.pdf(format:'A4', prefer_css_page_size:true)`).
+
+**Print i pastër (pa butona).** `body.fp-on>*:not(#fiskPrint){display:none!important}` (fshihet
+aplikacioni, paneli i Ninës, shiriti i mjeteve) + në `@media print` `button,select,input[type=file]`
+të fshehur; fleta nuk përmban asnjë `<button>`/`onclick`. Rregulli i vjetër
+`visibility:visible` (printonte ngjyrë të bardhë mbi gjithçka) u fshi — `grep -c
+visibility:visible index.html` → **0**. `beforeprint` e gjeneron fletën kur dokumenti është i
+hapur në modal (id-ja lexohet nga `modalEfature|modalSelfcare|fiskPrint` brenda `#modalBox`),
+`afterprint` e çliron; `Esc` e mbyll. Footer-i `0800 14 14 · einvoice_support@tatime.gov.al ·
+AKSHI +355 422 77750 · faqja n/5` është `margin-top:auto` brenda `.fp-page{min-height:258mm}`,
+prandaj qëndron poshtë ç'do faqeje si në mostër; `.fp-page:last-child{page-break-after:auto}`
+ndalon faqen bosh në fund.
+
+**Nina.** `NINA_STARTERS = []` dhe `.nina-chips` u hoqën (`grep -c nina-chips` → **0**) — një
+fushë e vetme `#ninaInput` („Pyet ose urdhëro Nina…"). `ninaAsk` → `ninaCmd` → `ninaAct`: urdhrat
+(`printo faturën elektronike`, `e-invoice please`, `shëno e paguar`, `mark as paid`, `send
+whatsapp`, …) **ekzekutohen** dhe flluska mban konfirmimin („U ekzekutua: …" / „Done: …") + butonin
+e veprimit, pa raport tjetër; etiketat e butonave merren nga gjuha (`NINA_ACTIONS_EN` për EN,
+`NINA_ACTIONS[].t` për SQ). Live: `ninaLiveToggle()` hap panelin, `_webkitSpeechRecognition` me
+`sq-AL`/`en-US`, `ninaSpeak` lexon përgjigjen, `ninaAfterReply` e rindez dëgjimin pas 420 ms —
+pa rrjet, pa CDN, pa `fetch`/`WebSocket` në modul. Dygjuhësie: `ninaLangOf` vendos gjuhën nga
+mesazhi; për EN përgjigjet ndërtohen **amtare** me `ninaAskEn` (mbi `lateList`/`sums`/`scopeDocs`:
+„Invoices awaiting payment — 26 unpaid sales invoices, total ALL 2 364 231,76. Of these 3 are
+past the payment deadline…", tabelat `INVOICE/CLIENT/DUE/TOTAL`, `Output VAT … Net payable`,
+`Top clients`, `October vs November`), jo përkthim fjalë-për-fjalë; `ninaGl` përkthen vetëm
+fjalët e plota me kufij `\p{L}` (`(^|[^\p{L}])…(?!\p{L})`, flamurtar `giu`), që trajtat shqipe
+`të papaguara/afatit` të mos gjymtohen; kur modeli anglez s'ka përgjigje, përgjigja mbetet shqip
+me shënim të qartë (`NINA_UI[...].fallback`), dhe `s` (përmbledhja e folur) ndjek veprimin.
+
+**Matjet e raundit** (të marra në fund të tij, mbi gjendjen aktuale): `index.html` **585 475 kark ·
+593 503 bait · 6 548 rreshta**; `node --check` i skriptit të faqes **OK**; `node
+tests/proto-test.mjs` → **600 pika · 600 ✓ · 0 ✗** (§15 19 · §16 22 · §17 16; testi §15b numëron
+QR-at **brenda** `.fp-page` → `0,0,0,2,0`, jo më `body` ku numëroheshin edhe ikonat);
+`pdf-geo-check` **6 dokumente · 6 të pastër · 0 anormale**; `pages-sim` **10 skedarë · 963 951
+kark · 0 rrjedhje · ./assets 3 ✓ · PNG 6**; `install-fiskmodels --check` „30 shenjues ×1 · moduli
+1:1 (38 593 kark)"; `install-nina --check` „16 presentë · 3 të ndaluara 0 · 1:1 (60 684 kark)";
+`install-copy --check` „8 ×1 · 17 larg · 0 gjurmë zhvilluesi"; `mknina --check` „18 714 kark ×1";
+`check_migrations` „221 pohime · 0 gabime · 2 paralajmërime"; `typecheck.sh` OK; `mkseed --check`
+„FIC→NIVF: të gjitha në formën e lejuar"; `src="http` 0 · `url(http` 0 · `@import` 0.
+
+**Prova vizuale (e ruajtur në `.build/proof/`, Chromium + `@media print`).**
+`15b-sheet-ef-print.pdf` · `15b-sheet-self-print.pdf` janë **dalja e printimit** e Chromium-it
+(`page.pdf`, A4, `prefer_css_page_size`): efature **5 faqe** me footer `0800 14 14 ·
+einvoice_support@tatime.gov.al · AKSHI +355 422 77750 · faqja n/5` poshtë ç'do faqeje (f.1 koka +
+Shitës + INFORMACIONE TË FATURS + TË DHNAT E FATURËS + BLERËSI/KLIENTI · f.2 ARTIKUJT me 11
+kolona + SHPËRNDARJA E TVSH-SË + TOTAL NË ALL · f.3 INFORMACIONI I PAGESËS · f.4 dy QR ·
+f.5 Specifikimi i hollësishëm), selfcare **1 faqe**; `15b-sheet-ef-p1..p5.png` dhe
+`15b-sheet-self-p1.png` janë faqet e RENDERUARA nga ai PDF (pymupdf 100 dpi), të krahasuara me
+`uploads/ABI ESSE.pdf`; `15b-nina-en-report.png` · `15b-nina-sq-execute.png` janë paneli i Ninës
+(EN me raportin amtar, SQ me konfirmimin e ekzekutimit). Në Chrome: koka „online · 253 dokumente", 12 veprime, `Send`,
+pa asnjë sugjerim; përgjigja angleze amtare; urdhri „printo faturën elektronike dhe dërgoje" → `printed 1 · U ekzekutua: Faturë
+elektronike` (SQ) dhe „send the invoice on whatsapp" → `Done: Send WhatsApp` (EN); fleta e
+printimit e dokumentit 287/2026 → **5 faqe**, `buttons_in_pages 0`, `any_button_visible 0`,
+aplikacioni/Nina `display:none`, `faqja 4` me **2 QR** sapëset IBAN-i te Cilësimet (`waIban`) — pa
+IBAN del 1 QR dhe shënimi pse mungon (s'falloset asnjë llogari); Ctrl+P me modalin e hapur →
+`modal_visible true · buttonsVisible 0 · tables 1`, pa `pageerror`.
+
+**E hapur.** Asnjë nga ky raund **s'është publikuar**: GitHub Pages është ende te `fbc0add`
+(556 498 bait) — shtytja kërkon token të ri (të vjetrat u `shred`-uan). Të dhënat `S.iban`
+(vlerat e llogarive të kompanisë) janë konfigurim në Cilësime, jo në seed, prandaj në instalim të
+pushtetit QR e pagesës dhe rreshtat e bankës duken vetëm pasi përdoruesi t'i vendosë.

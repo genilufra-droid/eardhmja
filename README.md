@@ -262,14 +262,14 @@ ndërtuara 1:1 mbi dy mostrea reale (printi „FATURË TATIMORE · Vetëfaturim�
 | `efature` | **5 faqe A4, të radhitura si mostra**: 1 · koka *Faturë Elektronike / PLATFORMA QENDRORE E FATURAVE* + karta e shitësit + `INFORMACIONE TË FATURËS` (kod/loj **388 · Faturë tatimore**, `urn:cen.eu:en16931:2017`, `Lloji i Procesit P1`, `Faturë borxh i keq False`) + `TË DHËNAT E FATURËS` (numri, data+ora, monedha, periudha e dokumentit, `Kodi i vendit të ushtrimit të veprimtarisë së biznesit`, `Kodi i operatorit`, `NIVF`, `NSLF`) + karta **BLERËSI / KLIENTI**; 2 · `ARTIKUJT E FATURËS` (tabelë 11-shtyllëshe, `Ulja e çmimit` dhe `Vlera e shtesës` + totalët e kolonave) + `SHPËRNDARJA E TVSH-SË` + `TOTAL NË ALL` (5 rreshta, `= totali me TVSH - pagesat`); 3 · `INFORMACIONI I PAGESËS` me `Afati i pagesës` + **një bllok për çdo llogari** (`Mënyra e pagesës · Emri i llogarisë (KOD)(ALL) · IBAN · SWIFT · Emri i bankës · Përshkrimi i pagesës`); 4 · dy **Kod QR** (`Kodi QR Pagesa`, `Kodi QR Fiskalizimi`) me tekstin e nënshtruar të mostrës; 5 · `Specifikimi i hollësishëm i artikullit të faturës` (tabelë + `Shuma bazë` me 4 shifra dhjetore me pikë, `Sasia` pa njësi, `Njësia e Matjes`); në fund të çdo faqeje blloqet DPT `0800 14 14` / AKSHI + `faqja n/5` | dërgesa në platformë, kontabilitet |
 | `udhezim` | paraqitja sipas Udhëzimit 16/2020 (e mëparshmja) | krahasim / dokumentim |
 
-**Rregullat e zbatuara** (maten me `tests/proto-test.mjs`, blloku §15 — 18 pohime):
+**Rregullat e zbatuara** (maten me `tests/proto-test.mjs`, blloku §15 — 19 pohime):
 
 * asnjë numër nuk llogaritet në model: rreshtat, nëntotalet, TVSH dhe totalët lexohen nga
   dokumenti (`d.items`, `d.total_wo_vat`, `d.vat`, `d.total`); `NSLF = d.iic`, `NIVF = d.fic`;
 * monedha konvertohet nga `d.currency{code,rate}` — `TOTALI ALL` është gjithmonë vlera në ALL,
   ç'do shumë e faturës kalon nga `fiskCur(d).of()`; numrat `1234.56` te vetëfaturimi dhe
   `1 234,56` te platforma (si në mostër);
-* pagesa/IBAN/SWIFT merren nga `S.iban[company_id]` + `fiskIds()`; QR e pagesësprintohet vetëm
+* pagesa/IBAN/SWIFT merren nga `S.iban[company_id]` + `fiskIds()`; QR e pagesës printohet vetëm
   kur ka IBAN, QR fiskale = `DPT_VERIFY + iic`; pa `iic` s'ka QR dhe dokumenti shënohet
   „pa fiskalizim‟; pa `NSLF/NIVF` modeli e thotë hapur (s'falsifikohet asnjëherë);
 * te **blerja** rolet kthehen (`fiskParties`): furnitori shfaqet te bllokua i shitësit vetëm
@@ -287,36 +287,74 @@ ndërtuara 1:1 mbi dy mostrea reale (printi „FATURË TATIMORE · Vetëfaturim�
   Cilësimet → kanali fiskal (`fiskIds`), se i krijon sistemi i administratës; dhe modeli i
   paracaktuar zgjidhet aty (`FISK_SET_CO()` mban zgjedhjen për kompani).
 
-Burimi i modulit: `.build/fiskmodels.js` (24 774 kark) + instaluesi `.build/install-fiskmodels.py`
+Burimi i modulit: `.build/fiskmodels.js` (38 593 kark) + instaluesi `.build/install-fiskmodels.py`
 (`--check` vërteton 1:1 me faqen). Gjeometria e printuar matet me `node .build/pdf-geo-check.mjs`
 (marina, mbivendosje me kokën e tabelës, avancimi i rreshtave — 6 dokumente, 0 anormale).
+
+### 3e′. Ekrani = printimi = PDF (§15b)
+
+Fatura nuk «ngjan» me modelin vetëm kur eksportohet PDF: e njëjta fletë A4 shfaqet **në ekran**
+dhe del nga **Ctrl/⌘+P**. `fiskPrintHtml(d, model)` ushqehet me **të njëjtat blloqe**
+(`fiskBlocksSelfcare` / `fiskBlocksEfature`) që ushqejnë PDF-në — pra në fletë nuk ka as rreshta
+shtesë, as numra të rishkruar, as CSS që përpiqet të rregullojë layout-in e aplikacionit.
+
+* struktura: `#fiskPrint` + `body.fp-on`; `FISK_PRINT_CSS` vendos `@page{size:A4}`,
+  `page-break-after:always` midis faqeve (dhe `auto` te e fundit, që të mos dalë faqe bosh),
+  `.fp-page{min-height:258mm}` me `display:flex` dhe `.fp-foot{margin-top:auto}` — footer-i
+  `0800 14 14 · einvoice_support@tatime.gov.al · AKSHI +355 422 77750 · faqja n/5` ulet poshtë
+  ç'do faqeje, si në mostër;
+* faqësimin e bën vetë shfletuesi: `@media print` duhet t'i kthejë kontejnerin në
+  `position:static` me **të njëjtën specifikë** si rregullin e ekranit (`body.fp-on #fiskPrint`),
+  përndryshe Chromium printon vetëm faqen e parë; `page.pdf()` i testohet me
+  `prefer_css_page_size` → 5 faqe A4 (`.build/proof/15b-sheet-ef-print.pdf`);
+* **pa butona**: `body.fp-on>*:not(#fiskPrint){display:none!important}` fsheh aplikacionin,
+  panelin e Ninës dhe shiritin e mjeteve; në `@media print` fshihen edhe `button`, `select`,
+  `input[type=file]` — dhe fleta vetë nuk ka asnjë `<button>`/`onclick`, andaj Ctrl+P direkt
+  nga modalin e dokumentit printon **vetëm faturën** (`beforeprint` e gjeneron fletën,
+  `afterprint` e çliron);
+* QR-at sjellin faqen 4: me IBAN të vendosur te Cilësimet delën **dy** kode (verifikimi +
+  pagesa, si në mostër), pa IBAN vetëm ai i verifikimit dhe shkruhet hapur pse mungon;
+* `Esc` e mbyll; shiriti `🖨 Printo · ⬇ PDF i të njëjtit model · ✕ Mbyll` është `.noprint`.
+  Poronia e tij te testet: `fiskPrint('<id>','selfcare'|'efature')`.
 
 ## 3f. Nina — asistentja në cepin e poshtëm (§13, sjellje si Nina e Nitro)
 
 Asistenti nuk është më një buton në menu: **Nina** jeton në cepin e poshtëm djathtas mbi ç'do
 pamje (fab me **figurën e Ninës** + pikë „online‟) dhe hap një panel 392 px i gjerë me: kokë (figura, emri, statusi,
-ç'sheh tani), bisedë me flluska, tregues „Nina po shkruan…‟ (3 pika), filisa për pyetje
-fillestare + veprime, fushë shkrimi me diktim nga mikrofoni, dhe `lexo / ndalo / kopjo / ripro`
-te ç'do përgjigje. Kur biseda është bosh, paneli jep **kartën me hapat 1-2-3** („Pyet · Numrat janë
+ç'sheh tani), bisedë me flluska, tregues „Nina po shkruan…‟ (3 pika), një fushë e vetme
+(`Pyet ose urdhëro Nina…`) me diktim nga mikrofoni, dhe `Lexo me zë / ⏹ / kopjo / ripro`
+te ç'do përgjigje. **Nuk ka pyetje sugjeruese** — as filisa në fillim, as chip-e nën flluska
+(`NINA_STARTERS = []`, `grep -c 'nina-chips' index.html` → **0**): personi flet ose shkruan,
+Nina ekzekuton. Kur biseda është bosh, paneli jep **kartën me hapat 1-2-3** („Pyet · Numrat janë
 të njëjtë · Vepro‟), si faqet e konvertimit të Nitro, jo një rresht të vetëm mirëseardhjeje. Mbyllet
 me `✕` ose `Esc`; `Ctrl/⌘+K` e hap; kur hapet mbi kartën e hyrjes merr `z-index` mbi derë
 (`body.sbGating`), pra punon edhe para identifikimit. Print-mode e fsheh panelin.
 
-Veprimet e panelit **ekzekutohen** në app (12 chips, të gjithë funksione ekzistuese):
+Veprimet e panelit **ekzekutohen** në app (12 butona veprimi, të gjithë funksione ekzistuese;
+
+kur njihet një urdhër, flluska mban konfirmimin „U ekzekutua: …“ + butonin e veprimit, jo raport tjetër):
 
 `🧾 Fatura me vonesë` · `🖨 Vetëfaturim DPT` · `📄 Faturë elektronike` · `📊 Excel / CSV` ·
 `🧮 Libri i TVSH-së` · `📲 Dërgo WhatsApp` · `✅ Shëno e paguar` · `🏛 Deklarata mujore` ·
 `🏢 Ndrysho kompaninë` · `🎯 Ndrysho aktivitetin` · `⤢ Pamja e plotë` · `🧹 Pastro bisedën`
 
 Përgjigjet vijin nga i njëjti motor (shtresa semantike `answerEx` → SQL readonly, pa shifra të
-shpikura) dhe i njëjti zë (§11); fijja e bisedës është e përbashkët me pamjen `#assist`
+shpikura) dhe i njëjti zë (§11). **Bisedë live**: 🎙 në kokë ndez `ninaLiveToggle()` — paneli
+hapet vetë, `SpeechRecognition` (`sq-AL` / `en-US`) dëgjon, `ninaSpeak` e lexon përgjigjen me zë
+dhe `ninaAfterReply` e rindez dëgjimin (420 ms) — bisedë me radhë, pa ndonjë rrjet: gjithçka
+ndodh në shfletues. **Dygjuhëshe**: SQ/EN në kokë (`ninaLangToggle`) dhe Nina njeh gjuhën nga
+mesazhi (`ninaLangOf`); kur biseda është anglisht përgjigjet ndërtohen **amtare** nga e njëjta
+të dhënë (`ninaAskEn`: `lateList`/`sums`/`scopeDocs` → „Invoices awaiting payment — … 3 are past
+the payment deadline“, jo përkthim fjalë-për-fjalë), etiketat e veprimeve vijnë nga
+`NINA_ACTIONS_EN`, dhe `ninaGl` përkthen vetëm fjalët e plota të raporteve të përbashkëta.
+Fijja e bisedës është e përbashkët me pamjen `#assist`
 (`S.chat[chatKey()]`, kap 40 mesazhe). Gjendja e panelit (hapur/fshirë, „po shkruan‟) **nuk**
 ruhet në `localStorage` — rifreskimi fillon me panelin e mbyllur. Pa rrjet, pa CDN, pa çelësa:
-`tests/proto-test.mjs` bloku §16 (17 pohime) e lexon burimin dhe refuzon `fetch(`, `XMLHttpRequest`,
+`tests/proto-test.mjs` bloku §16 (22 pohime) e lexon burimin dhe refuzon `fetch(`, `XMLHttpRequest`,
 `WebSocket`, `http(s)://`, `@import`, `url(http`, `service_role`, `eyJ`, `ghp_`.
 
-Burimi: `.build/nina.js` (38 810 kark) + instaluesi `.build/install-nina.py` (`--check`: 10 shenjues
-presentë + moduli 1:1 me burimin; hyrja „🤖 Asistenti AI‟ në menu shënohet `hidden:1` nga
+Burimi: `.build/nina.js` (60 684 kark) + instaluesi `.build/install-nina.py` (`--check`: 16 shenjues
+presentë + 3 të ndaluara 0 + moduli 1:1 me burimin; hyrja „🤖 Asistenti AI‟ në menu shënohet `hidden:1` nga
 instaluesi, por kodi i pamjes mbetet dhe thirret nga chip-i `⤢ Pamje e plotë`). Figura vjen nga
 `.build/nina-avatar.png` → `.build/mknina.py` (e kodon base64 një herë dhe e fut si `--nina-face` në CSS,
 dhe e vendos te koka e panelit, te flluskat, te butoni nxitës dhe te rreshti „Nina · asistentja juaj‟ në

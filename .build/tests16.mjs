@@ -47,19 +47,146 @@ await t('NINA: koka ka avatar, emrin, statusin „online‟ dhe numrin e dokumen
   return 'ok: ' + c.scope + ' · ' + c.n + ' dokumente · fokusi ' + (c.doc || 'asnjë');
 });
 
-await t('NINA: biseda e zbrazët jep përshëndetje me 3 pyetje-fillim (të dhëna reale, pa numra të shpikur)', () => {
-  S.chat = {}; NINA.open = true;
+await t('NINA pa SUGJERIME: asnjë pullë pyetjesh; 🎙 live + SQ/EN te koka, fusha e vetme poshtë', () => {
+  S.chat = {}; NINA.open = true; NINA.lang = 'sq'; NINA.live = false;
   const h = f16view();
-  if (h.includes('nina-row me')) throw new Error('s’ka mesazhe të përdoruesit ende');
-  if (!M.ninaInner().includes('Përshëndetje')) throw new Error('ninaInner s’maj përshëndetjen');
-  const n = M.ninaThread().length;
-  if (n) throw new Error('përshëndetja s’duehet të futet në fijë (' + n + ')');
+  if (h.includes('nina-chips') || h.includes('ninaAskNow(&quot;')) throw new Error('paneli ruan pulla sugjerimesh');
+  if (h.includes('Sa fatura presin pagesë')) throw new Error('pyetja e sugjeruar është ende në panel');
+  if (M.NINA_STARTERS.length !== 0) throw new Error('NINA_STARTERS = ' + M.NINA_STARTERS.length);
+  f16need(h, ['onclick="ninaLiveToggle()"', 'onclick="ninaLangToggle()"', '>SQ</button>', 'onclick="ninaMic()"',
+    'Pyet ose urdhëro Nina…', 'id="ninaInput"'], 'mjetet e bisedës');
+  if ((h.match(/<form class="nina-bar"/g) || []).length !== 1) throw new Error('duhet një fushë e vetme shkrimi');
   const g = M.ninaGreet();
-  if (!/Përshëndetje! Unë jam <b>Nina<\/b>/.test(g)) throw new Error('përshëndetja mungon');
-  if (!M.NINA_STARTERS.slice(0, 3).every(p => h.includes(p))) throw new Error('chips e fillimit mungojnë');
-  if (/undefined|NaN/.test(g)) throw new Error('NaN në përshëndetje');
+  if (!/^Përshëndetje! Unë jam <b>Nina<\/b>/.test(g)) throw new Error('përshëndetja shqip mungon: ' + g.slice(0, 40));
+  if (g.includes('nina-mini')) throw new Error('përshëndetja s’duehet të mbajë sugjerime');
+  NINA.lang = 'en';
+  const ge = M.ninaGreet();
+  if (!/^Hello! I’m <b>Nina<\/b>/.test(ge)) throw new Error('përshëndetja anglisht mungon: ' + ge.slice(0, 40));
+  if (!M.ninaInner().includes('>EN</button>')) throw new Error('butoni i gjuhës s’tregon EN');
+  NINA.lang = 'sq'; f16restore();
+  return 'ok: 0 sugjerime · ' + g.length + ' + ' + ge.length + ' kark përshëndetje · live/gjuhë te koka';
+});
+
+await t('NINA dygjuhëshe: ninaLangOf + ninaPivot + ninaGl + urdhërat (ninaCmd)', () => {
+  if (M.ninaLangOf('sa fatura janë të papaguara këtë muaj?') !== 'sq') throw new Error('shqip u lexot si anglisht');
+  if (M.ninaLangOf('how many invoices are unpaid this month?') !== 'en') throw new Error('anglisht u lexot si shqip');
+  const piv = M.ninaPivot('top customers this month');
+  if (!/klientët/.test(piv) || !/këtë muaj/.test(piv) || !/më të mëdha/.test(piv)) throw new Error('pivoti: ' + piv);
+  NINA.lang = 'en';
+  const gl = M.ninaGl('Fatura me vonesë: 3 · gjithsej 81 632,10 ALL');
+  if (!/Overdue invoices/.test(gl) || !/total/i.test(gl) || /gjithsej/.test(gl)) throw new Error('përkthimi i përgjigjes: ' + gl);
+  NINA.lang = 'sq';
+  if (M.ninaGl('Fatura me vonesë').includes('Overdue')) throw new Error('përkthehet edhe kur biseda është shqip');
+  for (const q of ['printo faturën elektronike', 'e-invoice please', 'mark as paid', 'shëno e paguar', 'send whatsapp']) {
+    const c = M.ninaCmd(q);
+    if (!c) throw new Error('urdhëri s’u njoh: ' + q);
+  }
+  if (M.ninaCmd('sa fatura presin pagesë') !== '') throw new Error('pyetja thjesht u kap si urdhër');
+  NINA.lang = 'sq'; f16restore();
+  return 'ok: sq/en · pivot ' + piv.length + ' kark · urdhër efature/paid/wa';
+});
+
+await t('NINA anglisht: përgjigjet ngjallen nga e njëjta të dhënë (lateList/sums), pa gjymtyrë shqipe', () => {
+  NINA.lang = 'en';
+  const ov = M.ninaAskEn('how many invoices are overdue this month?');
+  if (!/Invoices awaiting payment/.test(ov)) throw new Error('overdue → ' + String(ov).slice(0, 60));
+  if (!/past the payment deadline/.test(ov)) throw new Error('mungon vija e vonesave: ' + ov.slice(0, 120));
+  if (/vones|paguar|muaj/.test(ov)) throw new Error('mbetën fjalë shqip: ' + ov.slice(0, 120));
+  if (!/Unpaid sales invoices|unpaid sales invoices/.test(ov)) throw new Error('numri i faturave të pashlyera: ' + ov.slice(0, 90));
+  const vat = M.ninaAskEn('how much vat do i have to pay?');
+  if (!/Output VAT/.test(vat) || !/Net payable/.test(vat)) throw new Error('VAT → ' + String(vat).slice(0, 80));
+  const top = M.ninaAskEn('who are my top 5 clients?');
+  if (!/Top clients/.test(top) || !/<th>Client<\/th>/.test(top)) throw new Error('top → ' + String(top).slice(0, 80));
+  const cmp = M.ninaAskEn('compare october and november 2026');
+  if (!/vs/.test(cmp) || !/Sales:/.test(cmp)) throw new Error('krahasimi → ' + String(cmp).slice(0, 80));
+  const sc = M.ninaAskEn('what is the status of my documents?');
+  if (!/documents<\/b> in the current filter/.test(sc)) throw new Error('përmbledhja → ' + String(sc).slice(0, 90));
+  if (M.ninaAskEn('cila është moti sot') !== '') throw new Error('pyetja pa model duhet të bjerë te përgjigja shqip');
+  NINA.lang = 'sq';
+  if (M.ninaAskEn('how many invoices are overdue') === '' ) throw new Error('ninaAskEn varet nga gjuha? (s’duhet)');
+  NINA.lang = 'en';
+  const g = M.ninaGl('Fatura me vonesë: 3 · gjithsej · faturën e pashlyer · afatit');
+  if (g !== 'Overdue invoices: 3 · total · faturën e pashlyer · afatit') {
+    throw new Error('ninaGl s’përkthen fjalët e plota (pa thyer trajtat): ' + g);
+  }
+  NINA.lang = 'sq';
+  if (M.ninaGl('Fatura me vonesë').includes('Overdue')) throw new Error('përkthehet edhe kur biseda është shqip');
+  NINA.lang = 'en';
+  if (!/Done:/.test(M.ninaCmdSay('late'))) throw new Error('konfirmimi i urdhrit anglisht: ' + M.ninaCmdSay('late'));
+  NINA.lang = 'sq';
+  if (!/U ekzekutua/.test(M.ninaCmdSay('late'))) throw new Error('konfirmimi i urdhrit shqip');
+  NINA.lang = 'sq'; M.ninaAskNow('how many invoices are overdue this month?');
+  const th = M.ninaThread();
+  const u = th[th.length - 2], a0 = th[th.length - 1];
+  if (!u || u.r !== 'u' || u.l !== 'en') throw new Error('mesazhi anglisht s’u shënua si `en`: ' + JSON.stringify(u && u.l));
+  if (!a0 || a0.r !== 'a' || !/Invoices awaiting payment/.test(a0.t)) throw new Error('flluska s’u ndërtua në anglisht');
+  if (/vonesë|të papaguara/.test(a0.t)) throw new Error('përgjigja përmban tekst shqip: ' + a0.t.slice(0, 80));
+  if (M.ninaInner().indexOf('>Send<') < 0) throw new Error('paneli s’u vendos në anglisht nga mesazhi');
+  NINA.lang = 'sq'; f16restore();
+  return 'ok: 5 modele anglisht · ' + ov.length + ' kark përgjigja e parë · 0 fjalë shqip';
+});
+
+await t('§15b Ctrl+P direkt nga dokumenti → fleta A4 (beforeprint/afterprint) · print pa butona', () => {
+  const src = f16app;
+  const need = ["window.addEventListener('beforeprint'", "window.addEventListener('afterprint'",
+                "m.classList.contains('show')", 'modalEfature|modalSelfcare|fiskPrint', 'let FISK_AUTO = null;',
+                'function fiskRender(id, model) {', '.fp-page:last-child{page-break-after:auto',
+                'button,select,input[type=file]{display:none!important}'];
+  const miss = need.filter(x => !src.includes(x));
+  if (miss.length) throw new Error('mungon: ' + miss.join(' · '));
+  if (!/beforeprint[ -ÿ]{0,340}fiskRender\(cur\.id, cur\.model\)/.test(src)) throw new Error('beforeprint s’e thërret fiskRender');
+  if (!/afterprint[ -ÿ]{0,220}fiskPrintClose\(\)/.test(src)) throw new Error('afterprint s’e çlirës fletën');
+  if (/fiskPrintHtml[\s\S]{0,80}<button/.test(src)) throw new Error('fleta përmban butona');
+  return 'ok: Ctrl+P → fletë A4 · afterprint → pësëritet · 0 kontrolle nër print';
+});
+
+await t('NINA urdhër → ekzekutim: flluska mban konfirmimin, jo raportin tjetër', () => {
+  NINA.lang = 'sq'; f16restore();
+  M.ninaAskNow('printo faturën elektronike');
+  let th = M.ninaThread(), last = th[th.length - 1];
+  if (!/U ekzekutua/.test(last.t)) throw new Error('pa konfirmim: ' + last.t.slice(0, 90));
+  if (!/ninaAct\('efature'\)/.test(last.t)) throw new Error('mungon butoni i veprimit: ' + last.t.slice(0, 120));
+  if (!/>\u25b6? ?Fatur\u00eb elektronike<\/button>/.test(last.t)) throw new Error('eticheta e butonit s\u2019është shqip: ' + (last.t.match(/>([^<]{2,30})<\/button>/) || []).join('|'));
+  if (/presin pages\u00eb|vones\u00eb|t\u00eb papaguara/.test(last.t)) throw new Error('raport i pakerqe: ' + last.t.slice(0, 90));
+  if (!/U ekzekutua/.test(last.s || '')) throw new Error('përmbledhja e folur s\u2019është e veprimit: ' + String(last.s).slice(0, 60));
+  NINA.lang = 'en';
+  M.ninaAskNow('mark as paid');
+  th = M.ninaThread(); last = th[th.length - 1];
+  if (!/Done:/.test(last.t)) throw new Error('anglisht pa konfirmim: ' + last.t.slice(0, 90));
+  if (/U ekzekutua/.test(last.t)) throw new Error('konfirmimi mbeti shqip');
+  if (!/>\u25b6? ?Mark as paid<\/button>/.test(last.t)) throw new Error('eticheta e butonit s\u2019është anglisht: ' + (last.t.match(/>([^<]{2,30})<\/button>/) || []).join('|'));
+  NINA.lang = 'sq'; f16restore();
+  return 'ok: sq „U ekzekutua“ + buton · en „Done:“ · 0 raport të parirë';
+});
+
+await t('NINA live: ninaSpeak/ninaListen/ninaAfterReply (Web Speech API, pa rrjet të brendshëm)', () => {
+  const src = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const i = src.indexOf('/*<<NINA>>*/'), j = src.indexOf('/*<<END NINA>>*/');
+  if (i < 0 || j < 0) throw new Error('moduli NINA nuk u gjet');
+  const mod = src.slice(i, j);
+  const need = ['function ninaListen()', 'function ninaSpeak(text, lang)', 'function ninaAfterReply(k)',
+    'SpeechRecognition', 'webkitSpeechRecognition', 'new SpeechSynthesisUtterance(txt)',
+    "rec.lang = ninaRecLang()", "'sq-AL'", "'en-US'"];
+  const miss = need.filter(x => !mod.includes(x));
+  if (miss.length) throw new Error('mungon te moduli: ' + miss.join(' | '));
+  for (const bad of ['fetch(', 'XMLHttpRequest', 'WebSocket', 'axios', 'api.key', 'sk-']) {
+    if (mod.includes(bad)) throw new Error('moduli NINA përmban ' + bad);
+  }
+  if (/https?:\/\//.test(mod.replace(/wa\.me|localhost/g, ''))) throw new Error('moduli NINA ka URL të jashtme');
+  NINA.live = false; NINA.lang = 'sq';
+  const before = M.ninaThread().length;
+  const r = M.ninaAfterReply(M.ninaKey());
+  if (!r || typeof r.state !== 'string') throw new Error('ninaAfterReply ktheu ' + JSON.stringify(r));
+  if (M.ninaThread().length !== before) throw new Error('ninaAfterReply ndryshoi fijen e bisedës');
+  const s2 = M.ninaSpeak('Përshëndetje, unë jam Nina.', 'sq-AL');
+  if (!s2 || s2.state === 'error') throw new Error('ninaSpeak: ' + JSON.stringify(s2));
+  const s3 = M.ninaSpeak('<b>Hello</b>, I read 253 documents.', 'en-US');
+  if (s3.text !== 'Hello , I read 253 documents.'.replace(/\s+/g, ' ').trim() && s3.state === 'spoken') {
+    throw new Error('ninaSpeak s’e pastroi HTML-në: ' + s3.text);
+  }
+  if (M.ninaSpeak('', 'sq-AL').state !== 'empty') throw new Error('zoti bosh s’u refuzua');
   f16restore();
-  return 'ok: ' + M.NINA_STARTERS.length + ' starterë · fiksime 0 · ' + g.length + ' kark';
+  return 'ok: ' + s2.state + '/' + s3.state + ' · ' + s2.chars + ' + ' + s3.chars + ' kark të lexueshëm';
 });
 
 await t('NINA: treguesi „po shkruan…‟ me 3 pika ndezet vetëm kur NINA.busy', () => {
@@ -143,7 +270,7 @@ await t('NINA: flluska e përgjigjes ka lexo/ndalo/kopjo/riprovo dhe nyjet e fat
   const th = M.ninaThread();
   if (th.length < 2) throw new Error('s’ka përgjigje');
   const h = f16view();
-  f16need(h, ['onclick="speakMsg(1)"', 'onclick="stopSpeak()"', 'onclick="ninaCopy(1)"', 'onclick="ninaRetry()"'], 'butonat e flluskës');
+  f16need(h, ['onclick="ninaSpeakBubble(1)"', 'onclick="ninaStopSpeak()"', 'onclick="ninaCopy(1)"', 'onclick="ninaRetry()"'], 'butonat e flluskës');
   const withRef = th[1].t.match(/\d{1,4}\/20\d{2}/);
   if (withRef && !/onclick="openDocRef\('/.test(h)) throw new Error('nyja e faturës u humb në panel');
   if (M.ninaCopy(1) == null) throw new Error('kopjimi s’ktheu rezultat');

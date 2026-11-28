@@ -252,7 +252,8 @@ await t('CILËSIMET §12: modeli i paracaktuar + ID-të DPT ndikojnë në të pr
 await t('UI §12: select i modelit + fushat DPT te cilësimet, dy butona te dokumenti, WhatsApp përdor modelin', () => {
   const src = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const need = ['<span>Modeli zyrtar i faturës</span>', 'onchange="fiskModelSet(this.value)"', 'FISK_MODELS.map(t=>`<option',
-    "onchange=\"fiskIdSet(FISK_SET_CO(),'${k}',this.value)\"", "onclick=\"fiskPdf('${d.id}','selfcare')\"", "onclick=\"fiskPdf('${d.id}','efature')\"",
+    "onchange=\"fiskIdSet(FISK_SET_CO(),'${k}',this.value)\"", "onclick=\"fiskPrint('${d.id}','selfcare')\"", "onclick=\"fiskPrint('${d.id}','efature')\"",
+    "onclick=\"fiskPrint('${d.id}')\"", 'onclick="pdfInvoice(', 'body.print-mode .icob,body.print-mode .btn',
     'bytes = pdfFiskModel(d)', 'paraqitje vendase · modeli', 'printohet gjithmonë me njërën nga dy formatet zyrtare'];
   const miss = need.filter(x => !src.includes(x));
   if (miss.length) throw new Error('mungon në index.html: ' + miss.join(' | '));
@@ -354,4 +355,58 @@ await t('PLATFORMA: një bllok pagese për çdo llogari (mostra i printon të gj
       throw new Error('mënyrat e pagesës: ' + (p3.match(/Mënyra e pagesës \S+ ?\S*/g) || ['']).join(' / '));
     return 'ok: ' + n + ' blloqe llogarish · të dyja mënyrat e printuara · faqja 3 ka ' + p3.length + ' kark';
   } finally { S.iban = Object.assign({}, S.iban, { [cid]: bak }); }
+});
+
+await t('§15b FLETA E PRINTIMIT: i njëjti model si PDF, faqe për faqe, pa asnjë buton të aplikacionit', () => {
+  const bakIban = JSON.stringify(S.iban || {});
+  S.iban = Object.assign({}, S.iban, { c1: 'AL47202110130000000101400854', c2: 'AL35214112090111100799020112' });
+  let d, body, bodySc;
+  try {
+    d = f15doc('sale');
+    body = M.fiskPrintHtml(d, 'efature');
+    if (!body) throw new Error('fiskPrintHtml ktheu bosh');
+    bodySc = M.fiskPrintHtml(f15doc('purchase'), 'selfcare');
+  } finally { S.iban = JSON.parse(bakIban); }
+  const pages = (body.match(/<div class="fp-page"/g) || []).length;
+  if (pages !== 5) throw new Error('efature: ' + pages + ' faqe (duhen 5)');
+  const scPages = (bodySc.match(/<div class="fp-page"/g) || []).length;
+  if (scPages !== 1) throw new Error('vetëfaturim: ' + scPages + ' faqe (duhet 1)');
+  const inPages = body.replace(/<div class="fp-bar"[\s\S]*?<\/div>/g, '');
+  if (/<button|<input|<select|onclick=/.test(inPages)) throw new Error('kontrolle ndërfaqeje në fletën e printimit');
+  const need = ['Faturë Elektronike', 'PLATFORMA QENDRORE E FATURAVE', 'Shitës', 'INFORMACIONE TË FATURËS',
+    'TË DHËNAT E FATURËS', 'BLERËSI / KLIENTI', 'ARTIKUJT E FATURËS', 'SHPËRNDARJA E TVSH-SË', 'TOTAL NË ALL',
+    'Shumat totale neto të artikujve', 'TOTAL NË ALL', 'Shuma totale pa TVSH', 'Shuma totale e TVSH-së',
+    'Shuma totale me TVSH', 'Shuma totale e mbetur për t’u paguar',
+    'INFORMACIONI I PAGESËS', 'Mënyra e pagesës', 'Specifikimi i hollësishëm i artikullit të faturës',
+    'Numri i Telefonit: 0800 14 14', 'einvoice_support@tatime.gov.al', '+355 422 77750', 'Njësia e Matjes',
+    'urn:cen.eu:en16931:2017'];
+  const miss = need.filter(x => !body.includes(x));
+  if (miss.length) throw new Error('mungojnë fraqet: ' + miss.join(' · '));
+  const cfgE = M.fiskBlocksEfature(d);
+  const pgE = M.fiskPrintPages(cfgE);
+  const perPage = pgE.map(pg => (String(pg).match(/<svg/g) || []).length);
+  if (pgE.length !== 5) throw new Error('fiskPrintPages ktheu ' + pgE.length + ' faqe (duhen 5)');
+  if (perPage.join(',') !== '0,0,0,2,0') throw new Error('QR-at sipas faqeve: ' + perPage.join(',') + ' (duhet 0,0,0,2,0)');
+  if (!/Kodi QR i verifikimit|verifikimi te DPT/.test(body)) throw new Error('etiketat e QR: ' + (body.match(/Kodi QR[^<]{0,34}/g) || []).join(' / '));
+  /* formati i parave në fletë (dhe në mostër): ndarës hapësirë, presja dhjetore me presje */
+  const money = v => {
+    const t = Math.abs(Number(v) || 0).toFixed(2).split('.');
+    return (Number(v) < 0 ? '−' : '') + t[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ',' + t[1];
+  };
+  const nums = [d.total_wo_vat, d.vat, d.total].map(money);
+  const missNum = nums.filter(x => !body.includes(x));
+  if (missNum.length) throw new Error('totalet s’janë si në mostër (mungon ' + missNum.join(' · ') + ')');
+  if (/<svg/.test(bodySc)) {
+    const n = (bodySc.match(/<svg/g) || []).length;
+    if (n < 1) throw new Error('vetëfaturim pa QR');
+  }
+  if (!/FATURË TATIMORE/.test(bodySc) || !/Vetëfaturim/.test(bodySc)) throw new Error('koka e vetëfaturimit');
+  const css = M.FISK_PRINT_CSS;
+  if (!css.includes('@page{size:A4') || !css.includes('page-break-after:always')) throw new Error('CSS pa @page A4 / ndarje faqesh');
+  if (!css.includes('body.fp-on>*:not(#fiskPrint){display:none!important}')) throw new Error('CSS s’e fsheh dot aplikacionin');
+  if (!css.includes('.fp-page:last-child{page-break-after:auto')) throw new Error('faqja e fundit s’duhet të nisë faqe të re bosh');
+  /* pa këtë, Chromium printon vetëm faqen e parë (kontejneri është position:fixed në ekran) */
+  if (!/body\.fp-on #fiskPrint, #fiskPrint\{[^}]*position:static!important/.test(css)) throw new Error('printimi nuk e ‘liron’ kontejnerin fixed');
+  if (css.includes('url(http') || /src=["']http/.test(css)) throw new Error('CSS ka burim të jashtëm');
+  return 'ok: ' + pages + ' + ' + scPages + ' faqe · QR për faqe ' + perPage.join(',') + ' · ' + nums.join(' = ') + ' · 0 kontrolle';
 });

@@ -41,3 +41,9 @@ deploy-out/
 
 # ngarkesat e bisedës (fatura reale, screenshot) — s'publikohen e s'komitohen kurrë
 uploads/
+
+# artefakte të sandbox-it (mos komrito)
+.local/
+.sudo_as_admin_successful
+__pycache__/
+.f15-*/

@@ -77,13 +77,19 @@ try { ninaMount() } catch (e) { }""", 1, 'boot:ninaMount')
 SENTINELS = ['function ninaMount()', 'const NINA = { name: ', '.nina-typing', '.nina-fab',
              "ninaAct(\\'", 'Përshëndetje! Unë jam', "if(typeof ninaSync==='function')ninaSync()",
              "{id:'assist',label:'🤖 Asistenti AI',hidden:1},",
-             "VIEWS.filter(v=>!v.hidden).map(v=>{", 'try { ninaMount() } catch (e) { }']
+             "VIEWS.filter(v=>!v.hidden).map(v=>{", 'try { ninaMount() } catch (e) { }',
+             'function ninaListen()', 'function ninaSpeak(text, lang)', 'const NINA_UI = {',
+             "onclick=\"ninaLiveToggle()\"", "onclick=\"ninaLangToggle()\"", 'function ninaAfterReply(k)']
+NEG = ['.nina-chips', 'NINA_STARTERS.map(', 'placeholder="Pyet ' + 'Nina… p.sh.']
 
 if '--check' in sys.argv:
     s2 = io.open(APP, encoding='utf-8').read()
     bad = [x for x in SENTINELS if s2.count(x) < 1]
     if bad:
         raise SystemExit('--check: mungojnë shenjues: ' + ', '.join(repr(x[:34]) for x in bad))
+    neg = [x for x in NEG if s2.count(x) > 0]
+    if neg:
+        raise SystemExit('--check: gjërë e ndaluar në faqe: ' + ', '.join(repr(x[:26]) for x in neg))
     m = re.search(re.escape(OPEN_M) + r'\n(.*?)\n' + re.escape(CLOSE_M), s2, re.S)
     if not m:
         raise SystemExit('--check: shenjuesit e modulit NINA mungojnë')
@@ -91,7 +97,8 @@ if '--check' in sys.argv:
         raise SystemExit('--check: moduli i inline-uar (%d kark) ≠ .build/nina.js (%d kark) → xhiro instaluesin pa --check'
                          % (len(m.group(1).strip()), len(mod)))
     cnt = {x: s2.count(x) for x in SENTINELS}
-    print('  instaluesi §13: --check OK · %d shenjues presentë · moduli 1:1 me burimin (%d kark)' % (len(SENTINELS), len(mod)))
+    print('  instaluesi §13: --check OK · %d shenjues presentë · %d të ndaluara 0 · moduli 1:1 me burimin (%d kark)'
+          % (len(SENTINELS), len(NEG), len(mod)))
     print('  numrat: ' + ' · '.join('%s=%d' % (k[:26].replace('\n', ' '), v) for k, v in list(cnt.items())[:6]))
     raise SystemExit(0)
 

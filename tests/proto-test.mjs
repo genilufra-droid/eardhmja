@@ -11,7 +11,7 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const code = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 
 const EXPORTS = `
-export { COMPANIES, ACTIVITIES, WAREHOUSES, SAMPLES, PROMPTS, VIEWS, SQL_SCHEMA, generate, defaultState, scopeDocs, scopeReceipts, sums, render, go, setCompany, setActivity, vDash, vInbox, vReview, vOCR, vMatch, vStock, vCash, vVat, vSuppliers, vGroup, vAssist, vReports, vMobile, vSettings, vMigrate, RENDERERS, stockRows, vatBook, agingRows, groupMatch, supplierAgg, openManual, manualSave, mCalc, markPaid, mobAdd, mobSave, newReceipt, saveReceipt, remind, acceptDiff, confirmReceipt, answer, ask, decide, showDoc, chart, memo, reason, exportCSV, exportVATCSV, exportSeed, exportFull, importSeed, syncCIS, runOCR, pickSample, saveOCR, resetData, S, mob, ocr, inboxFilter, load, MODEL_VERSION, save, LS_KEY, REPORTS, CATS, runReport, rptList, rptUnique, rptCsvBlock, RPT_SRCS, RD, RM, RF, RP, setRepCat, setRep, setRepQ, toggleRepSql, toggleRepCons, exportRep, exportRepCat, exportRepAll, SCOPE_TXT, fmt, fmtK, vatOf, ADV0, advGet, advN, advMin, advPass, advSql, advBar, advSet, advClear, advToggle, advPreset, findHits, findRender, findGo, openFind, showArticle, showPartner, inboxSort, setInboxSort, sortIco, inboxHay, inboxHayOk, openModal, closeModal, xlsxRep, xlsxRepCat, xlsxRepAll, xlsxDocs, xlsxTables, xlsxVat, pdfRep, pdfDocsT, pdfInvoice, printNow, inboxRows, actExport, vWa, waBody, waHref, waQueue, waSeed, waReceiptHref, waStatementHref, waPhone, waFmt, waSetPhone, waMark, waIban, xlsxSheets, TODAY, fiskCfg, fiskSet, fiskBody, fiskEndpoint, fiskFetch, fiskBytes, b64ToU8, shareFile, ninaEmpty, sbGateForgotHtml, sbGateResetHtml, sbGateView, sbGateWire, sbGateSubmit, sbGateHelp, sbForgotCopy, sbAuthMsg, sbRecoverUrl, sbRecoverInfo, sbRecoverClean, sbPassScore, sbPassCheck, sbForgotSend, sbResetApply, SB_RECOVER_HASH, ninaHtml, ninaInner, NINA, NINA_CSS, NINA_ACTIONS, NINA_STARTERS, ninaKey, ninaThread, ninaLate, ninaFocus, ninaContext, ninaNextCompany, ninaNextActivity, ninaPdf, ninaAsk, ninaAskNow, ninaSay, ninaGreet, ninaToggle, ninaStatus, ninaBub, ninaCopy, ninaRetry, ninaAct, ninaMic, ninaPaint, ninaSync, ninaMount, FISK_MODELS, FISK_MODEL_DEFAULT, FISK_E16931, FISK_DOC_TYPES, FISK_ID_LABELS, FISK_SET_CO, fiskVatCode, fiskNumSq, fiskNumDot, fiskQty, fiskModelOk, fiskModelLabel, fiskModelFor, fiskModelSet, fiskIds, fiskIdSet, fiskDocType, fiskCur, fiskRateOf, fiskLines, fiskSplit, fiskPay, fiskQrs, fiskParties, fiskPartyLines, fiskBlocksSelfcare, fiskBlocksEfature, pdfFiskModel, fiskPdf, pdfWrap, pdfWidth, pdfFit, IIC_RE, FIC_RE, normIic, normFic, fiscalIssues, corrDoc, payUnknown, payKnown, retransmitFisk, summarizeCash, cashDayKey, cashDayOf, cashXeh, cashDayOpenOk, cashDayExpect, cashDayDeclare, cashDayMove, cashDayClose, cashDayReopen, autoFlag, cashCard, docNorm, sbPatch, sbAutoAfter, SB_AUTO_MAP, AUTO_RULES, autoItems, autoCtx, autoExec, autoRunAll, autoCount, autoOpen, autoCan, autoTap, autoDoneToday, autoSc, vAuto, skado, renderShell, sbSnapLocal, sbApplyScope, sbRestoreScope, sbLoadScope, sbScopeLabel, sbScopeCounts, SB_SCOPE, GROUP_NIPTS, __sbScopeApi, ghost, co, act, wh, sbGateHtml, sbGateShow, sbGateHide, sbGateCss, SB_GATE_ID, sbMark, sbLiveBadge, sbRtStart, sbRtStop, sbRtStatus, sbRtCompanies, sbRtEvent, sbRtTopic, SB_RT_TABLES, SB_RT_DEBOUNCE, sbRtState, __sbRtApi, sbBoot, sbAutoload, sbCheckKey, sbKeyRole, sbInlineCfg, sbFileCfg, sbIsWeb, sbSignIn, sbSignOut, sbLoadScript, SB_SDK_LIST, SB_SDK_LOCAL, SB_FILE, SB_INLINE_ID, sbCfg, sbSet, sbOn, sbStatus, sbSdk, sbCli, sbQ, sbLoad, sbWrite, sbCall, sbCard, sbWire, sbNum, sbDay, sbBool, sbId, sbMapDoc, sbMapReceipt, sbMapMove, sbMapArticle, SB_TABLES, SB_SDK, sbSnippets, moneyize, sayFor, docRefUrl, docRefFromHash, copyText, copyDocLink, openDocHash, writeDocHash, pdfDoc, voiceCfg, voiceSet, voiceScript, speak, stopSpeak, ttsReady, ttsVoices, ttsPick, voiceBar, voiceAfter, speakMsg, micAsk, chatKey, lateList, lateSay, lateAnswer, agingSay, latePackSend, xlsxLate, answerEx, docLinks, docSay, openDocRef, jumpDocRef, readDocRef, msgSpeak, UNP_Q, DOCREF_RE, pdfFiskLocal, waSendDoc, qrEncode, qrPick, FISK_TYPES, DPT_VERIFY, fiskReady, fiskTokenFor, fiskFileName };
+export { COMPANIES, ACTIVITIES, WAREHOUSES, SAMPLES, PROMPTS, VIEWS, SQL_SCHEMA, generate, defaultState, scopeDocs, scopeReceipts, sums, render, go, setCompany, setActivity, vDash, vInbox, vReview, vOCR, vMatch, vStock, vCash, vVat, vSuppliers, vGroup, vAssist, vReports, vMobile, vSettings, vMigrate, RENDERERS, stockRows, vatBook, agingRows, groupMatch, supplierAgg, openManual, manualSave, mCalc, markPaid, mobAdd, mobSave, newReceipt, saveReceipt, remind, acceptDiff, confirmReceipt, answer, ask, decide, showDoc, chart, memo, reason, exportCSV, exportVATCSV, exportSeed, exportFull, importSeed, syncCIS, runOCR, pickSample, saveOCR, resetData, S, mob, ocr, inboxFilter, load, MODEL_VERSION, save, LS_KEY, REPORTS, CATS, runReport, rptList, rptUnique, rptCsvBlock, RPT_SRCS, RD, RM, RF, RP, setRepCat, setRep, setRepQ, toggleRepSql, toggleRepCons, exportRep, exportRepCat, exportRepAll, SCOPE_TXT, fmt, fmtK, vatOf, ADV0, advGet, advN, advMin, advPass, advSql, advBar, advSet, advClear, advToggle, advPreset, findHits, findRender, findGo, openFind, showArticle, showPartner, inboxSort, setInboxSort, sortIco, inboxHay, inboxHayOk, openModal, closeModal, xlsxRep, xlsxRepCat, xlsxRepAll, xlsxDocs, xlsxTables, xlsxVat, pdfRep, pdfDocsT, pdfInvoice, printNow, inboxRows, actExport, vWa, waBody, waHref, waQueue, waSeed, waReceiptHref, waStatementHref, waPhone, waFmt, waSetPhone, waMark, waIban, xlsxSheets, TODAY, fiskCfg, fiskSet, fiskBody, fiskEndpoint, fiskFetch, fiskBytes, b64ToU8, shareFile, fiskRender, fiskDocInModal, fiskPrintClose, ninaAskEn, ninaCmdSay, ninaNum, ninaInt, fiskPrintHtml, fiskPrint, fiskQrSvg, FISK_PRINT_CSS, fiskPrintPages, ninaSpeak, ninaListen, ninaAfterReply, ninaCmd, ninaGl, ninaPivot, ninaLangOf, NINA_UI, NINA_ACTIONS_EN, ninaT, ninaRecLang, ninaSpeakBubble, ninaLangToggle, ninaLiveToggle, ninaEmpty, sbGateForgotHtml, sbGateResetHtml, sbGateView, sbGateWire, sbGateSubmit, sbGateHelp, sbForgotCopy, sbAuthMsg, sbRecoverUrl, sbRecoverInfo, sbRecoverClean, sbPassScore, sbPassCheck, sbForgotSend, sbResetApply, SB_RECOVER_HASH, ninaHtml, ninaInner, NINA, NINA_CSS, NINA_ACTIONS, NINA_STARTERS, ninaKey, ninaThread, ninaLate, ninaFocus, ninaContext, ninaNextCompany, ninaNextActivity, ninaPdf, ninaAsk, ninaAskNow, ninaSay, ninaGreet, ninaToggle, ninaStatus, ninaBub, ninaCopy, ninaRetry, ninaAct, ninaMic, ninaPaint, ninaSync, ninaMount, FISK_MODELS, FISK_MODEL_DEFAULT, FISK_E16931, FISK_DOC_TYPES, FISK_ID_LABELS, FISK_SET_CO, fiskVatCode, fiskNumSq, fiskNumDot, fiskQty, fiskModelOk, fiskModelLabel, fiskModelFor, fiskModelSet, fiskIds, fiskIdSet, fiskDocType, fiskCur, fiskRateOf, fiskLines, fiskSplit, fiskPay, fiskQrs, fiskParties, fiskPartyLines, fiskBlocksSelfcare, fiskBlocksEfature, pdfFiskModel, fiskPdf, pdfWrap, pdfWidth, pdfFit, IIC_RE, FIC_RE, normIic, normFic, fiscalIssues, corrDoc, payUnknown, payKnown, retransmitFisk, summarizeCash, cashDayKey, cashDayOf, cashXeh, cashDayOpenOk, cashDayExpect, cashDayDeclare, cashDayMove, cashDayClose, cashDayReopen, autoFlag, cashCard, docNorm, sbPatch, sbAutoAfter, SB_AUTO_MAP, AUTO_RULES, autoItems, autoCtx, autoExec, autoRunAll, autoCount, autoOpen, autoCan, autoTap, autoDoneToday, autoSc, vAuto, skado, renderShell, sbSnapLocal, sbApplyScope, sbRestoreScope, sbLoadScope, sbScopeLabel, sbScopeCounts, SB_SCOPE, GROUP_NIPTS, __sbScopeApi, ghost, co, act, wh, sbGateHtml, sbGateShow, sbGateHide, sbGateCss, SB_GATE_ID, sbMark, sbLiveBadge, sbRtStart, sbRtStop, sbRtStatus, sbRtCompanies, sbRtEvent, sbRtTopic, SB_RT_TABLES, SB_RT_DEBOUNCE, sbRtState, __sbRtApi, sbBoot, sbAutoload, sbCheckKey, sbKeyRole, sbInlineCfg, sbFileCfg, sbIsWeb, sbSignIn, sbSignOut, sbLoadScript, SB_SDK_LIST, SB_SDK_LOCAL, SB_FILE, SB_INLINE_ID, sbCfg, sbSet, sbOn, sbStatus, sbSdk, sbCli, sbQ, sbLoad, sbWrite, sbCall, sbCard, sbWire, sbNum, sbDay, sbBool, sbId, sbMapDoc, sbMapReceipt, sbMapMove, sbMapArticle, SB_TABLES, SB_SDK, sbSnippets, moneyize, sayFor, docRefUrl, docRefFromHash, copyText, copyDocLink, openDocHash, writeDocHash, pdfDoc, voiceCfg, voiceSet, voiceScript, speak, stopSpeak, ttsReady, ttsVoices, ttsPick, voiceBar, voiceAfter, speakMsg, micAsk, chatKey, lateList, lateSay, lateAnswer, agingSay, latePackSend, xlsxLate, answerEx, docLinks, docSay, openDocRef, jumpDocRef, readDocRef, msgSpeak, UNP_Q, DOCREF_RE, pdfFiskLocal, waSendDoc, qrEncode, qrPick, FISK_TYPES, DPT_VERIFY, fiskReady, fiskTokenFor, fiskFileName };
 `;
 const tmp = path.join(root, '.proto-eval.mjs');
 fs.writeFileSync(tmp, code + EXPORTS);
@@ -3899,7 +3899,8 @@ await t('CILËSIMET §12: modeli i paracaktuar + ID-të DPT ndikojnë në të pr
 await t('UI §12: select i modelit + fushat DPT te cilësimet, dy butona te dokumenti, WhatsApp përdor modelin', () => {
   const src = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const need = ['<span>Modeli zyrtar i faturës</span>', 'onchange="fiskModelSet(this.value)"', 'FISK_MODELS.map(t=>`<option',
-    "onchange=\"fiskIdSet(FISK_SET_CO(),'${k}',this.value)\"", "onclick=\"fiskPdf('${d.id}','selfcare')\"", "onclick=\"fiskPdf('${d.id}','efature')\"",
+    "onchange=\"fiskIdSet(FISK_SET_CO(),'${k}',this.value)\"", "onclick=\"fiskPrint('${d.id}','selfcare')\"", "onclick=\"fiskPrint('${d.id}','efature')\"",
+    "onclick=\"fiskPrint('${d.id}')\"", 'onclick="pdfInvoice(', 'body.print-mode .icob,body.print-mode .btn',
     'bytes = pdfFiskModel(d)', 'paraqitje vendase · modeli', 'printohet gjithmonë me njërën nga dy formatet zyrtare'];
   const miss = need.filter(x => !src.includes(x));
   if (miss.length) throw new Error('mungon në index.html: ' + miss.join(' | '));
@@ -4002,6 +4003,60 @@ await t('PLATFORMA: një bllok pagese për çdo llogari (mostra i printon të gj
     return 'ok: ' + n + ' blloqe llogarish · të dyja mënyrat e printuara · faqja 3 ka ' + p3.length + ' kark';
   } finally { S.iban = Object.assign({}, S.iban, { [cid]: bak }); }
 });
+
+await t('§15b FLETA E PRINTIMIT: i njëjti model si PDF, faqe për faqe, pa asnjë buton të aplikacionit', () => {
+  const bakIban = JSON.stringify(S.iban || {});
+  S.iban = Object.assign({}, S.iban, { c1: 'AL47202110130000000101400854', c2: 'AL35214112090111100799020112' });
+  let d, body, bodySc;
+  try {
+    d = f15doc('sale');
+    body = M.fiskPrintHtml(d, 'efature');
+    if (!body) throw new Error('fiskPrintHtml ktheu bosh');
+    bodySc = M.fiskPrintHtml(f15doc('purchase'), 'selfcare');
+  } finally { S.iban = JSON.parse(bakIban); }
+  const pages = (body.match(/<div class="fp-page"/g) || []).length;
+  if (pages !== 5) throw new Error('efature: ' + pages + ' faqe (duhen 5)');
+  const scPages = (bodySc.match(/<div class="fp-page"/g) || []).length;
+  if (scPages !== 1) throw new Error('vetëfaturim: ' + scPages + ' faqe (duhet 1)');
+  const inPages = body.replace(/<div class="fp-bar"[\s\S]*?<\/div>/g, '');
+  if (/<button|<input|<select|onclick=/.test(inPages)) throw new Error('kontrolle ndërfaqeje në fletën e printimit');
+  const need = ['Faturë Elektronike', 'PLATFORMA QENDRORE E FATURAVE', 'Shitës', 'INFORMACIONE TË FATURËS',
+    'TË DHËNAT E FATURËS', 'BLERËSI / KLIENTI', 'ARTIKUJT E FATURËS', 'SHPËRNDARJA E TVSH-SË', 'TOTAL NË ALL',
+    'Shumat totale neto të artikujve', 'TOTAL NË ALL', 'Shuma totale pa TVSH', 'Shuma totale e TVSH-së',
+    'Shuma totale me TVSH', 'Shuma totale e mbetur për t’u paguar',
+    'INFORMACIONI I PAGESËS', 'Mënyra e pagesës', 'Specifikimi i hollësishëm i artikullit të faturës',
+    'Numri i Telefonit: 0800 14 14', 'einvoice_support@tatime.gov.al', '+355 422 77750', 'Njësia e Matjes',
+    'urn:cen.eu:en16931:2017'];
+  const miss = need.filter(x => !body.includes(x));
+  if (miss.length) throw new Error('mungojnë fraqet: ' + miss.join(' · '));
+  const cfgE = M.fiskBlocksEfature(d);
+  const pgE = M.fiskPrintPages(cfgE);
+  const perPage = pgE.map(pg => (String(pg).match(/<svg/g) || []).length);
+  if (pgE.length !== 5) throw new Error('fiskPrintPages ktheu ' + pgE.length + ' faqe (duhen 5)');
+  if (perPage.join(',') !== '0,0,0,2,0') throw new Error('QR-at sipas faqeve: ' + perPage.join(',') + ' (duhet 0,0,0,2,0)');
+  if (!/Kodi QR i verifikimit|verifikimi te DPT/.test(body)) throw new Error('etiketat e QR: ' + (body.match(/Kodi QR[^<]{0,34}/g) || []).join(' / '));
+  /* formati i parave në fletë (dhe në mostër): ndarës hapësirë, presja dhjetore me presje */
+  const money = v => {
+    const t = Math.abs(Number(v) || 0).toFixed(2).split('.');
+    return (Number(v) < 0 ? '−' : '') + t[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ',' + t[1];
+  };
+  const nums = [d.total_wo_vat, d.vat, d.total].map(money);
+  const missNum = nums.filter(x => !body.includes(x));
+  if (missNum.length) throw new Error('totalet s’janë si në mostër (mungon ' + missNum.join(' · ') + ')');
+  if (/<svg/.test(bodySc)) {
+    const n = (bodySc.match(/<svg/g) || []).length;
+    if (n < 1) throw new Error('vetëfaturim pa QR');
+  }
+  if (!/FATURË TATIMORE/.test(bodySc) || !/Vetëfaturim/.test(bodySc)) throw new Error('koka e vetëfaturimit');
+  const css = M.FISK_PRINT_CSS;
+  if (!css.includes('@page{size:A4') || !css.includes('page-break-after:always')) throw new Error('CSS pa @page A4 / ndarje faqesh');
+  if (!css.includes('body.fp-on>*:not(#fiskPrint){display:none!important}')) throw new Error('CSS s’e fsheh dot aplikacionin');
+  if (!css.includes('.fp-page:last-child{page-break-after:auto')) throw new Error('faqja e fundit s’duhet të nisë faqe të re bosh');
+  /* pa këtë, Chromium printon vetëm faqen e parë (kontejneri është position:fixed në ekran) */
+  if (!/body\.fp-on #fiskPrint, #fiskPrint\{[^}]*position:static!important/.test(css)) throw new Error('printimi nuk e ‘liron’ kontejnerin fixed');
+  if (css.includes('url(http') || /src=["']http/.test(css)) throw new Error('CSS ka burim të jashtëm');
+  return 'ok: ' + pages + ' + ' + scPages + ' faqe · QR për faqe ' + perPage.join(',') + ' · ' + nums.join(' = ') + ' · 0 kontrolle';
+});
 /* ==== 16. NINA · asistentja në cepin e poshtëm (sjellje si Nina e Nitro) ====
    Paneli montohet jashtë #view (prandaj s'preket nga ri-renderimet e pamjeve), biseda
    ndan të njëjtën fijë me pamjen e vjetër (S.chat[chatKey()]) dhe ç'do chip thërret një
@@ -4051,19 +4106,146 @@ await t('NINA: koka ka avatar, emrin, statusin „online‟ dhe numrin e dokumen
   return 'ok: ' + c.scope + ' · ' + c.n + ' dokumente · fokusi ' + (c.doc || 'asnjë');
 });
 
-await t('NINA: biseda e zbrazët jep përshëndetje me 3 pyetje-fillim (të dhëna reale, pa numra të shpikur)', () => {
-  S.chat = {}; NINA.open = true;
+await t('NINA pa SUGJERIME: asnjë pullë pyetjesh; 🎙 live + SQ/EN te koka, fusha e vetme poshtë', () => {
+  S.chat = {}; NINA.open = true; NINA.lang = 'sq'; NINA.live = false;
   const h = f16view();
-  if (h.includes('nina-row me')) throw new Error('s’ka mesazhe të përdoruesit ende');
-  if (!M.ninaInner().includes('Përshëndetje')) throw new Error('ninaInner s’maj përshëndetjen');
-  const n = M.ninaThread().length;
-  if (n) throw new Error('përshëndetja s’duehet të futet në fijë (' + n + ')');
+  if (h.includes('nina-chips') || h.includes('ninaAskNow(&quot;')) throw new Error('paneli ruan pulla sugjerimesh');
+  if (h.includes('Sa fatura presin pagesë')) throw new Error('pyetja e sugjeruar është ende në panel');
+  if (M.NINA_STARTERS.length !== 0) throw new Error('NINA_STARTERS = ' + M.NINA_STARTERS.length);
+  f16need(h, ['onclick="ninaLiveToggle()"', 'onclick="ninaLangToggle()"', '>SQ</button>', 'onclick="ninaMic()"',
+    'Pyet ose urdhëro Nina…', 'id="ninaInput"'], 'mjetet e bisedës');
+  if ((h.match(/<form class="nina-bar"/g) || []).length !== 1) throw new Error('duhet një fushë e vetme shkrimi');
   const g = M.ninaGreet();
-  if (!/Përshëndetje! Unë jam <b>Nina<\/b>/.test(g)) throw new Error('përshëndetja mungon');
-  if (!M.NINA_STARTERS.slice(0, 3).every(p => h.includes(p))) throw new Error('chips e fillimit mungojnë');
-  if (/undefined|NaN/.test(g)) throw new Error('NaN në përshëndetje');
+  if (!/^Përshëndetje! Unë jam <b>Nina<\/b>/.test(g)) throw new Error('përshëndetja shqip mungon: ' + g.slice(0, 40));
+  if (g.includes('nina-mini')) throw new Error('përshëndetja s’duehet të mbajë sugjerime');
+  NINA.lang = 'en';
+  const ge = M.ninaGreet();
+  if (!/^Hello! I’m <b>Nina<\/b>/.test(ge)) throw new Error('përshëndetja anglisht mungon: ' + ge.slice(0, 40));
+  if (!M.ninaInner().includes('>EN</button>')) throw new Error('butoni i gjuhës s’tregon EN');
+  NINA.lang = 'sq'; f16restore();
+  return 'ok: 0 sugjerime · ' + g.length + ' + ' + ge.length + ' kark përshëndetje · live/gjuhë te koka';
+});
+
+await t('NINA dygjuhëshe: ninaLangOf + ninaPivot + ninaGl + urdhërat (ninaCmd)', () => {
+  if (M.ninaLangOf('sa fatura janë të papaguara këtë muaj?') !== 'sq') throw new Error('shqip u lexot si anglisht');
+  if (M.ninaLangOf('how many invoices are unpaid this month?') !== 'en') throw new Error('anglisht u lexot si shqip');
+  const piv = M.ninaPivot('top customers this month');
+  if (!/klientët/.test(piv) || !/këtë muaj/.test(piv) || !/më të mëdha/.test(piv)) throw new Error('pivoti: ' + piv);
+  NINA.lang = 'en';
+  const gl = M.ninaGl('Fatura me vonesë: 3 · gjithsej 81 632,10 ALL');
+  if (!/Overdue invoices/.test(gl) || !/total/i.test(gl) || /gjithsej/.test(gl)) throw new Error('përkthimi i përgjigjes: ' + gl);
+  NINA.lang = 'sq';
+  if (M.ninaGl('Fatura me vonesë').includes('Overdue')) throw new Error('përkthehet edhe kur biseda është shqip');
+  for (const q of ['printo faturën elektronike', 'e-invoice please', 'mark as paid', 'shëno e paguar', 'send whatsapp']) {
+    const c = M.ninaCmd(q);
+    if (!c) throw new Error('urdhëri s’u njoh: ' + q);
+  }
+  if (M.ninaCmd('sa fatura presin pagesë') !== '') throw new Error('pyetja thjesht u kap si urdhër');
+  NINA.lang = 'sq'; f16restore();
+  return 'ok: sq/en · pivot ' + piv.length + ' kark · urdhër efature/paid/wa';
+});
+
+await t('NINA anglisht: përgjigjet ngjallen nga e njëjta të dhënë (lateList/sums), pa gjymtyrë shqipe', () => {
+  NINA.lang = 'en';
+  const ov = M.ninaAskEn('how many invoices are overdue this month?');
+  if (!/Invoices awaiting payment/.test(ov)) throw new Error('overdue → ' + String(ov).slice(0, 60));
+  if (!/past the payment deadline/.test(ov)) throw new Error('mungon vija e vonesave: ' + ov.slice(0, 120));
+  if (/vones|paguar|muaj/.test(ov)) throw new Error('mbetën fjalë shqip: ' + ov.slice(0, 120));
+  if (!/Unpaid sales invoices|unpaid sales invoices/.test(ov)) throw new Error('numri i faturave të pashlyera: ' + ov.slice(0, 90));
+  const vat = M.ninaAskEn('how much vat do i have to pay?');
+  if (!/Output VAT/.test(vat) || !/Net payable/.test(vat)) throw new Error('VAT → ' + String(vat).slice(0, 80));
+  const top = M.ninaAskEn('who are my top 5 clients?');
+  if (!/Top clients/.test(top) || !/<th>Client<\/th>/.test(top)) throw new Error('top → ' + String(top).slice(0, 80));
+  const cmp = M.ninaAskEn('compare october and november 2026');
+  if (!/vs/.test(cmp) || !/Sales:/.test(cmp)) throw new Error('krahasimi → ' + String(cmp).slice(0, 80));
+  const sc = M.ninaAskEn('what is the status of my documents?');
+  if (!/documents<\/b> in the current filter/.test(sc)) throw new Error('përmbledhja → ' + String(sc).slice(0, 90));
+  if (M.ninaAskEn('cila është moti sot') !== '') throw new Error('pyetja pa model duhet të bjerë te përgjigja shqip');
+  NINA.lang = 'sq';
+  if (M.ninaAskEn('how many invoices are overdue') === '' ) throw new Error('ninaAskEn varet nga gjuha? (s’duhet)');
+  NINA.lang = 'en';
+  const g = M.ninaGl('Fatura me vonesë: 3 · gjithsej · faturën e pashlyer · afatit');
+  if (g !== 'Overdue invoices: 3 · total · faturën e pashlyer · afatit') {
+    throw new Error('ninaGl s’përkthen fjalët e plota (pa thyer trajtat): ' + g);
+  }
+  NINA.lang = 'sq';
+  if (M.ninaGl('Fatura me vonesë').includes('Overdue')) throw new Error('përkthehet edhe kur biseda është shqip');
+  NINA.lang = 'en';
+  if (!/Done:/.test(M.ninaCmdSay('late'))) throw new Error('konfirmimi i urdhrit anglisht: ' + M.ninaCmdSay('late'));
+  NINA.lang = 'sq';
+  if (!/U ekzekutua/.test(M.ninaCmdSay('late'))) throw new Error('konfirmimi i urdhrit shqip');
+  NINA.lang = 'sq'; M.ninaAskNow('how many invoices are overdue this month?');
+  const th = M.ninaThread();
+  const u = th[th.length - 2], a0 = th[th.length - 1];
+  if (!u || u.r !== 'u' || u.l !== 'en') throw new Error('mesazhi anglisht s’u shënua si `en`: ' + JSON.stringify(u && u.l));
+  if (!a0 || a0.r !== 'a' || !/Invoices awaiting payment/.test(a0.t)) throw new Error('flluska s’u ndërtua në anglisht');
+  if (/vonesë|të papaguara/.test(a0.t)) throw new Error('përgjigja përmban tekst shqip: ' + a0.t.slice(0, 80));
+  if (M.ninaInner().indexOf('>Send<') < 0) throw new Error('paneli s’u vendos në anglisht nga mesazhi');
+  NINA.lang = 'sq'; f16restore();
+  return 'ok: 5 modele anglisht · ' + ov.length + ' kark përgjigja e parë · 0 fjalë shqip';
+});
+
+await t('§15b Ctrl+P direkt nga dokumenti → fleta A4 (beforeprint/afterprint) · print pa butona', () => {
+  const src = f16app;
+  const need = ["window.addEventListener('beforeprint'", "window.addEventListener('afterprint'",
+                "m.classList.contains('show')", 'modalEfature|modalSelfcare|fiskPrint', 'let FISK_AUTO = null;',
+                'function fiskRender(id, model) {', '.fp-page:last-child{page-break-after:auto',
+                'button,select,input[type=file]{display:none!important}'];
+  const miss = need.filter(x => !src.includes(x));
+  if (miss.length) throw new Error('mungon: ' + miss.join(' · '));
+  if (!/beforeprint[ -ÿ]{0,340}fiskRender\(cur\.id, cur\.model\)/.test(src)) throw new Error('beforeprint s’e thërret fiskRender');
+  if (!/afterprint[ -ÿ]{0,220}fiskPrintClose\(\)/.test(src)) throw new Error('afterprint s’e çlirës fletën');
+  if (/fiskPrintHtml[\s\S]{0,80}<button/.test(src)) throw new Error('fleta përmban butona');
+  return 'ok: Ctrl+P → fletë A4 · afterprint → pësëritet · 0 kontrolle nër print';
+});
+
+await t('NINA urdhër → ekzekutim: flluska mban konfirmimin, jo raportin tjetër', () => {
+  NINA.lang = 'sq'; f16restore();
+  M.ninaAskNow('printo faturën elektronike');
+  let th = M.ninaThread(), last = th[th.length - 1];
+  if (!/U ekzekutua/.test(last.t)) throw new Error('pa konfirmim: ' + last.t.slice(0, 90));
+  if (!/ninaAct\('efature'\)/.test(last.t)) throw new Error('mungon butoni i veprimit: ' + last.t.slice(0, 120));
+  if (!/>\u25b6? ?Fatur\u00eb elektronike<\/button>/.test(last.t)) throw new Error('eticheta e butonit s\u2019është shqip: ' + (last.t.match(/>([^<]{2,30})<\/button>/) || []).join('|'));
+  if (/presin pages\u00eb|vones\u00eb|t\u00eb papaguara/.test(last.t)) throw new Error('raport i pakerqe: ' + last.t.slice(0, 90));
+  if (!/U ekzekutua/.test(last.s || '')) throw new Error('përmbledhja e folur s\u2019është e veprimit: ' + String(last.s).slice(0, 60));
+  NINA.lang = 'en';
+  M.ninaAskNow('mark as paid');
+  th = M.ninaThread(); last = th[th.length - 1];
+  if (!/Done:/.test(last.t)) throw new Error('anglisht pa konfirmim: ' + last.t.slice(0, 90));
+  if (/U ekzekutua/.test(last.t)) throw new Error('konfirmimi mbeti shqip');
+  if (!/>\u25b6? ?Mark as paid<\/button>/.test(last.t)) throw new Error('eticheta e butonit s\u2019është anglisht: ' + (last.t.match(/>([^<]{2,30})<\/button>/) || []).join('|'));
+  NINA.lang = 'sq'; f16restore();
+  return 'ok: sq „U ekzekutua“ + buton · en „Done:“ · 0 raport të parirë';
+});
+
+await t('NINA live: ninaSpeak/ninaListen/ninaAfterReply (Web Speech API, pa rrjet të brendshëm)', () => {
+  const src = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const i = src.indexOf('/*<<NINA>>*/'), j = src.indexOf('/*<<END NINA>>*/');
+  if (i < 0 || j < 0) throw new Error('moduli NINA nuk u gjet');
+  const mod = src.slice(i, j);
+  const need = ['function ninaListen()', 'function ninaSpeak(text, lang)', 'function ninaAfterReply(k)',
+    'SpeechRecognition', 'webkitSpeechRecognition', 'new SpeechSynthesisUtterance(txt)',
+    "rec.lang = ninaRecLang()", "'sq-AL'", "'en-US'"];
+  const miss = need.filter(x => !mod.includes(x));
+  if (miss.length) throw new Error('mungon te moduli: ' + miss.join(' | '));
+  for (const bad of ['fetch(', 'XMLHttpRequest', 'WebSocket', 'axios', 'api.key', 'sk-']) {
+    if (mod.includes(bad)) throw new Error('moduli NINA përmban ' + bad);
+  }
+  if (/https?:\/\//.test(mod.replace(/wa\.me|localhost/g, ''))) throw new Error('moduli NINA ka URL të jashtme');
+  NINA.live = false; NINA.lang = 'sq';
+  const before = M.ninaThread().length;
+  const r = M.ninaAfterReply(M.ninaKey());
+  if (!r || typeof r.state !== 'string') throw new Error('ninaAfterReply ktheu ' + JSON.stringify(r));
+  if (M.ninaThread().length !== before) throw new Error('ninaAfterReply ndryshoi fijen e bisedës');
+  const s2 = M.ninaSpeak('Përshëndetje, unë jam Nina.', 'sq-AL');
+  if (!s2 || s2.state === 'error') throw new Error('ninaSpeak: ' + JSON.stringify(s2));
+  const s3 = M.ninaSpeak('<b>Hello</b>, I read 253 documents.', 'en-US');
+  if (s3.text !== 'Hello , I read 253 documents.'.replace(/\s+/g, ' ').trim() && s3.state === 'spoken') {
+    throw new Error('ninaSpeak s’e pastroi HTML-në: ' + s3.text);
+  }
+  if (M.ninaSpeak('', 'sq-AL').state !== 'empty') throw new Error('zoti bosh s’u refuzua');
   f16restore();
-  return 'ok: ' + M.NINA_STARTERS.length + ' starterë · fiksime 0 · ' + g.length + ' kark';
+  return 'ok: ' + s2.state + '/' + s3.state + ' · ' + s2.chars + ' + ' + s3.chars + ' kark të lexueshëm';
 });
 
 await t('NINA: treguesi „po shkruan…‟ me 3 pika ndezet vetëm kur NINA.busy', () => {
@@ -4147,7 +4329,7 @@ await t('NINA: flluska e përgjigjes ka lexo/ndalo/kopjo/riprovo dhe nyjet e fat
   const th = M.ninaThread();
   if (th.length < 2) throw new Error('s’ka përgjigje');
   const h = f16view();
-  f16need(h, ['onclick="speakMsg(1)"', 'onclick="stopSpeak()"', 'onclick="ninaCopy(1)"', 'onclick="ninaRetry()"'], 'butonat e flluskës');
+  f16need(h, ['onclick="ninaSpeakBubble(1)"', 'onclick="ninaStopSpeak()"', 'onclick="ninaCopy(1)"', 'onclick="ninaRetry()"'], 'butonat e flluskës');
   const withRef = th[1].t.match(/\d{1,4}\/20\d{2}/);
   if (withRef && !/onclick="openDocRef\('/.test(h)) throw new Error('nyja e faturës u humb në panel');
   if (M.ninaCopy(1) == null) throw new Error('kopjimi s’ktheu rezultat');

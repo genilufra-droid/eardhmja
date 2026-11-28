@@ -345,3 +345,235 @@ function fiskPdf(id, model, ev) {
   toast(nm + ' · ' + (u8.length / 1024).toFixed(0) + ' KB · ' + fiskModelLabel(m));
   return u8.length;
 }
+
+/* ────────────────────── §15b · FLETA E PRINTIMIT e modelit (pa asnjë element të aplikacionit) ──────────────────────
+   „Printo‟ nuk printon pamjen e app-it dhe nuk shkarkon dok: ai hap një fletë A4 të ndërtuar nga
+   TË NJËJTTO blloqe të modelit (fiskBlocksSelfcare / fiskBlocksEfature), kështu që në letër del
+   fatura pikërisht si mostër. CSS-ja e printimit fshin ç'do fjalë tjetër të trupit (menu, butona,
+   panelin e asistentes, derën e hyrjes) me `body>*:not(#fiskPrint){display:none}` — prandaj në
+   preview nuk shfaqet asnjë buton. QR vizatohet si SVG nga i njëjti `qrEncode` (asnjë figurë e
+   jashtme, asnjë URL). `fiskPrintHtml` është i pastër (kthen varg) që të matet edhe pa shfletues.  */
+const FISK_PRINT_CSS = `
+#fiskPrint{display:none}
+body.fp-on #fiskPrint{display:block;position:fixed;inset:0;z-index:10003;overflow:auto;background:#e6ebf1;
+  padding:16px 14px 30px;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#141a22}
+.fp-bar{max-width:210mm;margin:0 auto 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  background:#fff;border:1px solid #e3e8ee;border-radius:12px;padding:9px 12px;box-shadow:0 6px 18px rgba(16,24,40,.08)}
+.fp-bar b{font-size:13px}
+.fp-bar span{font-size:11.5px;color:#66717f;margin-right:auto}
+.fp-bar button{border:1px solid #e3e8ee;background:#fff;border-radius:9px;padding:6px 11px;font-size:12.5px;cursor:pointer;font-family:inherit}
+.fp-bar button.p{background:#0f766e;border-color:transparent;color:#fff;font-weight:700}
+.fp-page{position:relative;width:210mm;min-height:296mm;box-sizing:border-box;background:#fff;
+  margin:0 auto 14px;padding:14mm 13mm 18mm;box-shadow:0 10px 26px rgba(16,24,40,.16);font-size:8.4pt;line-height:1.42}
+.fp-h1{font-weight:800;margin:0 0 2pt;letter-spacing:.01em}
+.fp-h1.n{font-weight:600}
+.fp-rule{border:0;border-top:.6pt solid #7d8794;margin:2pt 0 6pt}
+.fp-rule.d{border-top-width:1.1pt;border-color:#141a22}
+.fp-t{margin:0 0 5pt}
+.fp-t.b{font-weight:700}
+table.fp-kv{width:100%;border-collapse:collapse;margin:0 0 6pt}
+table.fp-kv td{vertical-align:top;padding:1.1pt 0;font-size:8.2pt}
+table.fp-kv td.k{color:#4b5563}
+table.fp-kv td.v{font-variant-numeric:tabular-nums}
+table.fp-kv td.v.b{font-weight:800}
+table.fp-tb{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 6pt}
+table.fp-tb th,table.fp-tb td{border:.5pt solid #98a2b3;padding:2.2pt 3pt;font-size:7.5pt;vertical-align:top;text-align:left;word-wrap:break-word}
+table.fp-tb th{background:#f1f5f9;font-weight:700;text-align:center}
+table.fp-tb td.r{text-align:right}
+table.fp-tb td.c{text-align:center}
+.fp-cols{display:flex;gap:10pt;align-items:stretch;margin:0 0 6pt}
+.fp-col{flex-grow:1;flex-basis:0;min-width:0;padding:5pt 6pt}
+.fp-col.b{border:.6pt solid #9aa4b2}
+.fp-col h5{margin:0 0 3pt;font-size:8.4pt;font-weight:800;text-transform:uppercase}
+.fp-l{display:block;margin:0 0 1.4pt}
+.fp-l i{font-style:normal;color:#4b5563}
+.fp-qr{display:flex;gap:8pt;flex-wrap:wrap;align-items:flex-start;margin-top:4pt}
+.fp-qr figure{margin:0;text-align:center}
+.fp-qr figcaption{font-size:7.2pt;color:#3b4653;margin-top:2pt}
+.fp-foot{position:absolute;left:13mm;right:13mm;bottom:7mm;font-size:7pt;color:#3b4653;line-height:1.34;
+  border-top:.5pt solid #e3e8ee;padding-top:4pt}
+@media print{
+  html,body{background:#fff!important}
+  body.fp-on>*:not(#fiskPrint){display:none!important}
+  /* (position:fixed do të printonte vetëm pamjen e parë) — specifikë e njëjtë me rregullin
+     ekrani (body.fp-on #fiskPrint), përndryshe fitohet nga ai dhe fleta ndalet te 1 faqe */
+  body.fp-on #fiskPrint, #fiskPrint{display:block!important;position:static!important;
+    inset:auto!important;overflow:visible!important;background:#fff;padding:0}
+  .fp-bar{display:none!important}
+  .fp-page{width:auto;min-height:258mm;margin:0;padding:0;box-shadow:none;display:flex;flex-direction:column;
+    page-break-after:always;break-after:page}
+  .fp-page:last-child{page-break-after:auto;break-after:auto;min-height:0}
+  .fp-page>*{flex:0 0 auto}
+  .fp-foot{position:static;margin-top:auto;left:auto;right:auto;bottom:auto}
+  @page{size:A4;margin:13mm 12mm 15mm}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+`;
+const fiskPrintEsc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/* QR si SVG (quiet zone 4 module, si në PDF) — pa figurë të jashtme */
+function fiskQrSvg(payload, box) {
+  const size = Number(box) || 84;
+  let q = null;
+  try { q = (typeof qrEncode === 'function') ? qrEncode(String(payload == null ? ' ' : payload), { ecc: 'M' }) : null } catch (e) { q = null }
+  if (!q || !q.rows || !q.size) {
+    return '<div style="width:' + size + 'px;height:' + size + 'px;border:.6pt dashed #9aa4b2"></div>';
+  }
+  const n = q.size, vb = n + 8;
+  let d = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.rows[y][x]) d += '<rect x="' + (x + 4) + '" y="' + (y + 4) + '" width="1.04" height="1.04"/>';
+  return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 ' + vb + ' ' + vb + '" shape-rendering="crispEdges" '
+    + 'role="img" aria-label="Kod QR"><rect width="' + vb + '" height="' + vb + '" fill="#fff"/><g fill="#000">' + d + '</g></svg>';
+}
+const fiskPrintLine = ln => {
+  if (ln == null) return '';
+  if (Array.isArray(ln)) {
+    const k = String(ln[0] == null ? '' : ln[0]);
+    return '<span class="fp-l"><i>' + fiskPrintEsc(k) + (/[?:]$/.test(k) ? '' : ':') + '</i> ' + fiskPrintEsc(ln[1] == null ? '—' : ln[1]) + '</span>';
+  }
+  if (typeof ln === 'object') return '<span class="fp-l">' + fiskPrintEsc(ln.s) + '</span>';
+  return '<span class="fp-l">' + fiskPrintEsc(ln) + '</span>';
+};
+function fiskPrintBlock(it) {
+  const k = it.t;
+  if (k === 'h1') {
+    const mb = Math.max(1, (it.gap == null ? it.size + 3 : it.gap) - (it.size || 12) - 2);
+    return '<div class="fp-h1' + (it.bold === false ? ' n' : '') + '" style="font-size:' + (it.size || 12) + 'pt;'
+      + 'margin-bottom:' + mb.toFixed(1) + 'pt' + (it.align ? ';text-align:' + it.align : '') + '">'
+      + fiskPrintEsc(it.s == null ? '' : it.s) + '</div>';
+  }
+  if (k === 'rule') return '<hr class="fp-rule' + (it.dark ? ' d' : '') + '">';
+  if (k === 'text') {
+    const mb = Math.max(1, (it.gap == null ? 13 : it.gap) - (it.size || 8.4) - 3);
+    return '<div class="fp-t' + (it.bold ? ' b' : '') + '" style="font-size:' + (it.size || 8.4) + 'pt;margin-bottom:' + mb.toFixed(1) + 'pt">'
+      + fiskPrintEsc(it.s == null ? '' : it.s) + '</div>';
+  }
+  if (k === 'kv') {
+    const kw = ((it.lw == null ? 92 : it.lw) / 5.27).toFixed(2);
+    const rows = (it.rows || []).map(r => '<tr><td class="k" style="width:' + kw + '%">' + fiskPrintEsc(r[0])
+      + '</td><td class="v' + (it.boldVal ? ' b' : '') + '">' + fiskPrintEsc(r[1] == null ? '—' : r[1]) + '</td></tr>').join('');
+    return '<table class="fp-kv"><tbody>' + rows + '</tbody></table>';
+  }
+  if (k === 'table') {
+    const rel = (it.cwRel && it.cwRel.length) ? it.cwRel : new Array((it.head || []).length).fill(1);
+    const tot = rel.reduce((a, b) => a + b, 0) || 1;
+    const cg = rel.map(w => '<col style="width:' + ((w / tot) * 100).toFixed(2) + '%">').join('');
+    const nf = it.numFrom == null ? 99 : it.numFrom;
+    const body = (it.rows || []).map(r => '<tr>' + r.map((c, i) => '<td class="' + (i >= nf ? 'r' : (i === 0 ? 'c' : '')) + '">'
+      + fiskPrintEsc(c == null ? '' : c) + '</td>').join('') + '</tr>').join('');
+    return '<table class="fp-tb"><colgroup>' + cg + '</colgroup><thead><tr>'
+      + (it.head || []).map(h => '<th>' + fiskPrintEsc(h) + '</th>').join('') + '</tr></thead><tbody>' + body + '</tbody></table>';
+  }
+  if (k === 'cols') {
+    const rel = (it.cwRel && it.cwRel.length) ? it.cwRel : new Array((it.cols || []).length).fill(1);
+    const inner = (it.cols || []).map((c, i) => {
+      const lines = (c.lines || []).map(fiskPrintLine).join('');
+      const qrs = (c.qr || []).length ? '<div class="fp-qr">' + c.qr.map(q => '<figure>' + fiskQrSvg(q.payload, c.qrBox || it.qrBox || 84)
+        + (q.label ? '<figcaption>' + fiskPrintEsc(q.label) + '</figcaption>' : '') + '</figure>').join('') + '</div>' : '';
+      return '<div class="fp-col' + (it.box === false ? '' : ' b') + '" style="flex-grow:' + rel[i] + '">'
+        + (c.title ? '<h5' + (it.titleAlign === 'center' ? ';text-align:center' : '') + '>' + fiskPrintEsc(c.title) + '</h5>' : '')
+        + lines + qrs + '</div>';
+    }).join('');
+    return '<div class="fp-cols">' + inner + '</div>';
+  }
+  return '';
+}
+/* Blloqet → faqe: `{t:'page'}` i ndan (5 faqe te Platforma Qendrore, 1 te vetëfaturimi) */
+function fiskPrintPages(cfg) {
+  const pages = []; let cur = '';
+  (cfg.blocks || []).forEach(it => {
+    if (it.t === 'page') { if (cur) pages.push(cur); cur = ''; return }
+    cur += fiskPrintBlock(it);
+  });
+  if (cur) pages.push(cur);
+  return pages.length ? pages : [''];
+}
+function fiskPrintHtml(d, model) {
+  if (!d) throw new Error('fiskPrintHtml: dokument mungon');
+  try { docNorm(d) } catch (e) { }
+  const m = (model && fiskModelOk(model)) ? model : fiskModelFor(d);
+  if (m !== 'efature' && m !== 'selfcare') return '';
+  const cfg = (m === 'efature' ? fiskBlocksEfature : fiskBlocksSelfcare)(d);
+  const foot = Array.isArray(cfg.footer) ? cfg.footer.slice() : [String(cfg.footer || '')];
+  const pages = fiskPrintPages(cfg);
+  const body = pages.map((h, i) => '<div class="fp-page">' + h + (foot.length ? '<div class="fp-foot">'
+    + foot.map((ln, li) => '<div>' + fiskPrintEsc(ln) + (li === foot.length - 1 ? ' · faqja ' + (i + 1) + '/' + pages.length : '') + '</div>').join('')
+    + '</div>' : '') + '</div>').join('');
+  const lbl = fiskModelLabel(m);
+  return '<div class="fp-bar"><b>Printo · ' + fiskPrintEsc(lbl) + '</b>'
+    + '<span>' + fiskPrintEsc(d.inv_num || d.id) + ' · ' + pages.length + ' faqe A4 · pa menu, pa butona, pa panelin e asisten'
+    + 'tes</span>'
+    + '<button class="p" type="button" onclick="fiskPrintGo()">🖨 Printo</button>'
+    + '<button type="button" onclick="fiskPdf(\'' + d.id + '\',\'' + m + '\')">⬇ PDF i të njëjtit model</button>'
+    + '<button type="button" onclick="fiskPrintClose()">✕ Mbyll</button></div>' + body;
+}
+function fiskRender(id, model) {
+  /* Vendos fletën A4 në #fiskPrint dhe fsheh ndërfaqen (body.fp-on). Kthehet objekt
+     gjendjeje: { pages } kur u ndërtua · { html } pa DOM · { pdf } · { err }. */
+  const d = (typeof S !== 'undefined' && S.docs ? S.docs : []).find(x => x.id === id);
+  if (!d) return { err: 'Dokumenti nuk u gjet' };
+  const m = (model && fiskModelOk(model)) ? model : fiskModelFor(d);
+  if (m !== 'efature' && m !== 'selfcare') return { pdf: 'udhezim', model: m };
+  if (typeof document === 'undefined' || !document.createElement || !document.body || !document.body.classList) return { html: fiskPrintHtml(d, m) };
+  if (!document.getElementById('fiskPrintStyle')) {
+    const st = document.createElement('style'); st.id = 'fiskPrintStyle'; st.textContent = FISK_PRINT_CSS;
+    (document.head || document.body).appendChild(st);
+  }
+  let host = document.getElementById('fiskPrint');
+  if (!host) { host = document.createElement('div'); host.id = 'fiskPrint'; (document.body || document).appendChild(host) }
+  host.innerHTML = fiskPrintHtml(d, m);
+  FISK_PRINT_ON = { id: id, model: m };
+  document.body.classList.add('fp-on');
+  try { host.scrollTop = 0 } catch (e) { }
+  return { id: id, model: m, pages: host.querySelectorAll('.fp-page').length };
+}
+function fiskPrint(id, model, ev) {
+  if (ev && ev.stopPropagation) ev.stopPropagation();
+  const r = fiskRender(id, model);
+  if (r.err) { toast(r.err); return 0 }
+  if (r.pdf) return fiskPdf(id, 'udhezim');
+  if (r.html) return r.html;
+  audit('U hap fleta e printimit „' + fiskModelLabel(r.model) + '“ për ' + (id || ''));
+  fiskPrintGo();
+  return 1;
+}
+function fiskPrintGo() {
+  const go = () => { try { if (typeof window !== 'undefined' && window.print) window.print() } catch (e) { toast('Shfletuesi refuzoi printimin — përdor Ctrl/⌘+P.') } };
+  if (typeof setTimeout === 'function') setTimeout(go, 120); else go();
+  return 1;
+}
+function fiskPrintClose() {
+  FISK_PRINT_ON = null;
+  if (typeof document === 'undefined' || !document.body) return 0;
+  document.body.classList.remove('fp-on');
+  const h = document.getElementById('fiskPrint'); if (h) h.innerHTML = '';
+  return 0;
+}
+let FISK_PRINT_ON = null;
+try { if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && FISK_PRINT_ON) fiskPrintClose();
+}) } catch (e) { }
+
+/* Ctrl+P ose „Print“ e menysë së shfletuesit, pa prekur butonin e fletës: nës dokumenti
+   është i hapur në modal, printohet e njëjta fletë A4 (pa butona, pa panelin e aplikacionit),
+   dhe sapo mbyshet dialogu i printimit fleta ështohet vetë. */
+let FISK_AUTO = null;
+function fiskDocInModal() {
+  if (typeof document === 'undefined' || !document.getElementById) return null;
+  const m = document.getElementById('modal');
+  if (!m || !m.classList || !m.classList.contains('show')) return null;
+  const box = document.getElementById('modalBox');
+  const html = box ? String(box.innerHTML) : '';
+  const hit = /(?:modalEfature|modalSelfcare|fiskPrint)\('([^']{1,40})'/.exec(html);
+  if (!hit) return null;
+  return { id: hit[1], model: /modalSelfcare\('/.test(html) ? 'selfcare' : 'efature' };
+}
+try { if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('beforeprint', () => {
+    if (FISK_PRINT_ON) return;
+    const cur = fiskDocInModal();
+    if (!cur) return;
+    const r = fiskRender(cur.id, cur.model);
+    if (r && r.pages) FISK_AUTO = cur.id;
+  });
+  window.addEventListener('afterprint', () => { if (FISK_AUTO) { FISK_AUTO = null; fiskPrintClose() } });
+} } catch (e) { }

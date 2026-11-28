@@ -6,7 +6,229 @@
    pa rrjet, pa CDN, pa çelësa. Gjendja e panelit nuk ruhet në localStorage (pavarësia e
    konfigurimit): rifreskimi i faqes e hap panelin mbyllur, biseda në S.chat mbetet.          */
 
-const NINA = { name: 'Nina', open: false, busy: false, greeted: false, delay: 380, timer: null, key: null };
+const NINA = { name: 'Nina', open: false, busy: false, greeted: false, delay: 380, timer: null, key: null,
+  lang: 'sq', live: false, rec: null, heard: '' };
+/* ───────── §16 · BISEDË E VËRTETË dygjuhëshe (shqip ↔ English), pa pyetje-sugjerime ─────────
+   Përdoruesi FOL (🎙 / mikrofoni) ose SHKRUAN; Nina kupton qëllimin, përgjigjet me zë dhe
+   EKZEKUTON në aplikim (printim modeli, pagesë, WhatsApp, eksport…). Rreshti i vetëm i
+   poshtëm është fusha e shkrimit — asnjë pullë pyetjesh të paracaktuara. Gjuha ndjehet nga
+   mesazhi (sq/en) dhe ndryshohet me butonin SQ/EN; diktimi dhe leximi përdorin Web Speech API
+   të shfletuesit (sq-AL / en-US), pa rrjet të brendshëm, pa çelësa, pa CDN.               */
+const NINA_UI = {
+  sq: {
+    greet: q => 'Përshëndetje! Unë jam <b>Nina</b>. Lexoj <b>' + q.n + '</b> dokumente për <b>' + esc(q.scope) + '</b>'
+      + (q.doc ? ', në fokus: fatura <b>' + esc(q.doc) + '</b>' + (q.who ? ' · ' + esc(q.who) : '') : '')
+      + '. Fol me 🎙 ose shkruaj — unë e ekzekutoj.',
+    online: 'online', typing: 'po shkruan…', listening: 'dëgjoj…', docs: 'dokumente',
+    send: 'Dërgo', ask: 'Pyet ose urdhëro Nina…', card: 'Si punon · 3 hapa',
+    steps: [['Pyet', 'shtyp 🎙 dhe fol (ose shkruaj) — p.sh. „sa fatura presin pagesë‟.'],
+      ['Numrat janë të njëjtë', 'përgjigja lexohet nga e njëjta shtresë që ushqen tabelat; flluska ka kopjo / lexo / ripro.'],
+      ['Vepro', 'urdhërat ekzekutohen: printimi i modelit, pagesa, WhatsApp, Excel, deklarata.']],
+    msgs: 'mesazhe', privacy: 'të dhënat s’dalen nga pajisja', focus: 'fokusi',
+    micNo: 'Ky shfletues s’ka Web Speech API — shkruaj pyetjen.',
+    micErr: 'Mikrofoni u refuzua ose s’kapti asgjë.',
+    liveOn: g => 'Nina dëgjon (' + g + ') — fol dhe unë ekzekutoj.', liveOff: 'Nina s’dëgjon më.',
+    langTo: 'Gjuha e bisedës: English', heard: 'Dëgjoj…', ran: v => 'U ekzekutua: ' + v + '.',
+    speakBtn: 'Lexo me zë', stopBtn: 'Ndalo', copyBtn: 'kopjo', retryBtn: 'ripro',
+    fallback: 'Numrat vijnë nga e njëjta të dhënë; raporti shfaqet në shqip.'
+  },
+  en: {
+    greet: q => 'Hello! I’m <b>Nina</b>. I read <b>' + q.n + '</b> documents for <b>' + esc(q.scope) + '</b>'
+      + (q.doc ? ', in focus: invoice <b>' + esc(q.doc) + '</b>' + (q.who ? ' · ' + esc(q.who) : '') : '')
+      + '. Speak with 🎙 or type — I run it in the app.',
+    online: 'online', typing: 'typing…', listening: 'listening…', docs: 'documents',
+    send: 'Send', ask: 'Ask or tell Nina…', card: 'How it works · 3 steps',
+    steps: [['Ask', 'press 🎙 and speak (or type) — e.g. “how many invoices are waiting to be paid”.'],
+      ['Same numbers', 'the answer is read from the layer that feeds the tables; each bubble has copy / read / retry.'],
+      ['Act', 'commands run for real: model print, mark paid, WhatsApp, Excel, VAT return.']],
+    msgs: 'messages', privacy: 'your data never leaves this device', focus: 'focus',
+    micNo: 'This browser has no Web Speech API — type your question.',
+    micErr: 'Microphone was refused or heard nothing.',
+    liveOn: g => 'Nina is listening (' + g + ') — speak and I’ll run it.', liveOff: 'Nina stopped listening.',
+    langTo: 'Conversation language: shqip', heard: 'Listening…', ran: v => 'Done: ' + v + '.',
+    speakBtn: 'read aloud', stopBtn: 'stop', copyBtn: 'copy', retryBtn: 'retry',
+    fallback: 'Numbers come from the same data; the wording of this report stays in Albanian — try “overdue invoices”, “VAT due”, “top clients”, “compare months”.'
+  }
+};
+const ninaT = () => NINA_UI[NINA.lang] || NINA_UI.sq;
+const NINA_ACTIONS_EN = {
+  late: ['Overdue invoices', 'opens the first invoice past its payment deadline'],
+  selfcare: ['DPT self-invoice', 'prints official model 1 (two QR, SELLER/BUYER, TOTAL ALL)'],
+  efature: ['E-invoice (platform)', 'prints official model 2 (Central Platform, EN 16931)'],
+  excel: ['Excel / CSV', 'exports the filtered invoices as CSV with BOM'],
+  vat: ['VAT ledger', 'exports the VAT ledger for the filtered month'],
+  wa: ['Send WhatsApp', 'opens WhatsApp with the fiscal text of the invoice'],
+  paid: ['Mark as paid', 'closes the payment of the focused invoice (audited)'],
+  tax: ['Monthly VAT return', 'VAT summary and the filing deadline (by the 10th)'],
+  tenant: ['Switch company', 'moves to the next company (every number is recomputed)'],
+  activity: ['Switch activity', 'moves to the next activity of the company'],
+  panel: ['Full view', 'opens the dedicated assistant view (with the executed SQL)'],
+  clear: ['Clear chat', 'forgets the chat thread; invoice data is untouched']
+};
+/* qëllimet urdhëruese: tekst → veprim i vërtetë (të dyja gjuhët) */
+const NINA_CMDS = [
+  [/\b(vet[eë]faturim|self-?invoice|selfcare|dpt)\b/i, 'selfcare'],
+  [/\b(fature? elektronike|e-?invoice|platforma|qendrore)\b/i, 'efature'],
+  [/\b(print|printo)\b/i, 'efature'],
+  [/\b(whatsapp|d[eë]rgo|send)\b/i, 'wa'],
+  [/\b(mark (as )?paid|sh[eë]no (e )?paguar|paid)\b/i, 'paid'],
+  [/\b(excel|csv|export|eksporto)\b/i, 'excel'],
+  [/\b(vat (ledger|book)|libri i tvsh)\b/i, 'vat'],
+  [/\b(vat return|declaration|deklarata)\b/i, 'tax'],
+  [/\b(company|kompanin|tenant)\b/i, 'tenant'],
+  [/\b(clear|pastro)\b/i, 'clear']
+];
+function ninaCmd(q) {
+  const s0 = String(q == null ? '' : q);
+  for (let i = 0; i < NINA_CMDS.length; i++) if (NINA_CMDS[i][0].test(s0)) return NINA_CMDS[i][1];
+  return '';
+}
+const NINA_EN_RE = /\b(invoice|invoices|vat|tax|paid|unpaid|overdue|customer|client|sales|purchase|stock|month|total|report|declaration|compare|revenue|profit|amount|company|ledger|export|print|send|clear|how many|how much)\b/i;
+const NINA_SQ_RE = /(fatur|tvsh|paguar|vones|klient|shitje|blerje|stok|muaj|raport|deklarata|krahaso|për|është|sa |cil)/i;
+/* gjuha zgjidhet nga mesazhi; pa tregues të qartë mbetet gjuha e panelit */
+function ninaLangOf(q) {
+  const s0 = String(q == null ? '' : q);
+  if (NINA_SQ_RE.test(s0) || /[ëç]/.test(s0)) return 'sq';
+  if (NINA_EN_RE.test(s0)) return 'en';
+  return NINA.lang;
+}
+/* motorri semantik ushqehet me çelësa shqip — anglishtja përkthehet fjalë për fjalë para thirrjes */
+const NINA_PIVOT = [
+  [/\boverdue\b|\blate\b/gi, 'me vonesë'], [/\bunpaid\b/gi, 'të papaguara'], [/\bpaid\b/gi, 'paguar'],
+  [/\binvoices?\b/gi, 'fatura'], [/\bvat\b|\btax\b/gi, 'TVSH'], [/\bhow many\b|\bhow much\b/gi, 'sa'],
+  [/\bthis month\b/gi, 'këtë muaj'], [/\bnext month\b/gi, 'muajin tjetër'], [/\blast month\b/gi, 'muajin e kaluar'],
+  [/\bcustomers?\b|\bclients?\b/gi, 'klientët'], [/\bsales\b/gi, 'shitjet'], [/\bpurchases?\b/gi, 'blerjet'],
+  [/\bstock\b/gi, 'stoku'], [/\breport\b/gi, 'raporti'], [/\bdeclaration\b|\bvat return\b/gi, 'deklarata mujore'],
+  [/\bcompare\b/gi, 'krahaso'], [/\btop\b/gi, 'më të mëdha'], [/\brevenue\b/gi, 'të ardhurat'],
+  [/\bprofit\b/gi, 'fitimi'], [/\bamount\b|\bdue\b/gi, 'vlera'], [/\bcompany\b/gi, 'kompania'],
+  [/\bledger\b/gi, 'libri'], [/\bexport\b/gi, 'eksporto'], [/\bprint\b/gi, 'printo'], [/\bper month\b/gi, 'për muaj']
+];
+function ninaPivot(q) {
+  let s0 = String(q == null ? '' : q);
+  for (let i = 0; i < NINA_PIVOT.length; i++) s0 = s0.replace(NINA_PIVOT[i][0], NINA_PIVOT[i][1]);
+  return s0;
+}
+/* përgjigjet tona përmbajnë etiketat e app-it (bashkësi e mbyllur) → përkthenjmë në anglisht */
+const NINA_GLOSS = [
+  ['Fatura me vonesë', 'Overdue invoices'], ['fatura me vonesë', 'overdue invoices'],
+  ['Faturat me vonesë', 'Overdue invoices'], ['Sa fatura presin pagesë', 'How many invoices are awaiting payment'],
+  ['këtë muaj', 'this month'], ['muajin e kaluar', 'last month'], ['muajin tjetër', 'next month'],
+  ['për t’u paguar', 'to be paid'], ['për t’u dërguar', 'to be sent'], ['të papaguara', 'unpaid'], ['të paguara', 'paid'],
+  ['gjithsej', 'total'], ['Gjithsej', 'Total'], ['vlera e hapur', 'open value'], ['vlera', 'value'],
+  ['numri i faturës', 'invoice number'], ['fatura', 'invoice'], ['Fatura', 'Invoice'], ['klienti', 'client'],
+  ['klientët', 'clients'], ['furnitori', 'supplier'], ['shitjet', 'sales'], ['blerjet', 'purchases'],
+  ['stoku', 'stock'], ['deklarata', 'declaration'], ['raporti', 'report'], ['krahaso', 'compare'],
+  ['sasia', 'qty'], ['data', 'date'], ['afati', 'deadline'], ['pagesa', 'payment'], ['banka', 'bank'],
+  ['shënim', 'note'], ['vetëfaturim', 'self-invoice'], ['faturë elektronike', 'e-invoice'],
+  ['platforma qendrore', 'central platform'], ['modeli', 'model'], ['dokumente', 'documents'],
+  ['mesazhe', 'messages'], ['fokusi', 'focus'], ['dëgjoj', 'listening'], ['po shkruan', 'typing'],
+  ['printo', 'print'], ['eksporto', 'export'], ['dërgo', 'send'], ['pastro', 'clear'], ['rishiko', 'retry']
+];
+/* Fjalorth i kufizuar: zëvendëson vetëm fjalë/ndarje të plota (kufij me shkronjë ose hapësirë),
+   që trajtat shqipe (Faturat, faturën, afatit…) të mos thyhen nga nënvargjet. */
+function ninaGl(html) {
+  if (NINA.lang !== 'en') return String(html == null ? '' : html);
+  let s0 = String(html == null ? '' : html);
+  for (let i = 0; i < NINA_GLOSS.length; i++) {
+    const from = NINA_GLOSS[i][0], to = NINA_GLOSS[i][1];
+    let re;
+    try { re = new RegExp('(^|[^\\p{L}])' + from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?!\\p{L})', 'giu') }
+    catch (e) { continue }
+    s0 = s0.replace(re, '$1' + to);
+  }
+  return s0;
+}
+const ninaRecLang = () => (NINA.lang === 'en' ? 'en-US' : 'sq-AL');
+function ninaRecCtor() {
+  try { return typeof SpeechRecognition !== 'undefined' ? SpeechRecognition : (typeof webkitSpeechRecognition !== 'undefined' ? webkitSpeechRecognition : null) }
+  catch (e) { return null }
+}
+/* leximi me zë i përgjigjes, në gjuhën e bisedës (zë sq-AL / en-US i pajisjes) */
+function ninaSpeak(text, lang) {
+  const txt = String(text == null ? '' : text).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!txt) return { state: 'empty', text: '' };
+  if (typeof speechSynthesis === 'undefined' || typeof SpeechSynthesisUtterance === 'undefined') return { state: 'unsupported', text: txt };
+  const want = lang || ninaRecLang();
+  let v = null;
+  try {
+    const all = speechSynthesis.getVoices() || [];
+    v = all.filter(x => new RegExp('^' + want.slice(0, 2) + '(-|_|$)', 'i').test(String(x.lang || '')))[0]
+      || all.filter(x => /^en(-|_|$)/i.test(String(x.lang || '')))[0] || null;
+  } catch (e) { v = null }
+  const c = (typeof voiceCfg === 'function') ? voiceCfg() : { rate: 1, pitch: 1, vol: 1 };
+  try { speechSynthesis.cancel() } catch (e) { }
+  let u;
+  try { u = new SpeechSynthesisUtterance(txt) } catch (e) { return { state: 'error', text: txt } }
+  u.lang = (v && v.lang) || want; u.rate = +c.rate || 1.06; u.pitch = +c.pitch || 1; u.volume = c.vol == null ? 1 : +c.vol;
+  if (v) u.voice = v;
+  try { speechSynthesis.speak(u) } catch (e) { return { state: 'error', text: txt } }
+  return { state: 'spoken', text: txt, lang: u.lang, voice: v ? String(v.name) : 'default', chars: txt.length };
+}
+function ninaStopSpeak() { try { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel() } catch (e) { } return true }
+/* dëgjimi: një rresht nga mikrofoni → dërgohet te motorri; në „live‟ rifill pas përgjigjes */
+function ninaListen() {
+  const RC = ninaRecCtor();
+  if (!RC) { toast('Nina: ' + ninaT().micNo); if (NINA.live) { NINA.live = false; ninaPaint() } return null }
+  if (NINA.rec) { try { NINA.rec.abort() } catch (e) { } NINA.rec = null }
+  let rec;
+  try { rec = new RC() } catch (e) { toast('Nina: ' + ninaT().micErr); return null }
+  const inp = typeof document !== 'undefined' && document.getElementById ? document.getElementById('ninaInput') : null;
+  let acc = '';
+  rec.lang = ninaRecLang(); rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+  NINA.rec = rec; NINA.heard = '';
+  if (inp) inp.placeholder = ninaT().heard;
+  rec.onresult = e => {
+    for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r && r[0]) acc = String(r[0].transcript || '') }
+    NINA.heard = acc; if (inp) inp.value = acc;
+  };
+  rec.onend = () => {
+    NINA.rec = null;
+    const q = String(NINA.heard || (inp && inp.value) || '').trim();
+    if (inp) { inp.placeholder = ninaT().ask; inp.value = '' }
+    if (q) ninaAsk(q);
+    else if (!NINA.live) ninaPaint();
+  };
+  rec.onerror = () => { NINA.rec = null; NINA.live = false; if (inp) inp.placeholder = ninaT().ask; toast('Nina: ' + ninaT().micErr); ninaPaint() };
+  try { rec.start() } catch (e) { NINA.rec = null; toast('Nina: ' + ninaT().micErr); return null }
+  ninaPaint();
+  return rec;
+}
+function ninaStopListen() {
+  NINA.live = false;
+  if (NINA.rec) { try { NINA.rec.stop() } catch (e) { } NINA.rec = null }
+  ninaPaint();
+  return NINA.live;
+}
+function ninaLiveToggle() {
+  if (!NINA.live) NINA.open = true;
+  NINA.live = !NINA.live;
+  if (!NINA.live) { ninaStopListen(); toast('Nina: ' + ninaT().liveOff); return false }
+  if (!ninaRecCtor()) { NINA.live = false; toast('Nina: ' + ninaT().micNo); ninaPaint(); return false }
+  toast('Nina: ' + ninaT().liveOn(ninaRecLang()));
+  ninaListen();
+  return true;
+}
+function ninaLangSet(l) {
+  NINA.lang = (l === 'en' ? 'en' : 'sq');
+  if (NINA.live) { try { if (NINA.rec) NINA.rec.abort() } catch (e) { } NINA.rec = null; ninaListen() }
+  ninaPaint();
+  return NINA.lang;
+}
+function ninaLangToggle() { return ninaLangSet(NINA.lang === 'en' ? 'sq' : 'en') }
+/* pas përgjigjes: lexo me zë (në gjuhën e bisedës) dhe, në live, kthehu të dëgjosh */
+function ninaAfterReply(k) {
+  const th = ((S.chat || {})[k]) || [];
+  const last = th.length ? th[th.length - 1] : null;
+  let r = { state: 'off' };
+  if (last && last.r === 'a' && (NINA.live || (typeof voiceCfg === 'function' && voiceCfg().on))) {
+    r = ninaSpeak(last.s || last.t, NINA.lang === 'en' ? 'en-US' : 'sq-AL');
+  }
+  if (NINA.live) {
+    const again = () => { if (NINA.live && !NINA.busy && !NINA.rec) ninaListen() };
+    if (typeof setTimeout === 'function') setTimeout(again, 420); else again();
+  }
+  return r;
+}
 const NINA_CSS = `
 #ninaLayer{position:fixed;right:18px;bottom:18px;z-index:70;font:inherit}
 .nina-fab{display:flex;align-items:center;gap:9px;border:1px solid rgba(255,255,255,.5);cursor:pointer;
@@ -66,9 +288,9 @@ body.sbGating .nina-panel{z-index:10001}
 .nina-typing i:nth-child(2){animation-delay:.18s}
 .nina-typing i:nth-child(3){animation-delay:.36s}
 @keyframes ninaBlink{0%,80%,100%{opacity:.28;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}
-.nina-chips{display:flex;flex-wrap:wrap;gap:6px;padding:9px 12px 0}
-.nina-chips button{border:1px solid var(--line);background:#fff;border-radius:999px;font-size:11.5px;padding:4px 10px;cursor:pointer;color:var(--ink)}
-.nina-chips button:hover{border-color:var(--accent);color:var(--accent)}
+.nina-acts button.on{background:#fff;color:#0d6d66;border-color:#fff;font-weight:800}
+.nina-acts button.lg{letter-spacing:.06em;font-weight:800}
+.nina-bar button.on{background:var(--accent);color:#fff;border-color:transparent;font-weight:800}
 .nina-bar{display:flex;gap:7px;padding:10px 12px;border-top:1px solid var(--line);background:#fff}
 .nina-bar input{flex:1;min-width:0;border:1px solid var(--line);border-radius:9px;padding:9px 11px;font-size:13px;font-family:inherit;font-weight:400}
 .nina-bar input:focus{outline:2px solid rgba(20,184,166,.28);border-color:var(--accent2)}
@@ -86,8 +308,8 @@ body.print-mode #ninaLayer,body.print-mode .nina-panel{display:none!important}
 `;
 const NINA_ACTIONS = [
   { id: 'late', ic: '🧾', t: 'Fatura me vonesë', tip: 'hap faturën e parë që ka kaluar afatin e pagesës', run: () => { const d = ninaLate(); if (!d) { toast('Nina: asnjë faturë me pagesë të vonuar në këtë filtrim.'); return } openDocRef(d.id) } },
-  { id: 'selfcare', ic: '🖨', t: 'Vetëfaturim DPT', tip: 'printo modelin zyrtar 1 (Self Care: dy QR, SHITËSI/BLERËSI, TOTALI ALL)', run: () => ninaPdf('selfcare') },
-  { id: 'efature', ic: '📄', t: 'Faturë elektronike', tip: 'printo modelin zyrtar 2 (Platforma Qendrore, EN 16931)', run: () => ninaPdf('efature') },
+  { id: 'selfcare', ic: '🖨', t: 'Vetëfaturim DPT', tip: 'hap fletën e printimit me modelin zyrtar 1 (Self Care: dy QR, SHITËSI/BLERËSI, TOTALI ALL)', run: () => ninaPdf('selfcare') },
+  { id: 'efature', ic: '📄', t: 'Faturë elektronike', tip: 'hap fletën e printimit me modelin zyrtar 2 (Platforma Qendrore, EN 16931)', run: () => ninaPdf('efature') },
   { id: 'excel', ic: '📊', t: 'Excel / CSV', tip: 'eksporto faturat e filtruara si CSV me BOM (hapet në Excel)', run: () => exportCSV() },
   { id: 'vat', ic: '🧮', t: 'Libri i TVSH-së', tip: 'eksporto librin e TVSH-së për muajin e filtruar', run: () => exportVATCSV() },
   { id: 'wa', ic: '📲', t: 'Dërgo WhatsApp', tip: 'hap WhatsApp me dokumentin fiskal të faturës në fokus', run: () => { const d = ninaFocus(); if (!d) { toast('Nina: nuk ka faturë në fokus.'); return } waSendDoc(d.id, null) } },
@@ -98,7 +320,9 @@ const NINA_ACTIONS = [
   { id: 'panel', ic: '⤢', t: 'Pamja e plotë', tip: 'hap pamjen e dedikuar të asistentit (me SQL-in e ekzekutuar)', run: () => go('assist') },
   { id: 'clear', ic: '🧹', t: 'Pastro bisedën', tip: 'fshihet fiksimi i bisedës; të dhënat e faturave nuk preken', run: () => { S.chat[ninaKey()] = []; NINA.greeted = false; save(); render() } }
 ];
-const NINA_STARTERS = ['Sa fatura presin pagesë këtë muaj?', 'Cila është TVSH për t\'u paguar këtë muaj?', 'Krahaso Tetor me Nëntor 2026', 'Cilët janë 5 klientët kryesorë?'];
+/* §16: asnjë pyetje e sugjeruar në panel. Lista mbetet (bosh) që funksionet e vjetra
+   të thërrasin të njëjtin simbol, por Nina nuk i shfaq më si pulla. */
+const NINA_STARTERS = [];
 
 function ninaKey() { return chatKey() }
 function ninaThread() { S.chat = S.chat || {}; return S.chat[ninaKey()] || [] }
@@ -132,20 +356,109 @@ function ninaNextActivity() {
 }
 function ninaPdf(model) {
   const d = ninaFocus();
-  if (!d) { toast('Nina: zgjidh një faturë (pamja Faturat) pastaj printoni.'); return }
-  fiskPdf(d.id, model)
+  if (!d) { toast('Nina: ' + (NINA.lang === 'en' ? 'pick an invoice in the Invoices view first.' : 'zgjidh një faturë (pamja Faturat) pastaj printoni.')); return }
+  if (typeof fiskPrint === 'function') return fiskPrint(d.id, model);
+  return fiskPdf(d.id, model)
 }
 
+/* Përgjigjet në anglisht ndërtohen nga TË NJËJTATË të dhëna (lateList/sums/scopeDocs) —
+   s'është përkthim fjalë-për-fjalë i tekstit shqip, prandaj s'ka trajta të thyera. Kur pyetja
+   nuk përputhet me asnjë model, përgjigja shqip mbetet (pa e gjymtuar). */
+const ninaNum = v => (Math.round((Number(v) || 0) * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const ninaInt = v => (Number(v) || 0).toLocaleString('en-US');
+const NINA_EN_MONTHS = { january: '2026-01', february: '2026-02', march: '2026-03', april: '2026-04', may: '2026-05', june: '2026-06', july: '2026-07', august: '2026-08', september: '2026-09', october: '2026-10', november: '2026-11', december: '2026-12' };
+function ninaAskEn(q) {
+  const k = String(q == null ? '' : q).toLowerCase();
+  const has = re => re.test(k);
+  try {
+    if (has(/\b(overdue|late|unpaid|not\s+paid|awaiting|to\s+be\s+paid|open)\b/) || (has(/\bhow\s+many\b/) && has(/\binvoice|bill/))) {
+      const L = lateList(q);
+      return '<b>Invoices awaiting payment</b> — ' + esc(L.cons ? 'Group (consolidated)' : (co(L.aid === 'all' ? S.companyId : L.aid).name || 'current activity')) + (L.month ? ', ' + L.month : '') + '<br>'
+        + ninaInt(L.open.length) + ' unpaid sales invoices, total <b>ALL ' + ninaNum(L.sum(L.open)) + '</b>.<br>'
+        + 'Of these <b>' + ninaInt(L.late.length) + '</b> are past the payment deadline (ALL ' + ninaNum(L.sum(L.late)) + '), '
+        + ninaInt(L.open.length - L.late.length) + ' still within term; ' + ninaInt(L.paid.length) + ' are paid in the period.'
+        + (L.list.length ? '<table><tr><th>Invoice</th><th>Client</th><th>Due</th><th class="num">Total</th></tr>'
+          + L.list.slice(0, 6).map(d => '<tr><td>' + esc(d.inv_num || d.id) + '</td><td>' + esc(palName(d) || '—')
+            + '</td><td>' + esc(d.pay_deadline || '—') + '</td><td class="num">' + ninaNum(d.total) + '</td></tr>').join('') + '</table>' : '')
+        + (L.weOwe.length ? '<div class="mini muted">We owe ' + ninaInt(L.weOwe.length) + ' supplier invoice(s) past due — ALL ' + ninaNum(L.sum(L.weOwe)) + '.</div>' : '');
+    }
+    if (has(/\b(vat|value\s+added\s+tax|tax(es)?\s+(due|payable))\b/)) {
+      const sm = sums(scopeDocs({}), S.companyId === 'all');
+      const net = (sm.vat_out || 0) - (sm.vat_in || 0);
+      return '<b>VAT for the filtered period</b><br>Output VAT (on sales): ALL ' + ninaNum(sm.vat_out)
+        + ' · input VAT (on purchases): ALL ' + ninaNum(sm.vat_in)
+        + '<br>Net payable: <b>ALL ' + ninaNum(Math.max(0, net)) + '</b>' + (net < 0 ? ' (carried forward: ALL ' + ninaNum(-net) + ')' : '')
+        + '.<div class="mini muted">The monthly return is filed by the 10th of the following month; open the VAT ledger for the line-by-line list.</div>';
+    }
+    if (has(/\b(top|largest|biggest|best)\b/) && has(/\b(customs?|customers?|clients?|buyers?)\b/)) {
+      const m = new Map();
+      for (const d of scopeDocs({})) {
+        if (d.kind !== 'sale' || d.status === 'rejected') continue;
+        const nm = palName(d) || '—';
+        const e = m.get(nm) || { n: 0, v: 0, open: 0 };
+        e.n++; e.v += (d.total || 0); if (!d.paid) e.open += (d.total || 0);
+        m.set(nm, e);
+      }
+      const rows = [...m.entries()].sort((a, b) => b[1].v - a[1].v).slice(0, 5);
+      if (!rows.length) return '';
+      return '<b>Top clients</b> in the filtered period<table><tr><th>#</th><th>Client</th><th class="num">Invoices</th><th class="num">Value</th><th class="num">Unpaid</th></tr>'
+        + rows.map((r, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(r[0]) + '</td><td class="num">' + r[1].n
+          + '</td><td class="num">' + ninaNum(r[1].v) + '</td><td class="num">' + ninaNum(r[1].open) + '</td></tr>').join('') + '</table>';
+    }
+    if (has(/\b(compare|versus|vs\.?|growth|change)\b/) && has(/\b(months?|20\d\d)\b/) || has(/\b(this|last|previous)\s+month\b/)) {
+      const now = new Date(), prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      const mKey = dt => dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0');
+      let a = mKey(now), bq = k.match(/(january|february|march|april|may|june|july|august|september|october|november|december)/);
+      let bb = bq ? NINA_EN_MONTHS[bq[1]] : mKey(prev);
+      if (has(/\blast month|previous month/) && !bq) { const t = mKey(now); a = bb; bb = t }
+      const sa = sums(scopeDocs({ month: a }), S.companyId === 'all'), sb = sums(scopeDocs({ month: bb }), S.companyId === 'all');
+      const dd = sa.sales - sb.sales, pc = sb.sales ? (dd / sb.sales * 100) : 0;
+      return '<b>' + a + ' vs ' + bb + '</b><br>Sales: ALL ' + ninaNum(sa.sales) + ' (was ALL ' + ninaNum(sb.sales) + ') → <b>'
+        + (dd >= 0 ? '+' : '') + ninaNum(dd) + '</b> (' + (pc >= 0 ? '+' : '') + pc.toFixed(1) + ' %)'
+        + '<br>Purchases: ALL ' + ninaNum(sa.purchases) + ' vs ALL ' + ninaNum(sb.purchases)
+        + '<br>Documents: ' + sa.n + ' vs ' + sb.n + '.';
+    }
+    if (has(/\b(how\s+many|how\s+much|what.s\s+the\s+total|total|summar\w*|status|overview)\b/)) {
+      const sm = sums(scopeDocs({}), S.companyId === 'all');
+      const unpaid = scopeDocs({}).filter(d => d.kind === 'sale' && !d.paid);
+      return '<b>' + ninaInt(sm.n) + ' documents</b> in the current filter'
+        + (sm.ic ? ' (' + ninaInt(sm.ic) + ' internal, consolidated out)' : '') + '<br>'
+        + 'Sales ALL ' + ninaNum(sm.sales) + ' · purchases ALL ' + ninaNum(sm.purchases) + ' · expenses ALL ' + ninaNum(sm.expenses)
+        + '<br>Unpaid sales: ' + ninaInt(unpaid.length) + ' · ALL ' + ninaNum(unpaid.reduce((t, d) => t + (d.total || 0), 0));
+    }
+  } catch (e) { return '' }
+  return '';
+}
+/* konfirmimet e urdhrave, në gjuhën e bisedës */
+function ninaCmdSay(id) {
+  const e = NINA_ACTIONS_EN[id], a = NINA_ACTIONS.find(x => x.id === id) || {};
+  const t = ninaT();
+  if (NINA.lang === 'en') return e ? '<div class="mini muted">' + t.ran(e[0]) + '</div>' : '';
+  return '<div class="mini muted">' + t.ran(esc(a.t || id)) + '</div>';
+}
 /* ---------- biseda ---------- */
 function ninaAsk(q, now) {
   q = String(q == null ? '' : q).trim(); if (!q) return null;
+  NINA.lang = ninaLangOf(q);                     /* përdoruesi flet shqip ose anglisht */
+  const cmd = ninaCmd(q);                        /* urdhërat ekzekutohen, s'përgjigjen vetëm */
   const k = ninaKey(); S.chat[k] = S.chat[k] || [];
-  S.chat[k].push({ r: 'u', t: q });
+  S.chat[k].push({ r: 'u', t: q, l: NINA.lang });
   NINA.busy = true; NINA.key = k; ninaPaint();
   const done = () => {
-    const a = { r: 'a', t: answerEx(q), s: sayFor(q) };
+    const built = NINA.lang === 'en' ? ninaAskEn(q) : '';
+    const report = built || answerEx(NINA.lang === 'en' ? ninaPivot(q) : q);
+    /* urdhri i njohur ekzekutohet: flluska mban konfirmimin e veprimit, jo raportin tjetër */
+    const raw = cmd ? '' : report;
+    const fb = (NINA.lang === 'en' && !built && !cmd)
+      ? '<div class="mini muted">' + ninaT().fallback + '</div>' : '';
+    const act = NINA_ACTIONS.find(x => x.id === cmd) || {};
+    const lbl = cmd ? (NINA.lang === 'en' ? String((NINA_ACTIONS_EN[cmd] || [cmd])[0]) : String(act.t || cmd)) : '';
+    const note = cmd ? '<div class="nina-mini"><button onclick="ninaAct(\'' + cmd + '\')">▶ ' + esc(lbl) + '</button></div>' + ninaCmdSay(cmd) : '';
+    const sayTxt = cmd ? ninaCmdSay(cmd).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : sayFor(q);
+    const a = { r: 'a', t: raw + fb + note, s: sayTxt, c: cmd };
     S.chat[k].push(a); if (S.chat[k].length > 40) S.chat[k].splice(0, 2);
-    NINA.busy = false; save(); ninaPaint(); voiceAfter(k);
+    NINA.busy = false; save(); ninaPaint(); ninaAfterReply(k);
+    if (cmd && typeof setTimeout === 'function') setTimeout(() => ninaAct(cmd), 320); else if (cmd) ninaAct(cmd);
   };
   if (now || typeof setTimeout !== 'function') done(); else NINA.timer = setTimeout(done, NINA.delay);
   return q;
@@ -157,10 +470,7 @@ function ninaSay(text) {
 }
 function ninaGreet() {
   const c = ninaContext();
-  return 'Përshëndetje! Unë jam <b>' + esc(NINA.name) + '</b>. Lexoj <b>' + c.n + '</b> dokumente për <b>' + esc(c.scope) + '</b>'
-    + (c.doc ? ', në fokus: fatura <b>' + esc(c.doc) + '</b>' + (c.who ? ' · ' + esc(c.who) : '') : '')
-    + ' — të njëjtët numra që shikon në tabela (shtresa semantike SQL), pa i dërguar gjë në internet.'
-    + '<div class="nina-mini">' + NINA_STARTERS.slice(0, 3).map((p, i) => '<button onclick="ninaAskNow(' + JSON.stringify(p) + ')">↳ ' + esc(p) + '</button>').join('') + '</div>';
+  return ninaT().greet({ n: c.n, scope: c.scope, doc: c.doc, who: c.who });
 }
 function ninaToggle(v) {
   NINA.open = (v == null) ? !NINA.open : !!v;
@@ -170,21 +480,29 @@ function ninaToggle(v) {
   return NINA.open;
 }
 function ninaStatus() {
-  const c = ninaContext();
-  return (NINA.busy ? 'po shkruan…' : 'online') + ' · ' + c.n + ' dokumente'
+  const c = ninaContext(), t = ninaT();
+  return (NINA.busy ? t.typing : (NINA.rec || NINA.live) ? t.listening : t.online) + ' · ' + c.n + ' ' + t.docs;
 }
 /* ---------- pamja ---------- */
 function ninaBub(m, mi) {
   const body = m.r === 'u' ? esc(m.t) : docLinks(m.t);
+  const t = ninaT();
   const foot = m.r === 'a'
-    ? '<div class="nina-mini"><button title="Lexo me zë" onclick="speakMsg(' + mi + ')">▶ lexo</button>'
-      + '<button title="Ndalo" onclick="stopSpeak()">⏹</button>'
-      + '<button title="Kopjo përgjigjen (pa HTML)" onclick="ninaCopy(' + mi + ')">⧉ kopjo</button>'
-      + '<button title="Riprovo pyetjen" onclick="ninaRetry()">↻ ripro</button></div>'
+    ? '<div class="nina-mini"><button title="' + esc(t.speakBtn) + '" onclick="ninaSpeakBubble(' + mi + ')">▶ ' + esc(t.speakBtn) + '</button>'
+      + '<button title="' + esc(t.stopBtn) + '" onclick="ninaStopSpeak()">⏹</button>'
+      + '<button title="' + (NINA.lang === 'en' ? 'copy the answer (plain text)' : 'Kopjo përgjigjen (pa HTML)') + '" onclick="ninaCopy(' + mi + ')">⧉ ' + esc(t.copyBtn) + '</button>'
+      + '<button title="' + (NINA.lang === 'en' ? 'run the question again' : 'Riprovo pyetjen') + '" onclick="ninaRetry()">↻ ' + esc(t.retryBtn) + '</button></div>'
     : '';
   return '<div class="nina-row ' + (m.r === 'u' ? 'me' : 'co') + '">'
     + (m.r === 'u' ? '' : '<div class="nina-av2 nina-face" role="img" aria-label="Nina">N</div>')
     + '<div class="nina-bub">' + body + foot + '</div></div>';
+}
+function ninaSpeakBubble(mi) {
+  const m = ninaThread()[mi]; if (!m) return null;
+  const r = ninaSpeak(m.r === 'u' ? String(m.t) : (m.s || m.t), NINA.lang === 'en' ? 'en-US' : 'sq-AL');
+  if (r.state === 'unsupported') toast('Nina: ' + ninaT().micNo);
+  else if (r.state === 'spoken') toast('▶ ' + r.voice + ' · ' + r.chars + ' kark · ' + r.lang);
+  return r;
 }
 function ninaCopy(mi) {
   const m = ninaThread()[mi]; if (!m) return null;
@@ -200,12 +518,10 @@ function ninaRetry() {
 }
 /* gjendja bosh: figura e Ninës + kartë me hapat 1-2-3 (e njëjtë gjuhë vizuale si faqet e konvertimit) */
 function ninaEmpty() {
-  const st = [['Pyet', 'shkruaj në fushën poshtë, ose shtyp 🎤 për diktim — p.sh. „sa fatura presin pagesë".'],
-  ['Numrat janë të njëjtë', 'përgjigja lexohet nga e njëjta shtresë që ushqen tabelat; flluska ka kopjo / lexo / ripro.'],
-  ['Vepro', 'kartat e shpejta mbyllin punën: fatura me vonesë, të dy modelet DPT, Excel, WhatsApp, pagesa.']];
+  const st = ninaT().steps;
   return '<div class="nina-row co"><div class="nina-av2 nina-face">N</div><div class="nina-bub"><div class="nina-hero">'
     + '<i aria-hidden="true"></i><div><b>' + esc(NINA.name) + '</b> · ' + esc(ninaStatus()) + '</div></div>' + ninaGreet() + '</div></div>'
-    + '<div class="nina-card"><h4>Si punon · 3 hapa</h4><div class="nina-steps">'
+    + '<div class="nina-card"><h4>' + esc(ninaT().card) + '</h4><div class="nina-steps">'
     + st.map((x, i) => '<div><b>' + (i + 1) + '</b><span><b>' + esc(x[0]) + '</b> — ' + esc(x[1]) + '</span></div>').join('')
     + '</div></div>';
 }
@@ -216,16 +532,20 @@ function ninaInner() {
   return '<div class="nina-panel" role="dialog" aria-label="' + esc(NINA.name) + ' — asistentja' + '">'
     + '<div class="nina-head"><div class="nina-av nina-face" role="img" aria-label="Nina, asistentja">N</div><div><div class="nina-nm">' + esc(NINA.name) + '</div>'
     + '<div class="nina-sub"><span class="nina-live"><b></b>' + esc(ninaStatus()) + '</span></div></div>'
-    + '<div class="nina-acts"><button title="Dëgjo/thyhet zëri" onclick="ttsToggle()">' + (voiceCfg().on ? '🔊' : '🔇') + '</button>'
-    + '<button title="Mbyll" onclick="ninaToggle(false)">✕</button></div></div>'
+    + '<div class="nina-acts"><button class="' + (NINA.live ? 'on' : '') + '" title="' + (NINA.live ? (NINA.lang === 'en' ? 'stop listening' : 'Ndalo dëgjimin') : (NINA.lang === 'en' ? 'live talk: listen, run, read aloud' : 'Bisedë live: dëgjo, ekzekuto, lexo')) + '" onclick="ninaLiveToggle()">🎙</button>'
+    + '<button class="lg" title="' + esc(ninaT().langTo) + '" onclick="ninaLangToggle()">' + (NINA.lang === 'en' ? 'EN' : 'SQ') + '</button>'
+    + '<button title="' + (NINA.lang === 'en' ? 'read answers aloud' : 'Lexon përgjigjet me zë') + '" onclick="ttsToggle()">' + (voiceCfg().on ? '🔊' : '🔇') + '</button>'
+    + '<button title="' + (NINA.lang === 'en' ? 'Close' : 'Mbyll') + '" onclick="ninaToggle(false)">✕</button></div></div>'
     + '<div class="nina-body" id="ninaBody">' + (msgs || ninaEmpty()) + '</div>'
-    + '<div class="nina-chips">' + NINA_STARTERS.map(p => '<button onclick="ninaAskNow(' + JSON.stringify(p) + ')">' + esc(p) + '</button>').join('') + '</div>'
-    + '<div class="nina-quick">' + NINA_ACTIONS.map(a => '<button title="' + esc(a.tip) + '" onclick="ninaAct(\'' + a.id + '\')"><span>' + a.ic + '</span>' + esc(a.t) + '</button>').join('') + '</div>'
+    + '<div class="nina-quick">' + NINA_ACTIONS.map(a => { const e = NINA_ACTIONS_EN[a.id]; const L = (NINA.lang === 'en' && e) ? e : [a.t, a.tip];
+      return '<button title="' + esc(L[1]) + '" onclick="ninaAct(\'' + a.id + '\')"><span>' + a.ic + '</span>' + esc(L[0]) + '</button>' }).join('') + '</div>'
     + '<form class="nina-bar" onsubmit="event.preventDefault();ninaAsk(this.q.value);this.q.value=\'\'">'
-    + '<button type="button" title="Dikto me zë (sq-AL)" onclick="ninaMic()">🎤</button>'
-    + '<input name="q" id="ninaInput" placeholder="Pyet ' + esc(NINA.name) + '… p.sh. „faturat e papaguara" " autocomplete="off">'
-    + '<button class="go" type="submit">Dërgo</button></form>'
-    + '<div class="nina-foot"><span class="ok">✓</span> ' + esc(c.scope) + (c.doc ? ' · fokusi: ' + esc(c.doc) : '') + ' · ' + th.length + ' mesazhe · të dhënat s\'dalen nga pajisja</div>'
+    + '<button type="button" class="' + (NINA.rec ? 'on' : '') + '" title="' + (NINA.lang === 'en' ? 'dictate (' + ninaRecLang() + ')' : 'Dikto me zë (' + ninaRecLang() + ')') + '" onclick="ninaMic()">' + (NINA.rec ? '⏹' : '🎤') + '</button>'
+    + '<input name="q" id="ninaInput" placeholder="' + esc(ninaT().ask) + '" autocomplete="off">'
+    + '<button class="go" type="submit">' + esc(ninaT().send) + '</button></form>'
+    + '<div class="nina-foot"><span class="ok">✓</span> ' + esc(c.scope) + (c.doc ? ' · ' + esc(ninaT().focus) + ': ' + esc(c.doc) : '')
+    + ' · ' + th.length + ' ' + esc(ninaT().msgs) + ' · ' + esc(ninaT().privacy)
+    + (NINA.live ? ' · <b>' + esc(ninaT().listening) + '</b>' : '') + '</div>'
     + '</div>'
     + '<button class="nina-fab" onclick="ninaToggle(true)" aria-label="Hap ' + esc(NINA.name) + '"><span class="nina-av nina-face">N</span>' + esc(NINA.name) + (th.length ? ' <span style="opacity:.8;font-weight:400">· ' + th.length + '</span>' : '') + '</button>';
 }
@@ -236,8 +556,8 @@ function ninaAct(id) {
   try { a.run(); return 'ok' } catch (e) { toast('Nina: ' + a.t + ' — ' + e.message); return 'gabim: ' + e.message }
 }
 function ninaMic() {
-  const f = { q: document.getElementById('ninaInput') };
-  try { return micAsk(f) } catch (e) { toast('Nina: mikrofoni s\'hapet (' + e.message + ').'); return null }
+  if (NINA.rec) { try { NINA.rec.abort() } catch (e) { } NINA.rec = null; ninaPaint(); return null }
+  return ninaListen();
 }
 function ninaPaint() {
   if (typeof document === 'undefined' || !document.getElementById) return null;
@@ -265,6 +585,7 @@ function ninaMount() {
   return host
 }
 try { if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && NINA.open) { NINA.open = false; ninaMount() }
+  if (e.key === 'Escape' && NINA.rec) { try { NINA.rec.abort() } catch (x) { } NINA.rec = null; NINA.live = false; ninaPaint(); return }
+  if (e.key === 'Escape' && NINA.open) { NINA.live = false; ninaStopSpeak(); NINA.open = false; ninaMount() }
   if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); ninaToggle(true) }
 }) } catch (e) { }
