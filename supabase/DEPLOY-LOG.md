@@ -1651,3 +1651,26 @@ Artefaktet: `assets/fn/*.js` → 26 857 / 44 200 / 39 444 bait · `tsc pastër 3
 `node --check 3/3` · 0 varësi të jashtme. Para kësaj raundi `--emit` kishte lënë trupat e
 vjetër (bashkimi ri-shkruhet vetëm nga `python3 .build/bundle-fn.py` pa flag) — receta e
 saktë është: `bundle-fn.py` → `--tsc` → `--emit` → `pages-export.py` → `deploy-fn.py <SHA>`.
+
+### 59b. Rruga e autentikimit brenda funksioneve: `apikey` publik + `Bearer` JWT (28-11-2026)
+
+`userClient(jwt)` në `_shared/admin.ts` e vendoste JWT-në edhe te `apikey` (sjellje e
+`createRestClient`: `apikey: key, authorization: 'Bearer ' + key` ku `key` merrte tokenin e
+përdoruesit). GoTrue e refuzonte me `401 {"message":"Invalid API key"}`, dhe funksioni
+raportonte `JWT i pavlefshëm: auth 200: përdorues s'u gjet`. Tani `userClient` ndërton
+headerët një nga një (`apikey: SUPABASE_ANON_KEY|SERVICE` · `authorization: Bearer <jwt>`)
+me një `auth.getUser` të dedikuar. Matja e drejtpërdrejtë që e vërtetoi ndarjen:
+`GET /auth/v1/user` me `apikey: <publishable>` + `Bearer <jwt>` → **200** me
+`{"id":"e5a9338b-…","role":"authenticated","email":"arjan.lala@autopilot.al"}`, kurse me
+`apikey: <jwt>` → **401 „Invalid API key"**; `GET /rest/v1/memberships` me JWT → 200 me
+2 anësi `owner` (`9ba51200-…`, `9ba51300-…`).
+
+Rruga shërbyese (Bearer = `CRON_SECRET`, pa JWT) nuk duhet të dërgojë atë sekret te
+PostgREST — `ai_query` kthente `Postgres: Expected 3 parts in JWT; got 1`. `assistant-sql`
+tani zgjedh klientin sipas pranisë së JWT-së: `user.rpc(...)` për përdorues,
+`adminClient().rpc(...)` për cron-in.
+
+Shënim për `sync-cis`: `companies:0` në përmbledhje **s'do të thotë** se kompanitë s'u gjetën
+(se u printon emrat te `errors[]`) — numëruesi rritet vetëm për dokumentet e përpunuara, dhe
+`dryRun` pa `EASYPOS_TOKENS` nuk përpunon asnjë. Dritarja e parazgjedhur është `last_7d`
+(`windowOf`).

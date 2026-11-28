@@ -194,7 +194,12 @@ Deno.serve((req: Request) => withCors(req, async (r) => {
   const rejected = validate(plan.sql);
   if (rejected) return json({ question, sql: plan.sql, why: plan.why, rejected }, 400);
 
-  const { data, error } = await user.rpc('ai_query', { p_sql: plan.sql, p_limit: 200 });
+  // `ai_query` ekzekutohet gjithmonë nën RLS: me klientin e përdoruesit kur ka JWT,
+  // dhe me atë shërbyes vetëm kur thirrja vjen nga cron-i (CRON_SECRET, pa JWT).
+  const run = jwt
+    ? await user.rpc('ai_query', { p_sql: plan.sql, p_limit: 200 })
+    : await adminClient().rpc('ai_query', { p_sql: plan.sql, p_limit: 200 });
+  const { data, error } = run;
   if (error) return json({ question, sql: plan.sql, why: plan.why, rejected: 'Postgres: ' + error.message }, 400);
   const rows = Array.isArray(data) ? (data as unknown[]) : [];
 

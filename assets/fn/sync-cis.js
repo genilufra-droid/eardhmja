@@ -310,9 +310,31 @@ function easyPosFor(c) {
  */
 function userClient(jwt) {
     const e = env();
-    return createRestClient(e.SUPABASE_URL, e.SUPABASE_ANON_KEY || e.SUPABASE_SERVICE_ROLE_KEY, {
-        authorization: 'Bearer ' + jwt,
-    });
+    const key = e.SUPABASE_ANON_KEY || e.SUPABASE_SERVICE_ROLE_KEY;
+    // `apikey` = kyçi publik; `authorization` = JWT i përdoruesit. GoTrue refuzon
+    // `apikey: <jwt>` („Invalid API key"), ndërsa PostgREST kërkon që të dyta të jenë
+    // të ndara — prandaj headerët konstruktohen një nga një, jo me fallback.
+    return {
+        ...createRestClient(e.SUPABASE_URL, key, { authorization: 'Bearer ' + jwt }),
+        auth: {
+            getUser: (token) => fetch(e.SUPABASE_URL.replace(/\/+$/, '') + '/auth/v1/user', {
+                headers: { apikey: key, authorization: 'Bearer ' + (token || jwt) },
+            }).then(async (r) => {
+                const t = await r.text();
+                let u = null;
+                try {
+                    const j = JSON.parse(t);
+                    u = j?.data?.user ?? j?.user ?? null;
+                }
+                catch {
+                    u = null;
+                }
+                return r.ok && u
+                    ? { data: { user: u }, error: null }
+                    : { data: { user: null }, error: { message: 'auth ' + r.status + ': përdorues s\'u gjet' } };
+            }),
+        },
+    };
 }
 const WRITE_OK = new Set(['owner', 'manager', 'accountant', 'warehouse', 'marketing']);
 async function authorize(req) {
