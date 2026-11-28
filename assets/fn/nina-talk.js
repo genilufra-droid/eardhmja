@@ -98,7 +98,7 @@ const INTENTS = [
         help: 'Te dera: «Harrova fjalëkalimin» → shkruaj emailin → merr kodin 6-shifror → vendos fjalëkalimin e ri. Kodi vlen një herë dhe skadon; në këtë instancë (pa SMTP) kodet dalin te paneli «Email-e demo».',
     },
     {
-        id: 'sync.realtime', a: ['sinkron', 'realtime', 'real time', 'kohes reale', 'ngadal', 's perkthehet', ' nuk p'],
+        id: 'sync.realtime', a: ['sinkron', 'realtime', 'real time', 'kohe real', 'ngadal', 's perkthehet', 'si shikohet puna', 'pse nuk p'],
         needs: '—', route: 'migrate',
         help: 'Shkrimet bëhen me put_document (dokumenti + artikuj + audit) dhe çdo tab merr njoftim nga Supabase Realtime: ndryshimi i një kolegu shfaqet brenda ~1 sekondë, pa rifreskim. Konflikti ndalohet me versionin updated_at.',
     },
@@ -402,9 +402,20 @@ async function handle(req) {
         const q = localQuestion(last);
         if (q) {
             local = await localAnswer(url, key, q, companyId);
+            const told = local && Array.isArray(local.rows) ? narrate(local.rows) : '';
             if (local && typeof local.say === 'string' && local.say) {
                 say = local.say;
                 via = 'lokal:' + q;
+            }
+            else if (told) {
+                // pa model gjuhe: `assistant-sql` kthen rreshtat por jo fjalinë — rrëfimin e bëjmë këtu
+                const n = num(local && local.count);
+                say = told + (n > 3 ? ' — gjithsej ' + n + ' rreshta.' : '');
+                via = 'lokal+refim:' + q;
+            }
+            else if (local && local.error) {
+                say = 'Nuk arrita te baza: ' + String(local.error).slice(0, 90);
+                via = 'lokal:gabim';
             }
             else {
                 say = 'Kjo pyetje s\'mbulohet pa një model gjuhe. Provo: TVSH mujore, gjendja e stokut, fitimi sipas aktiviteteve, fushatat, anomali cmimesh.';

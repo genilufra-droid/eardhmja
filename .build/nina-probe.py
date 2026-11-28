@@ -89,8 +89,12 @@ def main():
 
     s, j = call(url, key, FN, {'messages': [{'role': 'user', 'content': 'tvsh mujore'}]}, tok, hdr={'x-nina-exec': '1'})
     m2 = (j or {}).get('meta') or {} if isinstance(j, dict) else {}
+    say2 = str((j or {}).get('say') or '') if isinstance(j, dict) else ''
     rec('x-nina-exec:1 → numrat nën RLS (meta.rows > 0)', s == 200 and isinstance(j, dict) and int(m2.get('rows') or 0) > 0,
-        'HTTP %s · rows=%s · via=%s · say=„%s"' % (s, m2.get('rows'), m2.get('via'), str((j or {}).get('say', ''))[:34] if isinstance(j, dict) else ''))
+        'HTTP %s · rows=%s · via=%s' % (s, m2.get('rows'), m2.get('via')))
+    import re as _re
+    rec('pa model: numrat rrëfehen me zë (jo „s’mbulohet")', bool(_re.search(r'[0-9]', say2)) and 'mbulohet pa' not in say2,
+        'say=„%s"' % say2[:96])
 
     big = [{'role': 'user', 'content': 'përshkruaj gjendjen ' + ('x' * 900)} for _ in range(4)]
     s, j = call(url, key, FN, {'messages': big}, tok)
