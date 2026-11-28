@@ -1,6 +1,6 @@
-# Gjendja pas §12 + §13 + §14 + §15 (28-11-2026)
+# Gjendja pas §12 + §13 + §14 + §15 (28-11-2026) — të gjitha të shtyera
 
-## E mbyllur dhe e matur (lokalisht; §15 ende pa shtytje)
+## E mbyllur dhe e matur
 - **§12 — dy modelet zyrtare** (`selfcare` + `efature`, shitje dhe blerje), pa asnjë numër të
   llogaritur në model: `.build/fiskmodels.js` (24 774 kark) → inline me
   `.build/install-fiskmodels.py` (7 patch-e të motorrit + 12 shenjues); `--check` → `moduli 1:1`.
@@ -18,7 +18,8 @@
   në faqe: `prototip lokal` 0 · `Sesioni mban 1 orë` 0 · `(RLS)` 0 · `src="http` 0 · `url(http` 0.
   Rikthimi i fjalëkalimit funksional (PKCE te `sbResetApply`, pa token në URL, pa zbulim
   ekzistence; `POST /auth/v1/recover` → `200 {}` si me email ekzistues ashtu jo).
-- `index.html` = **548 982 kark · 556 498 bait · 5 988 rreshta** · testet **594 · 594 · 0**
+- `index.html` = **548 982 kark · 556 498 bait · 5 988 rreshta**
+  · **shtyer te GitHub si `c710de9`** → Pages `built` 10:03:05Z → faqja e gjallë **556 498 bait** me **sha256 identike** me lokalin (`c0698bfd0fb0b07e…`) · testet **594 · 594 · 0**
   (§15 18 · §16 17 · §17 16) · `pdf-geo-check` 6/6 · `check_migrations` 221/0/2 · `typecheck.sh`
   OK · `mkseed --check` OK · `pages-sim` 10 skedarë · 0 rrjedhje.
 
@@ -43,19 +44,18 @@ Provat vizuale (s'riprodhohen pa `pip install playwright && playwright install c
 `.build/proof/{sale-f1,sale-f2,sale-f5,mostra-f1}.png`.
 
 ## E hapur
-1. **Shtytja e §15** — duhet token GitHub (`fine-grained`, `Contents:write`); asnjë sekret s'ka
-   në depo dhe `/tmp/ghtok` shred-ohet pas çdo raundi. Radha: `git add index.html .build tests
-   _config.yml supabase/DEPLOY-LOG.md README.md` → commit → push → `GET /repos/…/pages/builds/latest`
-   deris `status=built` → `curl -s …/eardhmja/index.html | sha256sum` = `sha256sum index.html`
-   (live sot: `2808f65` · **529 689 bait**, pra versioni i ri është 26 809 bait më i madh).
-2. **Email-et e Auth në shqip** (delivrabli i zgjedhur nga përdoruesi, ende pa skedar):
+0. **Revokimi i token-ave** — dy PAT-e klasike qarkulluan në bisedë; asnjë s'u ruhit në depo
+   (`shred -u /tmp/ghtok`; `.git/config` dhe `~/.git-credentials` pa gjurmë). Për shtytjet e
+   ardhshme: `fine-grained` me `Contents:write` (+ `Pages:read` për statusin e ndërtimit).
+1. **Email-et e Auth në shqip** — tekstet e përkthyera janë në `supabase/AUTH-EMAILS-SQ.md`;
+   mbetet vetëm ngjitja në panel:
    `mailer_subjects_recovery` = „Cakto fjalëkalimin e ri për llogarinë tënde";
    `mailer_templates_recovery_content` me `{{ .ConfirmationURL }}` + „lidhja vlen 1 orë · nëse
    s'e kërkove, shpërfille"; + `invite`, `confirmation`, `magic_link`, `email_change`,
    `reauthentication` (`{{ .Token }}`). Vendoset **vetëm në panelin Supabase → Auth → Email
    templates**; 13 abllone janë anglisht; `SMTP_* = null` → dërgohen te pronari i projektit.
-3. `_config.yml` (`description` i ri) i pamodifikuar te commit-i — përfshihet në shtytjen e §15.
-4. `security_update_password_require_current_password = false` (që `updateUser` të punojë me
+
+2. `security_update_password_require_current_password = false` (që `updateUser` të punojë me
    sesionin e rikthimit) — të shihet nëse rregullohet kur të aktivizohet SMTP.
-5. `uploads/*`, `supabase/*`, `tests/*`, `.build/*` s'publikohen (matur: 404 te faqja e gjallë) —
+3. `uploads/*`, `supabase/*`, `tests/*`, `.build/*` s'publikohen (matur: 404 te faqja e gjallë) —
    parimi i „mjetet jashtë faqes" mbetet i vlefshëm.

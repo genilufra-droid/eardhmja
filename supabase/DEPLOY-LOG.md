@@ -1122,9 +1122,6 @@ paneli 392×660 mbi derë, 3 hapat, 12 butona veprimi, 4 filisa. Proof vizual:
 
 **Delivrabli i zgjedhur tash:** `supabase/AUTH-EMAILS-SQ.md` — 7 shabllonet e Auth të përkthyera në shqip (subjekt + trup HTML për secilin, ngjyra e markës `#0f766e`, pa figura të jashtme), se bashku me hap-at e parakryer (SMTP, `site_url`/`uri_allow_list`, kufi 2/orë), tabelën etiketë-panel ↔ parametër (`mailer_subjects_*` / `mailer_templates_*_content`), provën e rrjedhës me dy `curl` (të dyja `200` bosh → pa zbulim ekzistence) dhe variantin me `PATCH /api/v1/projects/<ref>/config/auth`. Nuk ndryshon asnjë skedar të faqes.
 
-**E hapur:** shtytja te GitHub (Pages) kërkon token — asnjë sekret s'ruhet në depo dhe `/tmp/ghtok`
-u `shred`-ua në fund të raundit të kaluar; kur të gjendet një `fine-grained` me `Contents:write`,
-radha e kontrollit është: commit → `git push` → `pages/builds/latest` `building`→`built` →
-`curl` faqja e gjallë dhe krahasim `sha256` me skedarin lokal (live aktual = `2808f65` · 529 689
-bait, pra 19 800 bait më i vogël se versioni i ri). `smtp_host = null` dhe email-et e Auth në
-anglisht mbeten si te §52.
+**Shtytja (e kryer):** `2808f65 → c710de9`; Pages `builds/latest` `building` (10:02:34Z) → **`built`** (10:03:05Z). Matja e faqes së gjallë: `HTTP 200 · 556 498 bait` me **sha256 identike** me skedarin lokal (`c0698bfd0fb0b07e…`); në të gjallë: `Faturë Elektronike` ×4 · `PLATFORMA QENDRORE E FATURAVE` ×2 · `TOTAL NË ALL` ×1 · `faqja` ×5 · `Shuma bazë` ×2 · `Hap Ninën` ×1 · `Nina · asistentja juaj` ×1 · `nina-face` ×12 · `Sesioni mban 1 orë` **0** · `prototip lokal` **0**; `supabase/*`, `tests/*`, `.build/*`, `uploads/*`, `_config.yml` → **404**, `autopilot.supabase.json` → 200 (vetëm URL + `publishable`, pa `service_role`). Tokeni u përdor vetëm nga `/tmp/ghtok` (`umask 077`, `chmod 600`, i maskuar në dalje, `shred -u` pas punës; asnjë gjurmë në `.git/config` as në `~/.git-credentials`) — **PAT-et klasike që qarkulluan në bisedë duhen revokuar** nga github.com/settings/tokens.
+
+**E hapur:** `smtp_host = null` (email-et e Auth shkojnë vetëm te pronari i projektit derisa të vendoset SMTP) dhe 7 shabllonet anglisht — tekstet e përkthyera gati në `supabase/AUTH-EMAILS-SQ.md`.
