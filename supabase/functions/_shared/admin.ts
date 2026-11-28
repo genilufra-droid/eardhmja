@@ -1,12 +1,19 @@
 // Klienti administrativ i funksioneve + tokenët e kompanive.
-// (URL-ja e modulit zgjidhet nga shims.d.ts gjatë kontrollit offline.)
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
-import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
+//
+// Shënim arkitekturor: këtu nuk përdoret `@supabase/supabase-js`. Edge runtime-i i
+// Supabase-it i zgjidh importet `https://` gjatë kompilimit (pa rrjet) — ç'do funksion
+// që importonte esm.sh dështonte me `BOOT_ERROR: Module not found` (e matur 2026-11-28:
+// esm.sh · deno.land · jsdelivr · raw.githubusercontent · `jsr:` · `npm:` — të gjitha).
+// `createRestClient` (rest.ts) jep të njëjtën sipërfaqe mbi PostgREST/GoTrue me `fetch`,
+// prandaj trupi i funksionit del vetë-përmbajtës.
+import { createRestClient, type RestClient } from './rest.ts';
 import { env, tokenFor } from './config.ts';
 
-export function adminClient(): SupabaseClient {
+export type { RestClient };
+
+export function adminClient(): RestClient {
   const e = env();
-  return createClient(e.SUPABASE_URL, e.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  return createRestClient(e.SUPABASE_URL, e.SUPABASE_SERVICE_ROLE_KEY);
 }
 
 export interface CompanyRef { id: string; nipt?: string | null; easypos_token_ref?: string | null }
@@ -33,10 +40,9 @@ export function easyPosFor(c: CompanyRef): { base: string; token: string } {
  * ndjeshme (p.sh. raporte të bëra me `public.ai_query`) duhet të bëhet me këtë
  * klient, jo me adminClient() — përndryshe shërbyesi bëhet "umbrella" mbi RLS.
  */
-export function userClient(jwt: string): SupabaseClient {
+export function userClient(jwt: string): RestClient {
   const e = env();
-  return createClient(e.SUPABASE_URL, e.SUPABASE_ANON_KEY || e.SUPABASE_SERVICE_ROLE_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { authorization: 'Bearer ' + jwt } },
+  return createRestClient(e.SUPABASE_URL, e.SUPABASE_ANON_KEY || e.SUPABASE_SERVICE_ROLE_KEY, {
+    authorization: 'Bearer ' + jwt,
   });
 }

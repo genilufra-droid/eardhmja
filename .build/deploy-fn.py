@@ -25,12 +25,31 @@ CDN = "https://cdn.jsdelivr.net/gh/genilufra-droid/eardhmja@%s/assets/fn/%s.js"
 SLUGS = ["ocr-extract", "sync-cis", "assistant-sql"]
 
 
+LOADER = """// AutoPilot · %(slug)s — ngarkues i artefaktit të gjeneruar (deployment 14 rreshtash).
+//   burimi i kodit: supabase/functions/%(slug)s/index.ts + _shared/*.ts
+//   rigjenero:  python3 .build/bundle-fn.py && python3 .build/bundle-fn.py --emit
+//   deployo:    python3 .build/deploy-fn.py <SHA>
+// Pse kështu: Edge runtime-i i Supabase-it i zgjidh importet `https://`/`jsr:`/`npm:` në
+// fazën e kompilimit, që s'ka rrjet → ç'do modul i jashtëm = `BOOT_ERROR` (i matur 2026-11-28).
+// `fetch`-i në runtime punon, prandaj kodi merret si tekst dhe futet me `data:` URL,
+// e pinjuar te SHA e commit-it (artifactet janë pa varësi të jashtme — e kontrolluar nga
+// `--emit`, që dështon nëse hyr ndonjë `import … 'https://'`).
+const SRC = '%(url)s';
+let boot = null;
+try {
+  const r = await fetch(SRC);
+  if (!r.ok) throw new Error('artifact ' + r.status);
+  const js = await r.text();
+  await import('data:text/javascript;base64,' + btoa(unescape(encodeURIComponent(js))));
+} catch (e) {
+  boot = String((e && e.message) || e).slice(0, 300);
+  Deno.serve(() => Response.json({ error: "Funkcioni s'u nis: " + boot, hint: 'rigjenero + ripërsërit deploy-fn.py' }, 503));
+}
+"""
+
+
 def body(slug, sha):
-    return ("// AutoPilot · %s — trupi në depo, i ndjekur në runtime (artifact i gjeneruar).\n"
-            "//   burimi: supabase/functions/%s/index.ts + _shared/*.ts\n"
-            "//   rigjenero: python3 .build/bundle-fn.py && python3 .build/bundle-fn.py --emit\n"
-            "//   deploy:    python3 .build/deploy-fn.py <SHA>   ·   pin: %s\n"
-            "import '%s';\n") % (slug, slug, sha[:12], CDN % (sha, slug))
+    return LOADER % {"slug": slug, "url": CDN % (sha, slug)}
 
 
 def main():

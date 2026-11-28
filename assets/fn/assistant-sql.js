@@ -53,13 +53,240 @@ function corsHeaders() {
         'access-control-allow-methods': 'POST, GET, OPTIONS',
     };
 }
+class Builder {
+    url;
+    verb;
+    params = [];
+    head = {};
+    bodyJson = null;
+    one = false;
+    nullOne = false;
+    constructor(url, auth, verb, json) {
+        this.url = url;
+        this.verb = verb;
+        this.head = { ...auth };
+        if (json != null) {
+            this.bodyJson = json;
+            this.head['content-type'] = 'application/json';
+        }
+    }
+    /** `Prefer` shtesë (p.sh. `count=exact`, `return=representation`). */
+    prefer(v) { this.head.prefer = join(this.head.prefer, v); return this; }
+    /**
+     * `.select(cols)` funksionon në dy anët e zinxhirit: para shkrimit përcakton
+     * fushat e kthyera, pas `.insert()/.update()/.delete()` kërkon që PostgREST t'i
+     * kthejë rreshtat (sjellja e supabase-js).
+     */
+    select(cols = '*') {
+        this.params.push('select=' + enc(cols));
+        this.head.accept = 'application/json';
+        if (this.verb !== 'GET')
+            this.head.prefer = join(this.head.prefer, 'return=representation');
+        return this;
+    }
+    insert(rows) { this.verb = 'POST'; this.bodyJson = JSON.stringify(rows); return this; }
+    upsert(rows, opts) {
+        this.verb = 'POST';
+        this.bodyJson = JSON.stringify(rows);
+        this.head.prefer = join(this.head.prefer, 'resolution=merge-duplicates');
+        if (opts && opts.onConflict)
+            this.params.push('on_conflict=' + enc(opts.onConflict));
+        return this;
+    }
+    update(patch) { this.verb = 'PATCH'; this.bodyJson = JSON.stringify(patch); return this; }
+    delete() { this.verb = 'DELETE'; return this; }
+    eq(k, v) { return this.f(k, 'eq', v); }
+    neq(k, v) { return this.f(k, 'neq', v); }
+    gt(k, v) { return this.f(k, 'gt', v); }
+    gte(k, v) { return this.f(k, 'gte', v); }
+    lt(k, v) { return this.f(k, 'lt', v); }
+    lte(k, v) { return this.f(k, 'lte', v); }
+    like(k, v) { return this.f(k, 'like', v); }
+    ilike(k, v) { return this.f(k, 'ilike', v); }
+    is(k, v) { return this.f(k, 'is', v); }
+    in(k, vs) { return this.f(k, 'in', '(' + vs.join(',') + ')'); }
+    not(k, op, v) { return this.f(k, 'not', op + '.' + String(v)); }
+    /** Filter i përbërë PostgREST: `or("a.eq.1,b.eq.2")` (sipërfaqja e `TableQuery` në types.ts). */
+    or(expr) { this.params.push('or=' + enc('(' + expr + ')')); return this; }
+    and(expr) { this.params.push('and=' + enc('(' + expr + ')')); return this; }
+    order(col, opts) {
+        const dir = (opts && opts.ascending === false) ? 'desc' : 'asc';
+        const nf = opts && opts.nullsFirst === undefined ? '' : (opts.nullsFirst ? '.nullsfirst' : '.nullslast');
+        this.params.push('order=' + enc(col) + '.' + dir + nf);
+        return this;
+    }
+    limit(n) { this.params.push('limit=' + n); return this; }
+    range(from, to) { this.head.range = from + '-' + to; return this; }
+    /** `single()`/`maybeSingle()` ngushtojnë rezultatin nga rreshta në një rresht. */
+    single() { this.one = true; return this; }
+    maybeSingle() { this.nullOne = true; return this; }
+    f(k, op, v) {
+        this.params.push(enc(k) + '=' + op + '.' + String(v));
+        return this;
+    }
+    then(onf, rjf) {
+        return this.run().then(onf, rjf);
+    }
+    async run() {
+        const qs = this.params.length ? '?' + this.params.join('&') : '';
+        const headers = { ...this.head };
+        if (this.bodyJson != null)
+            headers['content-type'] = 'application/json';
+        if (this.one || this.nullOne)
+            headers.accept = 'application/vnd.pgrst.object+json';
+        let res;
+        try {
+            res = await fetch(this.url + qs, {
+                method: this.verb, headers, body: this.bodyJson ?? undefined,
+            });
+        }
+        catch (e) {
+            return { data: null, error: { message: 'PostgREST: rrjeta: ' + String(e.message) }, count: null };
+        }
+        const text = await res.text();
+        // `Prefer: count=exact` → PostgREST jep `content-range: 0-9/123`; numri i plotë aty.
+        const cr = res.headers.get('content-range') || '';
+        const count = cr.indexOf('/') >= 0 ? (Number(cr.split('/')[1]) || null) : null;
+        if (!res.ok) {
+            const j = safeJson(text);
+            const msg = (j && j.message) || res.status + ' ' + res.statusText || text.slice(0, 160);
+            return { data: null, error: { message: String(msg), code: j?.code, details: j?.details ?? undefined, hint: j?.hint ?? undefined }, count };
+        }
+        if (!text)
+            return { data: null, error: null, count };
+        const parsed = safeJson(text);
+        if (this.nullOne) {
+            if (Array.isArray(parsed))
+                return parsed.length ? { data: parsed[0], error: null, count } : { data: null, error: null, count };
+            return { data: parsed, error: null, count };
+        }
+        if (this.one && !Array.isArray(parsed) && parsed && typeof parsed === 'object')
+            return { data: parsed, error: null, count };
+        return { data: parsed, error: null, count };
+    }
+}
+function safeJson(s) {
+    try {
+        return JSON.parse(s);
+    }
+    catch {
+        return s;
+    }
+}
+function enc(s) { return encodeURIComponent(s); }
+function join(cur, v) { return cur ? cur + ',' + v : v; }
+/**
+ * `storage.from(bucket)` — një operacion në radhë, si `StorageQuery`: `.upload()` mbetjet
+ * të pazgjidhura deri te `await`, ndërsa `.download()`/`.remove()` premtohen menjëherë.
+ */
+class StorageBucket {
+    base;
+    bucket;
+    hdr;
+    pending = null;
+    constructor(base, bucket, hdr) {
+        this.base = base;
+        this.bucket = bucket;
+        this.hdr = hdr;
+    }
+    obj(path) {
+        return this.base + '/storage/v1/object/' + encodeURIComponent(this.bucket) + '/' + path.split('/').map(enc).join('/');
+    }
+    upload(path, body, opts) {
+        this.pending = async () => {
+            const headers = { ...this.hdr(), 'content-type': (opts && opts.contentType) || 'application/octet-stream' };
+            if (opts && opts.upsert)
+                headers['x-upsert'] = 'true';
+            try {
+                const r = await fetch(this.obj(path), { method: 'POST', headers, body: body });
+                const t = await r.text();
+                if (!r.ok)
+                    return { data: null, error: { message: 'storage ' + r.status + ': ' + t.slice(0, 160) } };
+                const j = safeJson(t);
+                return { data: { path: (j && j.Path) || path, id: j && j.Id ? String(j.Id) : undefined }, error: null };
+            }
+            catch (e) {
+                return { data: null, error: { message: 'storage: rrjeta: ' + String(e.message) } };
+            }
+        };
+        return this;
+    }
+    async download(path) {
+        try {
+            const r = await fetch(this.obj(path), { headers: this.hdr() });
+            if (!r.ok)
+                return { data: null, error: { message: 'storage ' + r.status + ': ' + (await r.text()).slice(0, 160) } };
+            return { data: await r.blob(), error: null };
+        }
+        catch (e) {
+            return { data: null, error: { message: 'storage: rrjeta: ' + String(e.message) } };
+        }
+    }
+    async remove(paths) {
+        try {
+            const r = await fetch(this.obj(''), {
+                method: 'DELETE', headers: { ...this.hdr(), 'content-type': 'application/json' },
+                body: JSON.stringify({ paths }),
+            });
+            const t = await r.text();
+            if (!r.ok)
+                return { data: null, error: { message: 'storage ' + r.status + ': ' + t.slice(0, 160) } };
+            return { data: safeJson(t), error: null };
+        }
+        catch (e) {
+            return { data: null, error: { message: 'storage: rrjeta: ' + String(e.message) } };
+        }
+    }
+    then(onf, rjf) {
+        const run = this.pending || (async () => ({ data: null, error: { message: 'storage: pa operacion (upload para await)' } }));
+        this.pending = null;
+        return run().then(onf, rjf);
+    }
+}
+/** Krijon një klient për `url` me `key` (anon për RLS të përdoruesit, service_role për admin). */
+function createRestClient(url, key, extraHeaders) {
+    const base = url.replace(/\/+$/, '');
+    const auth = { apikey: key, authorization: 'Bearer ' + key, ...(extraHeaders || {}) };
+    const hdr = () => ({ apikey: key, authorization: (extraHeaders && extraHeaders.authorization) || 'Bearer ' + key });
+    return {
+        from(table) {
+            return new Builder(base + '/rest/v1/' + encodeURIComponent(table), auth, 'GET');
+        },
+        rpc(fn, params) {
+            return new Builder(base + '/rest/v1/rpc/' + encodeURIComponent(fn), auth, 'POST', JSON.stringify(params || {})).prefer('return=representation');
+        },
+        storage: { from(bucket) { return new StorageBucket(base, bucket, hdr); } },
+        auth: {
+            async getUser(jwt) {
+                try {
+                    const r = await fetch(base + '/auth/v1/user', {
+                        headers: { apikey: key, authorization: 'Bearer ' + (jwt || key) },
+                    });
+                    const j = safeJson(await r.text());
+                    const user = j && j.data && j.data.user ? j.data.user : null;
+                    if (!r.ok || !user)
+                        return { data: { user: null }, error: { message: "auth " + r.status + ": përdorues s'u gjet" } };
+                    return { data: { user }, error: null };
+                }
+                catch (e) {
+                    return { data: { user: null }, error: { message: 'auth: rrjeta: ' + String(e.message) } };
+                }
+            },
+        },
+    };
+}
 // ——— _shared/admin.ts ———
 // Klienti administrativ i funksioneve + tokenët e kompanive.
-// (URL-ja e modulit zgjidhet nga shims.d.ts gjatë kontrollit offline.)
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
+//
+// Shënim arkitekturor: këtu nuk përdoret `@supabase/supabase-js`. Edge runtime-i i
+// Supabase-it i zgjidh importet `https://` gjatë kompilimit (pa rrjet) — ç'do funksion
+// që importonte esm.sh dështonte me `BOOT_ERROR: Module not found` (e matur 2026-11-28:
+// esm.sh · deno.land · jsdelivr · raw.githubusercontent · `jsr:` · `npm:` — të gjitha).
+// `createRestClient` (rest.ts) jep të njëjtën sipërfaqe mbi PostgREST/GoTrue me `fetch`,
+// prandaj trupi i funksionit del vetë-përmbajtës.
 function adminClient() {
     const e = env();
-    return createClient(e.SUPABASE_URL, e.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    return createRestClient(e.SUPABASE_URL, e.SUPABASE_SERVICE_ROLE_KEY);
 }
 /**
  * Tokeni i easyPos Cloud për një kompani. Rendi i kërkimit — kolona e vetme që
@@ -83,9 +310,8 @@ function easyPosFor(c) {
  */
 function userClient(jwt) {
     const e = env();
-    return createClient(e.SUPABASE_URL, e.SUPABASE_ANON_KEY || e.SUPABASE_SERVICE_ROLE_KEY, {
-        auth: { persistSession: false, autoRefreshToken: false },
-        global: { headers: { authorization: 'Bearer ' + jwt } },
+    return createRestClient(e.SUPABASE_URL, e.SUPABASE_ANON_KEY || e.SUPABASE_SERVICE_ROLE_KEY, {
+        authorization: 'Bearer ' + jwt,
     });
 }
 const WRITE_OK = new Set(['owner', 'manager', 'accountant', 'warehouse', 'marketing']);

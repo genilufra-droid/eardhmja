@@ -39,9 +39,15 @@ def strip_exports(src, keep_imports=None):
                 keep_imports.add(key)
                 out.append(line.rstrip())
             continue
+        if re.match(r'^\s*export\s+type\s*\{', line) or re.match(r'^\s*export\s*\{[^}]*\}\s*from\s*[\'"]', line):
+            continue         # (ri)eksporte emrash: brenda një moduli të vetëm janë të kota
         m = re.match(r'^(\s*)export\s+(async\s+)?(function|const|let|class|interface|type|enum)\s', line)
         if m:
             line = m.group(1) + (m.group(2) or '') + m.group(3) + ' ' + line[m.end():]
+        elif re.match(r'^\s*export\s+(type\s*)?\{[^}]*\}\s*(from\s*[\'"][^\'"]*[\'"])?;?\s*$', line):
+            line = ''          # (ri)eksporte emrash: brenda një moduli të vetëm janë të kotë
+        elif re.match(r'^\s*export\s+type\s+\{', line):
+            line = ''
         else:
             line = re.sub(r'^(\s*)export\s*\{[^}]*\};?\s*$', '', line)
         out.append(line)
@@ -170,8 +176,17 @@ def emit_js(slugs):
         js = open(dst, encoding='utf-8').read()
         head = "// ⚠ FILE I GJENERUAR · mos e edito. Burimi: supabase/functions/%s/index.ts + _shared/*.ts\n"                "//   riprodho: python3 .build/bundle-fn.py && python3 .build/bundle-fn.py --emit\n" % slug
         open(dst, 'w', encoding='utf-8').write(head + js)
-        bad = [w for w in ('interface ', ' implements ', ' as unknown ', 'export type ') if w in js]
-        print("→ %s · %d bait · tipet e mbetura: %s" % (dst, os.path.getsize(dst), ', '.join(bad) or 'asnjë'))
+        bad = [w for w in ('interface ', ' implements ', ' as unknown ') if w in js]
+        ext = re.findall(r"^(?:import|export)\s[^\n]*?from\s*['\"]https?://[^\n]*$", js, re.M)
+        ext += re.findall(r"^import\s*\(?\s*['\"]https?://[^\n]*$", js, re.M)
+        if ext:
+            os.remove(dst)
+            sys.exit("SPËRMA: %s ka %d import(e) të jashtme (%s) — Edge runtime-i i Supabase-it i"
+                     " zgjidh në kompilim (pa rrjet) → BOOT_ERROR. Vendos një klient me `fetch`"
+                     " (shih _shared/rest.ts) ose deployo me `supabase functions deploy`."
+                     % (slug, len(ext), ext[0].strip()[:70]))
+        print("→ %s · %d bait · tipet e mbetura: %s · importet e jashtme: 0"
+              % (dst, os.path.getsize(dst), ', '.join(bad) or 'asnjë'))
 
 
 def main():
