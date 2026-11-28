@@ -6,7 +6,7 @@
 // esm.sh · deno.land · jsdelivr · raw.githubusercontent · `jsr:` · `npm:` — të gjitha).
 // `createRestClient` (rest.ts) jep të njëjtën sipërfaqe mbi PostgREST/GoTrue me `fetch`,
 // prandaj trupi i funksionit del vetë-përmbajtës.
-import { createRestClient, type RestClient } from './rest.ts';
+import { createRestClient, type RestClient, type SBUser } from './rest.ts';
 import { env, tokenFor } from './config.ts';
 
 export type { RestClient };
@@ -53,11 +53,17 @@ export function userClient(jwt: string): RestClient {
         headers: { apikey: key, authorization: 'Bearer ' + (token || jwt) },
       }).then(async (r) => {
         const t = await r.text();
-        let u: unknown = null;
-        try { const j = JSON.parse(t) as { data?: { user?: unknown }; user?: unknown }; u = j?.data?.user ?? j?.user ?? null } catch { u = null }
-        return r.ok && u
-          ? { data: { user: u as never }, error: null }
-          : { data: { user: null }, error: { message: 'auth ' + r.status + ': përdorues s\'u gjet' } };
+        // `GET /auth/v1/user` kthen vetë objektin e përdoruesit (PA mbështjellësin
+        // `data.user` që përdor supabase-js) — prandaj formati provohas të dyja.
+        let u: SBUser | null = null;
+        try {
+          const j = JSON.parse(t) as { data?: { user?: SBUser }; user?: SBUser } & Partial<SBUser>;
+          u = (j && (j as { data?: { user?: SBUser } }).data?.user) || (j && (j as { user?: SBUser }).user) ||
+            (j && typeof (j as SBUser).id === 'string' ? (j as SBUser) : null);
+        } catch { u = null }
+        return r.ok && u && u.id
+          ? { data: { user: u }, error: null }
+          : { data: { user: null }, error: { message: 'auth ' + r.status + ": përdorues s'u gjet" } };
       }),
     },
   };

@@ -321,17 +321,20 @@ function userClient(jwt) {
                 headers: { apikey: key, authorization: 'Bearer ' + (token || jwt) },
             }).then(async (r) => {
                 const t = await r.text();
+                // `GET /auth/v1/user` kthen vetë objektin e përdoruesit (PA mbështjellësin
+                // `data.user` që përdor supabase-js) — prandaj formati provohas të dyja.
                 let u = null;
                 try {
                     const j = JSON.parse(t);
-                    u = j?.data?.user ?? j?.user ?? null;
+                    u = (j && j.data?.user) || (j && j.user) ||
+                        (j && typeof j.id === 'string' ? j : null);
                 }
                 catch {
                     u = null;
                 }
-                return r.ok && u
+                return r.ok && u && u.id
                     ? { data: { user: u }, error: null }
-                    : { data: { user: null }, error: { message: 'auth ' + r.status + ': përdorues s\'u gjet' } };
+                    : { data: { user: null }, error: { message: 'auth ' + r.status + ": përdorues s'u gjet" } };
             }),
         },
     };
