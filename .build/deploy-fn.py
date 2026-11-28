@@ -17,15 +17,20 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RAW = "https://raw.githubusercontent.com/genilufra-droid/eardhmja"
+# Pse jsdelivr dhe jo raw.githubusercontent: Edge runtime-i (Deno) pranon module vetëm me
+# `content-type: application/javascript`; raw.everest e shërben ç'do skedar si `text/plain`
+# → `BOOT_ERROR: Module not found`. jsdelivr në URL-në me SHA jep application/javascript
+# + `cache-control: immutable`, pra trupi mbetet i pinjuar (s'lëviz kur benej commit të tjerë).
+CDN = "https://cdn.jsdelivr.net/gh/genilufra-droid/eardhmja@%s/assets/fn/%s.js"
 SLUGS = ["ocr-extract", "sync-cis", "assistant-sql"]
 
 
 def body(slug, sha):
-    return ("// AutoPilot · %s — trupi i plotë jeton në depo, i ndjekur në runtime.\n"
-            "//   burimi: supabase/functions/%s/index.ts (+ _shared/*.ts) @ %s\n"
-            "//   ripërsërit: python3 .build/deploy-fn.py <SHA>   ·   bundle i plotë (pa rrjet): python3 .build/bundle-fn.py\n"
-            "import '%s/%s/supabase/functions/%s/index.ts';\n") % (slug, slug, sha[:12], RAW, sha, slug)
+    return ("// AutoPilot · %s — trupi në depo, i ndjekur në runtime (artifact i gjeneruar).\n"
+            "//   burimi: supabase/functions/%s/index.ts + _shared/*.ts\n"
+            "//   rigjenero: python3 .build/bundle-fn.py && python3 .build/bundle-fn.py --emit\n"
+            "//   deploy:    python3 .build/deploy-fn.py <SHA>   ·   pin: %s\n"
+            "import '%s';\n") % (slug, slug, sha[:12], CDN % (sha, slug))
 
 
 def main():
@@ -48,7 +53,12 @@ def main():
             sys.exit("SPËRMA: s'ekziston " + src)
         out[slug] = body(slug, sha)
     if check:
-        print("✓ %d wrapperë për %s · SHA %s" % (len(out), ", ".join(out), sha[:12]))
+        miss = [f for f in slugs if not os.path.exists(os.path.join(ROOT, "assets", "fn", f + ".js"))]
+        if miss:
+            sys.exit("SPËRMA: artefakte të munguara: assets/fn/" + ", ".join(miss) + " (--emit)")
+        print("✓ %d wrapperë për %s · SHA %s · artefekte: %s" % (
+            len(out), ", ".join(out), sha[:12], " ".join("%d bait" % os.path.getsize(
+                os.path.join(ROOT, "assets", "fn", f + ".js")) for f in slugs)))
         return
     print(json.dumps({"sha": sha, "bodies": out}, ensure_ascii=False))
 

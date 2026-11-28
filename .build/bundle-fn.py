@@ -140,7 +140,46 @@ def check_types(slugs):
     return bad
 
 
+OUTJS = os.path.join(ROOT, 'assets', 'fn')
+
+
+def emit_js(slugs):
+    """Bundle → JS i pastër në `assets/fn/` (Supabase e importon nga jsdelivr me SHA).
+
+    Pse artifact dhe jo burim: Edge runtime-i pranon module me `content-type: application/javascript`,
+    kurse `raw.githubusercontent.com` e shërben `.ts`-nin si `text/plain` → `Module not found`.
+    Me `tsc` hiqen tipet, dhe jsdelivr për `assets/fn/*.js` jep `application/javascript` +
+    `cache-control: immutable` në URL-në me SHA — pra deploy-i mbetet i pinjuar.
+    """
+    exe = next((os.path.join(ROOT, c) for c in TSC if os.path.exists(os.path.join(ROOT, c))), None)
+    if not exe:
+        sys.exit("SPËRMA: mungon tsc (npm i --no-save typescript@5)")
+    os.makedirs(OUTJS, exist_ok=True)
+    dts = os.path.join(FUN, '_shared', 'deno.d.ts')
+    flags = ["--target", "es2022", "--module", "esnext", "--moduleResolution", "bundler",
+             "--skipLibCheck", "--noResolve", "--lib", "es2022,dom", "--types", "none",
+             "--outDir", OUTJS, "--rootDir", OUT]
+    for slug in slugs:
+        b = os.path.join(OUT, slug + '.ts')
+        if not os.path.exists(b):
+            sys.exit("SPËRMA: rigjenero fillimisht → python3 .build/bundle-fn.py " + slug)
+        os.spawnv(os.P_WAIT, exe, [exe] + flags + [dts, b])
+        dst = os.path.join(OUTJS, slug + '.js')
+        if not os.path.exists(dst):
+            sys.exit("SPËRMA: tsc s'prodhoi " + dst)
+        js = open(dst, encoding='utf-8').read()
+        head = "// ⚠ FILE I GJENERUAR · mos e edito. Burimi: supabase/functions/%s/index.ts + _shared/*.ts\n"                "//   riprodho: python3 .build/bundle-fn.py && python3 .build/bundle-fn.py --emit\n" % slug
+        open(dst, 'w', encoding='utf-8').write(head + js)
+        bad = [w for w in ('interface ', ' implements ', ' as unknown ', 'export type ') if w in js]
+        print("→ %s · %d bait · tipet e mbetura: %s" % (dst, os.path.getsize(dst), ', '.join(bad) or 'asnjë'))
+
+
 def main():
+    if '--emit' in sys.argv:
+        slugs = [a for a in sys.argv[1:] if not a.startswith('--')]
+        slugs = slugs or sorted(os.path.splitext(f)[0] for f in os.listdir(OUT) if f.endswith('.ts'))
+        emit_js(slugs)
+        return
     if '--tsc' in sys.argv:
         slugs = [a for a in sys.argv[1:] if not a.startswith('--')]
         slugs = slugs or sorted(os.path.splitext(f)[0] for f in os.listdir(OUT) if f.endswith('.ts'))
