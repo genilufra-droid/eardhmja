@@ -470,7 +470,7 @@ trigger në `memberships`. Pa këtë, dokumentet e krijuara nga faqja ishin të 
 pronarin (dhe `ON CONFLICT` dështonte me `42501`). Matjet e plotë, dy gabimet reale që i zbuloi
 prova live dhe receta e rivendosjes: `supabase/DEPLOY-LOG.md` ## 60.
 
-### 3i′ · Porta e zërit `nina-talk` — nën JWT, pa model gjuhe (e matura 28-11-2026 · v5 live)
+### 3i′ · Porta e zërit `nina-talk` — nën JWT, pa model gjuhe (e matura 28-11-2026 · **v6 live**)
 
 Kontrata: `{ ok, say, action:{intent,route,needs,auto}, meta:{via,rows,fallback} }` — klienti
 bën veprimin, funksioni s'shkruan asgjë (lexon nën RLS me JWT-në e përdoruesit).
@@ -489,9 +489,10 @@ bën veprimin, funksioni s'shkruan asgjë (lexon nën RLS me JWT-në e përdorue
   `action.route` me `auto:false`; faqja e mban si `st.go` dhe lëviz vetëm pasi përdoruesi thotë
   «shko» — «jo» e heq propozimin pa prekur pamjen. Gabimi i bazës s'propozon lëvizje.
 
-Provat (të gjitha të matura, asnjë pretendim): `.build/nina-probe.py` → **20 pohime · 20 ✓ · 0 ✗**
+Provat (të gjitha të matura, asnjë pretendim): `.build/nina-probe.py` → **21 pohime · 21 ✓ · 0 ✗**
 kundër funksionit të gjallë (hyrje demo → JWT, 405/401/400/413, `x-nina-exec:1` → `rows=6`,
-cilësia e rrëfimit për 3 pyetje, 7 pyetje katalogu); `.build/live-probe.py --login` → **14/14 mbi
+cilësia e rrëfimit për 3 pyetje, 7 pyetje katalogu, propozimi i pamjes pas rrëfimit:
+`action={intent:report.vat, route:vat, auto:false}`); `.build/live-probe.py --login` → **15/15 mbi
 faqen e botuar** (widget i mbyllur → `text-only` kur Chromium refuzon mikrofonin → pyetja e
 shkruar përgjigjet me `via=lokal+rrëfim:TVSH mujore` → katalogu propozon `ocr` → «jo» → «shko» e
 hap → dera ka «Bashkohu me ftesë» me fushën `AP-XXXX-XXXX`), 0 gabime faqeje;

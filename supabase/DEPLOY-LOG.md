@@ -1834,9 +1834,9 @@ të jetë i dukshëm në përgjigje — «pa model» s'duhet të duket si «s'ka
 
 ### 61c · Matjet e raundit
 
-- `.build/nina-probe.py` (0 sekrete, 20 pohime) kundër funksionit të gjallë → **20 ✓ · 0 ✗**;
+- `.build/nina-probe.py` (0 sekrete; 20 pohime para v6, 21 pas) kundër funksionit të gjallë → **20 ✓ · 0 ✗**;
   përmasa `x-nina-exec:1` → `meta.rows=6 · via=lokal+rrëfim:TVSH mujore`; katalogu 7/7 pa model.
-- `.build/live-probe.py --login` mbi `https://genilufra-droid.github.io/eardhmja/` → **14/14 ✓**,
+- `.build/live-probe.py --login` mbi `https://genilufra-droid.github.io/eardhmja/` → **14/14 ✓** (15/15 pas v6, shih 61d),
   0 gabime faqeje, `auth:2 · rest:14 · functions:1`; widget-i: `data-state=off` → `text-only`
   (mikrofoni i refuzuar: `mic=notfounderror`) → pyetja e shkruar merr `via=lokal+rrëfim:TVSH mujore`
   pa lëvizur pamjen (`review → review`, `st.go=null`) → «shto fature» PROPONON `ocr` → «jo» e heq →
@@ -1852,12 +1852,21 @@ të jetë i dukshëm në përgjigje — «pa model» s'duhet të duket si «s'ka
   0 import të jashtëm; 0 rreshta me `supabase_service_role|eyJ|sb_secret|ghp_`;
   `.build/pages-export.py` → 17 tabela ready, pa rrjedhje.
 
-### 61d · Ende hap
+### 61d · Mbyllja e v6 (2026-11-29, e matur)
 
-- **v6 (artefakti `26 936 bait · sha256 75cc9402…`) është komituar lokalisht por s'është i
-  deployuar**: propozimi i pamjes pas përgjigjes me të dhëna. Deploy-ri kërkon shtytjen në
-  `origin/main` (artefakti lexohet nga jsDelivr sipas SHA) → pa token GitHub s'bëhet;
-  `python3 .build/deploy-fn.py <SHA> nina-talk` + `nina-probe.py` mjaftojnë për ta mbyllur.
+- `assets/fn/nina-talk.js` (`26 936 bait · sha256 75cc9402…`) u shtyt te `adcc4e1…`; jsDelivr
+  u verifikua me `curl` (HTTP 200 · 26 936 bait · i njëjti `sha256`) para deploy-it, që wrapper-i
+  të mos pinjë një kopje të vjetër.
+- `update_edge_function` → `{ id: 27ff7598-8d8a-4106-96c9-c23585c993b3, slug: nina-talk,
+  status: ACTIVE, version: 6, verify_jwt: true }`.
+- Rimatje pas deploy-it: `nina-probe.py` → **21 ✓ · 0 ✗**, ku i 21-ti është `HTTP 200 ·
+  action={'intent':'report.vat','needs':'—','route':'vat','auto':False} · via=lokal+rrëfim:TVSH
+  mujore`; `live-probe.py --login` mbi faqen e botuar → **15/15** (`review → review` me
+  `st.go=vat` → «jo» e heq → katalogu propozon `ocr` → «shko» e hap), 0 gabime faqeje.
+
+### 61e · Ende hap
+
+- Token-i GitHub u fshi nga sandbox-i pas shtytjes; ç'do shtytje e re kërkon token të ri.
 - `LLM_API_KEY` / `LLM_API_URL` / `LLM_MODEL` s'janë dhënë: `nina-talk` dhe `assistant-sql`
   punojnë me katalogun + rrëfimin lokal, pa fjali të gjeneruara.
 - Backfill opsional: `update memberships set activity_id=null, warehouse_id=null where
