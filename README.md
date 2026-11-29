@@ -339,6 +339,17 @@ të njëjtë · Vepro‟), si faqet e konvertimit të Nitro, jo një rresht të 
 me `✕` ose `Esc`; `Ctrl/⌘+K` e hap; kur hapet mbi kartën e hyrjes merr `z-index` mbi derë
 (`body.sbGating`), pra punon edhe para identifikimit. Print-mode e fsheh panelin.
 
+**Sjellja sipas modelit të Diellës** (e-Albania/AKSHI: avatar + gjuhë e thjeshtë + të fton të
+pyesësh + e gjen shërbimin vetë + vepron me një komandë): koka e flluskës fillon me
+**përshëndetjen sipas orës** (`Mirëmëngjes`/`Mirëdita`/`Mbrëmje e mirë`) + sa dokumente lexon për
+shtrirjen aktive; poshtë shfaqen **4 hyrje** (`Faturat me vonesë` — vetëm kur ka vonesa,
+`Gjendja e stokut`, `Xeha e sotme`, `TVSH e muajit`) që thërrasin të njëjtin trur, jo pullë të
+dytë; pyetjet e ditës së kasës (`xeha sot`, `sa para ka në arkë`) përgjigjen nga e njëjta shtresë
+që ushqen pamjen Kasa, jo nga «s'e kuptova»; dhe numrat lexohen me zë si *lekë/ditë/data e
+nërishme* (## 66). Kritika e Diellës (Qendra për Gjuhën Shqipe: robo-shqe, intonacion i
+shtrënguar) trajtohet tek 20 tekstet e portalit — të gjitha në shqip me diakritikë, pa
+«provoma»/«planin u krye».
+
 Veprimet e panelit **ekzekutohen** në app (12 butona veprimi, të gjithë funksione ekzistuese;
 
 kur njihet një urdhër, flluska mban konfirmimin „U ekzekutua: …“ + butonin e veprimit, jo raport tjetër):
