@@ -584,6 +584,8 @@ migrimet gjenerohen nga `.build/supabase-extra.py` + `.build/mkappschema.py`.
 
 ### 4.1 · Sekreatet e ofruesve të zërit: nga i gjesh, si i vendos
 
+Versioni «hap pas hapi», për njeriun që e bën një herë në jetën e tij: [`SEKRETET.md`](SEKRETET.md).
+
 Asnjëra prej këtyre vlerave s'mundet të «gjendet» në projekt — janë çelësa që **krijohen
 nga ti** te ofruesi; emrat e modeleve janë konstante publike. Kod i vetmi që i lexon është
 `Deno.env.get` në `supabase/functions/_shared/config.ts` (s'ka vlerë të hardkoduar:
