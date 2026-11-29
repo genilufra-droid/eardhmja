@@ -17,12 +17,14 @@ def go(method, path, body=None, bearer=None, expect=None):
     print('%s %s%s → %s %s  %s' % ('✓' if ok else '✗', method, ' ' + path, code,
           (txt[:150].replace('\n', ' ') if not expect or ok else 'PRITEJ %s' % expect), ''))
     return code, txt
-print('── nina-voice (i sapo-deployuar, v1) ──')
+print('── nina-voice (kontrata e derës) ──')
 go('GET', 'nina-voice', None, None, 405)
 go('POST', 'nina-voice', {'op': 'asr', 'audio': 'AAAA'}, None, 401)
 go('POST', 'nina-voice', {'op': 'asr', 'audio': 'AAAA'}, tok, 503)
 code, txt = go('POST', 'nina-voice', {'op': 'pa-sens'}, tok, 503)
-# provingimi që artefakti i RI (nga repo-ja) është ai që u nis: hint-i flet për Groq/Gemini
-print('%s hint emron ofruesit e rinj (Groq + Gemini) → versioni i deges 1315f59' %
-      ('✓' if 'Groq' in txt and 'Gemini' in txt else '✗'))
+# provingimi që artefakti i RI (nga repo-ja) është ai që u nis: hint-i emron
+# ofruesit DHE modelet aktuale (2.5 u shkëput 2026-11-17 → shih ## 70)
+ok_hint = ('Groq' in txt and 'Gemini' in txt and 'gemini-3.8-flash-tts' in txt
+           and 'console.groq.com/keys' in txt and 'aistudio.google.com/apikey' in txt)
+print('%s hint emron ofruesit + modelet aktuale (groq keys, AI Studio, 3.8 TTS)' % ('✓' if ok_hint else '✗'))
 code, txt = go('GET', 'nina-talk', None, None, 405)

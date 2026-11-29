@@ -2521,3 +2521,15 @@ silencin, pikërisht defekti që qepja `ttsKind` u ndërtua të parandalonte.
 vendosjes te `README.md ## 4.1`. Me to në vend, `vcheck.py` pret 200 (TTS binar) në vend
 të 503; pa to, sjellja e sotme (503 + `speechSynthesis` i pajisjes) është sjellja e
 dokumentuar, jo defekt.
+
+### 70d · Publikimi (të matura)
+
+* `main` = GitHub = **`45e33d7`** (`a93c6fe..45e33d7`) · `.git/config` pa kredenciale
+  (`grep -c ghp_` → 0); suptja u bë me token-in e dhënë në bisedë, që s'ruhet kurrë në disk.
+* Artefakti në CDN te ky SHA: **33 215 bait · `ae8aa0dd5f22` == lokalja** (marshuar byte për byte).
+* `update_edge_function(nina-voice, verify_jwt=true)` → **version 4 · ACTIVE** (para: v3).
+* `.build/patch/vcheck.py` kundrejt funksionit të gjallë: `GET` → **405** · pa Bearer → **401** ·
+  me sesion → **503** me hint që emron `console.groq.com/keys`, `aistudio.google.com/apikey`
+  dhe `gemini-3.8-flash-tts` — pra artefakti që qarkullon është ky i fundit, jo v3.
+* Rojat: `proto-test` **644/644** · `sqlbind.py` **11/11** (assistant-sql v13) ·
+  skani i rrjedhjeve 0 skedarë (`ghp_`, `github_pat_`, JWT literal).
