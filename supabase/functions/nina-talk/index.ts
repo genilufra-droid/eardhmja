@@ -361,7 +361,7 @@ async function localAnswer(url: string, key: string, q: string, companyId: strin
     const o = (await r.json().catch(() => ({}))) as Json;
     if (!r.ok) return { error: String(o.error || r.status), plans: Array.isArray(o.plans) ? (o.plans as Json[]) : undefined };
     const rows = Array.isArray(o.rows) ? (o.rows as Json[]) : [];
-    return { say: o.answer ? String(o.answer) : '', rows, count: num(o.count), via: s(o, 'via', 'lokal'), note: s(o, 'note', ''), plans: Array.isArray(o.plans) ? (o.plans as Json[]) : undefined };
+    return { say: o.answer ? String(o.answer) : '', rows, count: num(o.count), via: s(o, 'via', 'lokal'), note: s(o, 'note', ''), why: s(o, 'why', ''), plans: Array.isArray(o.plans) ? (o.plans as Json[]) : undefined };
   } catch (e) {
     return { error: 'assistant-sql: ' + String((e as Error).message || e).slice(0, 90) };
   } finally {
@@ -612,6 +612,17 @@ function isMeasureAsk(q: string): boolean {
       } else if (local && local.error) {
         say = 'Nuk arrita te baza: ' + String(local.error).slice(0, 90);
         via = 'lokal:gabim';
+      } else if (preferData && local && local.why && num(local.count) === 0) {
+        /* plani U GJET dhe U KRYE, por tabelën s'e ka të mbushur — kjo thuhet, nuk
+           kthehet në «Nuk e kuptova». Rasti real: `sa para ka në arkë sot` me
+           `cash_days` bosh (e matur në faqen live: 0 rreshta), ku klienti duhet të
+           dijë se mungon e dhëna, jo të dyshojë se programi s'e kap shqipen. */
+        const nd = s(local, 'note', '');
+        say = 'Pyetja u kuptua dhe plani u krye (' + String(local.why).slice(0, 70) + '), '
+          + 'por 0 rreshta: të dhënat mungojnë për këtë periudhë'
+          + (nd ? ' — ' + nd.slice(0, 80) : '')
+          + '. Hap pamjen përkatëse për t’i regjistruar, ose pyaj për fatura / stok / TVSH.';
+        via = 'lokal:0-rreshta';
       } else if (!(intent && intent.help)) {
         const caps = Array.isArray(local && local.plans) ? (local.plans as Json[]) : [];
         const di = caps.map((x) => s(x as Json, 'why', '')).filter(Boolean).slice(0, 4).join(' · ');
