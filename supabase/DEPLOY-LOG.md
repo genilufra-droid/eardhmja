@@ -2359,17 +2359,28 @@ kur useri nuk flet më, te vazhdojë ekzekutimin · të jetë inteligjente të d
   prandaj `NTK.armed | 0` dhe `NTK.askedAt | 0` dilnin numra të çmendur dhe kushti nuk vinte
   kurrë — u ndërruan me `|| 0`. `ntkWhole` matet tani me 8 raste (3 për dialogun).
 
-### 68d · Të hapura (të matura, jo premtime)
+### 68d · Publikimi (u mat pas shtytjes)
 
-1. **Publikimi**: duhet shtytje në GitHub (token jepet vetëm nga përdoruesi, nuk ruhet
-   kurrë) dhe pastaj `python3 .build/deploy-fn.py <SHA> nina-voice` për të rirregulluar
-   pin-in (v2 → v3), që `prompt`-i i klientit të dëgjohet nga porta. `index.html` publik
-   ende `568624f8c1e1` = para këtij ritulli.
-2. **Talk-to-talk i gjallë**: `nina-voice` kthen 503 derisa të jepen `LLM_API_KEY`/`LLM_API_URL`/
+- `main` → **`a6f2ed8`** (shtytja me token që u dha një herë, pa u ruajur kurrë:
+  `grep -c ghp_ .git/config` → **0**, `git remote -v` pa kredenciale, 0 skedarë me token).
+- GitHub Pages konvergjoi në provën e parë: `index.html` publik **756 320 bait ·
+  sha256[:12] `123c95974f70`** == lokalja (para ritullit ishte `568624f8c1e1`).
+- `nina-voice` **v3 ACTIVE** (`verify_jwt:true`), ngarkuesi pin-on artefaktin te SHA e
+  shtytjes; `assets/fn/nina-voice.js` 29 560 bait · `93781a4ecc77` == ajo që shërben nga
+  jsdelivr ✓. `.build/patch/vcheck.py`: GET → 405 · pa Bearer → 401 · me sesion →
+  **503 + hint** (sekretet e ofruesit mungojnë, gjendje e saktë, jo BOOT_ERROR).
+- Në URL-në publike, me Chromium: `voicestates.py` → **11/11 · 0 gabime faqeje**
+  (3000 ms bisht · shuarje pas 3 kuadrash · X pastron gjithçka · fragmenti `partial`) dhe
+  `facecheck.py` → **4/4 gjendje** + `reduced-motion` pa animacion; `live-probe.py --login`
+  (sesion i vërtetë, porta e publikuar) → **pohime R2 15/15 · 0 gabime**.
+
+### 68e · Të hapura (të matura, jo premtime)
+
+1. **Talk-to-talk i gjallë**: `nina-voice` kthen 503 derisa të jepen `LLM_API_KEY`/`LLM_API_URL`/
    `STT_MODEL` dhe `TTS_API_KEY`/`TTS_MODEL`/`TTS_VOICE`; pa to zëri është `speechSynthesis` i
    shfletuesit dhe dëgjimi tek ASR-së së browserit (Chromium i sandbox-it: 0 rezultate për
    `sq-AL`, prandaj matet `asr:'none'`).
-3. **`assistant-sql::about()`** (e matshme, e lanë në paqë): krahason vetëm rrënjën e fundit të
+2. **`assistant-sql::about()`** (e matshme, e lanë në paqë): krahason vetëm rrënjën e fundit të
    një kyçi, prandaj «cilat fatura nuk janë paguar» i binde planit të numërimit të dokumenteve
    (kyçi `sa fatura` → rrënja e fundit `fatura`) dhe jo planit `fatura te papaguara`; në faqe
    s'ka efekt sepse `lateAnswer()` përgjigjet përpara. Rregullimi kërkon ndryshim të rendit të
