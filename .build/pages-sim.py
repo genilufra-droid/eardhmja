@@ -88,7 +88,7 @@ def main():
             'assets/brand/autopilot-mark.png', 'assets/brand/autopilot-mark-light.png', 'assets/brand/favicon-32.png', 'assets/brand/favicon-180.png'] + \
            ['assets/ocr/' + f for f in ('tesseract.min.js', 'tesseract.worker.min.js', 'tesseract-core-simd-lstm.wasm.js',
                                         'eng.traineddata.gz', 'sqi.traineddata.gz', 'pdf.min.js', 'pdf.worker.min.js', 'PROVENANCE.txt')] + \
-           ['assets/fn/' + s + '.js' for s in ('ocr-extract', 'sync-cis', 'assistant-sql', 'nina-talk')]
+           ['assets/fn/' + s + '.js' for s in ('ocr-extract', 'sync-cis', 'assistant-sql', 'nina-talk', 'nina-voice')]
     # §16: motorët e skanimit duhet të publikohen — pa ta pamja punon vetëm me «Saktësi maksimale»
     # Edge Function-et: `assets/fn/*.js` publikohet qëllimisht — është artefakti që importon
     # Edge runtime-i (i pinjuar me SHA); nuk mban sekrete (lexon `Deno.env`), dhe burimi i

@@ -1,0 +1,26 @@
+function ninaAsk(q, now) {
+  q = String(q == null ? '' : q).trim(); if (!q) return null;
+  NINA.lang = ninaLangOf(q);                     /* përdoruesi flet shqip ose anglisht */
+  const cmd = ninaCmd(q);                        /* urdhërat ekzekutohen, s'përgjigjen vetëm */
+  const k = ninaKey(); S.chat[k] = S.chat[k] || [];
+  S.chat[k].push({ r: 'u', t: q, l: NINA.lang });
+  NINA.busy = true; NINA.key = k; ninaPaint();
+  const done = () => {
+    const built = NINA.lang === 'en' ? ninaAskEn(q) : '';
+    const report = built || answerEx(NINA.lang === 'en' ? ninaPivot(q) : q);
+    /* urdhri i njohur ekzekutohet: flluska mban konfirmimin e veprimit, jo raportin tjetër */
+    const raw = cmd ? '' : report;
+    const fb = (NINA.lang === 'en' && !built && !cmd)
+      ? '<div class="mini muted">' + ninaT().fallback + '</div>' : '';
+    const act = NINA_ACTIONS.find(x => x.id === cmd) || {};
+    const lbl = cmd ? (NINA.lang === 'en' ? String((NINA_ACTIONS_EN[cmd] || [cmd])[0]) : String(act.t || cmd)) : '';
+    const note = cmd ? '<div class="nina-mini"><button onclick="ninaAct(\'' + cmd + '\')">▶ ' + esc(lbl) + '</button></div>' + ninaCmdSay(cmd) : '';
+    const sayTxt = cmd ? ninaCmdSay(cmd).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : sayFor(q);
+    const a = { r: 'a', t: raw + fb + note, s: sayTxt, c: cmd };
+    S.chat[k].push(a); if (S.chat[k].length > 40) S.chat[k].splice(0, 2);
+    NINA.busy = false; save(); ninaPaint(); ninaAfterReply(k);
+    if (cmd && typeof setTimeout === 'function') setTimeout(() => ninaAct(cmd), 320); else if (cmd) ninaAct(cmd);
+  };
+  if (now || typeof setTimeout !== 'function') done(); else NINA.timer = setTimeout(done, NINA.delay);
+  return q;
+}

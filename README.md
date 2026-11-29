@@ -499,6 +499,41 @@ hap → dera ka «Bashkohu me ftesë» me fushën `AP-XXXX-XXXX`), 0 gabime faqe
 `node tests/proto-test.mjs` → **633 pika · 633 ✓** (i fundit e ekzekuton artefaktin e deployuar
 me instancë të rreme: 4 raste + «të gjitha thirrjet shkojnë te instanca»).
 
+### 3i″ · Raundi 3 — një sipërfaqe, me root-sh në shqip, me zë të vërtetë (të matura 29-11-2026)
+
+Ankesa e përdoruesit: «duket amator», «ka 2 asistentë», «nuk e kupton shqipen», «nuk është
+bashkëbisedim i gjallë». Katër to u trajtuan një nga një, me matje:
+
+- **Një sipërfaqe.** Flluska në cep është hyrja; karta e pamjes «Asistenti AI» e mount-on
+  **të njëjtin** dok zëri (`ntkInline` → `#ntkHost`) dhe të njëjtën fijë (`S.chat[chatKey()]`).
+  Butoni i mikrofomit (`micAsk`) nuk nis më një dritare tjetër: e fut diktimin në të njëjtën
+  bisedë. `ninaPaint()` e rifreskon kartën me guard-in `window.__ntkRepaint` (pa të:
+  `render()` → `ninaPaint()` → `render()` = bllokim i faqes, i matur në sandbox).
+- **Kuptim i vërtetë shqipje (pa model gjuhe).** Katalogu 19-intent kthehet në përputhje
+  rrënjësh: `normQ` (hiq diacritikët) + `stemQ` + `matchSeq`. Rregulli: barazi e sakte ose
+  **përputhje filli në të dyja drejtimet** (`ark`~`arken`, `punonje`~`punonjes`, `sa`~`sasi`);
+  kyçet me disa fjalë kërkojnë varg të njëpasnjëshëm. Pse: me nënvargje të lira «gjendja e
+  stokut» merrte intentin e ftessave (`ftes` ⊂ `gjend` — shkronjat f-t-e-s gjenden të gjitha
+  brenda), kurse «hap arkën» nuk njihej sepse kërkohej vetëm fjala e fundit.
+  `via` tani mban emrin e planit (`lokal+rrëfim:report.vat`, `…:report.debt`); kur pyetja s'ka
+  intent, teksti i papërpunuar dërgohet te `assistant-sql` dhe në përgjigje renditen aftësitë
+  reale (`local.plans`) — një listë e vetme planet (`planRows()` → 18 plan) ushqen edhe
+  `localPlan()` edhe `planCapabilities()`, që porta të mos mbajë dy lista pyetjesh.
+- **Zë i gjallë, me rrënjë në server.** Funksioni i ri `nina-voice` (Edge, nën JWT):
+  `POST {op:'asr', audio:<base64>, mime, lang}` → `{ok, text, ms, model}`;
+  `POST {op:'tts', text, voice, format, speed}` → `audio/mpeg`; 12 MB maksimumi, pa
+  `bytesToB64` të vdekur, pa sekrete në artefakt. Kur çelësat mungojnë kthen **503 me emrat e
+  saktë** (`LLM_API_KEY`/`LLM_API_URL`, `STT_*`, `TTS_*`) + tekstin rezervë, dhe faqja e shkruan atë në `ntkSt().voice` (`off|gati|pa-çelës|gabim-<status>`) — gjendja e zërit lexohet, nuk
+  shpiket. Chromium pa `sq-AL` (0 rezultate, e matur) kalon te ASR-ja e serverit
+  (`asrWhy='browser:pa-shqip'`); TTS zgjedh zërin me `ttsPick(ttsVoices())`.
+- **Përgjigje asnjëherë e bllokuar.** `ninaAsk()` e ndërton fillimisht përgjigjen nga
+  `answerEx()` (e menjëhershme, me zë kur `voiceCfg().on`), pastaj e pasuron me portën e vërtetë;
+  shënnja `m.upgradeAt` e pengon shkrimin në mesazh të çfarëdoshëm nëse fija ka lëvizur.
+
+Ikona pa font të veçantë: butonat kanë emra («🎤 Dikto», «⌕ Gjej», «▶ Lexo») që të mos mbeten
+katrorë kur mungon fonti emoji — dhe pullat e pyetjeve u hoqën nga karta (rregulli
+«NINA pa SUGJERIME» vlen edhe për pamjen e plotë).
+
 ## 4. Kontrolli (para çdo shtytjeje)
 
 ```bash
@@ -518,7 +553,10 @@ DEMO_PW=$(cat /tmp/demopw) node .build/scope-live.mjs  # 32 pohime: ndërrues + 
 DEMO_PW=$(cat /tmp/demopw) node .build/cash-live.mjs   # 16 pohime live: `cash_days` (RLS/role) + NIVF numerik nëpër REST
 DEMO_PW=$(cat /tmp/demopw) node .build/cashday-live.mjs # 12 pohime: veprim i app-it → `cash_days` → `sbLoad` (end-to-end, pa mockime)
 python3 supabase/tools/check_migrations.py    # 221 pohime · 0 gabime · 2 paralajmërime placeholder
-python3 .build/pages-export.py                     # deploy-out/ (22 skedarë, të njëjtë me Pages) · --check për krahasim
+python3 .build/pages-export.py                     # deploy-out/ (23 skedarë — +assets/fn/nina-voice.js) · --check
+python3 .build/bundle-fn.py nina-talk assistant-sql nina-voice   # rigrumo (.build/functions)
+python3 .build/bundle-fn.py --tsc  nina-talk assistant-sql nina-voice   # tipe: pastër
+python3 .build/bundle-fn.py --emit  nina-talk assistant-sql nina-voice   # assets/fn/*.js (ri-emit KËRKON rigrumbullim paraprak) për krahasim
 python3 .build/enroll-e2e.py --keep               # raundi 2 live: signup → enroll_org → ftesë → put_document (31 pohime, pa asnjë hyrje në panel)
 node .build/pgparse.mjs                       # gramatika reale e Postgres për 177 deklarata
 node .build/parse-selftest.mjs && node .build/check-plans.mjs   # degjenerojnë në PARALAJMËRIM pa libpg-query
@@ -557,6 +595,10 @@ migrimet gjenerohen nga `.build/supabase-extra.py` + `.build/mkappschema.py`.
    `assets/fn/<slug>.js` (artefakt i gjeneruar, i pinjuar te SHA) me `import('data:…')`.
    Ripërsëritim: `python3 .build/bundle-fn.py && python3 .build/bundle-fn.py --emit`, pastaj
    `python3 .build/deploy-fn.py <SHA>` → trupi i njehjehët te `update_edge_function`.
+   **Rruga e dytë, pa token (e provuar në ## 63):** connector-i Supabase e ka `body` si fushë →
+   `update_edge_function {project_ref, function_slug, name, body, verify_jwt}` me përmbajtjen e
+   `assets/fn/<slug>.js`. E përdorur kur s'ka token: menjëherë, por trupi nuk del byte-për-byte
+   nga depoja (arta e vertetë: `deploy-fn.py` me SHA). Nëse të dyja bëhen, `deploy-fn.py` fiton.
    `EASYPOS_BASE` s'është më i detyrueshëm (pa të, `sync-cis` raporton „pa token easyPos" për
    kompani; `EASYPOS_TOKENS` + `Spike J0` mbeten hap për burimin CIS).
 3. **`seed.sql` është ngarkuar** (2026-11-28, i gjithi, pa dalë nga baza: `pg_net.http_get` mbi
@@ -593,6 +635,7 @@ migrimet gjenerohen nga `.build/supabase-extra.py` + `.build/mkappschema.py`.
    përfshirë `assets/fn/*.js` që lexon Edge runtime-i).
    **Tokeni GitHub që u përdor këtu duhet revokuar**
    (github.com/settings/tokens) — u ngjit dy herë në bisedë; asistenti nuk e ruan dot
+   (PSE VETËM PËR FAQE: Edge Functions deployohen pa token me connector-in, shih §4 dhe ## 63)
    (`/tmp/ghtok` u `shred`-ua, pa `credential.helper`), por historia e depos duhet kontrolluar
    nga ju pas revokimit.
 9. **Rrugëtimi i hyrjes është mbyllur me matje** (2026-11-28): 10 persona `@autopilot.al` u

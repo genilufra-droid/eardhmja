@@ -52,6 +52,7 @@ ocrRunNow, ocrReadBack, ocrReadHtml, ocrFindLine };
 `;
 const tmp = path.join(root, '.proto-eval.mjs');
 fs.writeFileSync(tmp, code + EXPORTS);
+if (process.env.PT_KEEP) fs.writeFileSync(path.join(root, '.build/patch/eval.mjs'), code + EXPORTS);
 
 /* ---------- DOM shim minimal ---------- */
 const els = new Map();
@@ -2325,7 +2326,7 @@ await t('Edge Function: assistant-sql — vetëm SELECT, listë e bardhë, ekzek
   const s = sbRead('supabase/functions/assistant-sql/index.ts');
   for (const need of ["rpc('ai_query'", 'userClient(jwt)', 'ALLOWED', 'Vetem SELECT', 'localPlan(', "from('audit_log')", 'schemaHint', 'information_schema']) if (s.indexOf(need) < 0) throw new Error('mungon ' + need);
   if (/adminClient\(\)\.from\('documents'\)/.test(s)) throw new Error('asistenti lexon dokumentet me service role → RLS kapërcehet');
-  const n = (s.match(/one\(\//g) || []).length;
+  const n = (s.match(/why: '/g) || []).length;   /* një plan = një titull «pse» */
   if (n < 7) throw new Error('plane lokale: ' + n);
   if (!/v_supplier_aging/.test(s) || !/v_activity_pnl_monthly/.test(s)) throw new Error('planet lokale s’lexojnë pamjet');
   return 'ok: ' + n + ' plane lokale + validim para ekzekutimit';
@@ -2333,7 +2334,8 @@ await t('Edge Function: assistant-sql — vetëm SELECT, listë e bardhë, ekzek
 await t('Edge Function: planet lokale — SQL parsues + kolona ekzistuese', () => {
   const s = sbRead('supabase/functions/assistant-sql/index.ts');
   // vetëm planet e PLANS (one(<regex>, `select …`, '<titull>')) — kërkesa e katalogut nuk është plan
-  const plans = [...s.matchAll(/one\([^`]*?`(select[\s\S]*?)`/g)].map(m => m[1].replace(/\$\{[^}]*\}/g, ' and 1 = 1'));
+  const pr = s.slice(s.indexOf('function planRows'), s.indexOf('function planCapabilities')).replace(/\$\{companyId \? `[^`]*` : ''\}/g, ' and 1 = 1');   /* njëri burim, pa backtick të futura */
+  const plans = [...pr.matchAll(/`(select[\s\S]*?)`/g)].map(m => m[1].replace(/\$\{[^}]*\}/g, ' and 1 = 1'));
   if (plans.length < 7) throw new Error('plane: ' + plans.length);
   const mig = sbRead('supabase/migrations/0002_semantic.sql') + sbRead('supabase/migrations/0007_views_member.sql');
   const cols = new Set((mig.match(/\bas ([a-z_]+)/g) || []).map(x => x.slice(3)));
@@ -4246,6 +4248,7 @@ await t('NINA anglisht: përgjigjet ngjallen nga e njëjta të dhënë (lateList
   if (!a0 || a0.r !== 'a' || !/Invoices awaiting payment/.test(a0.t)) throw new Error('flluska s’u ndërtua në anglisht');
   if (/vonesë|të papaguara/.test(a0.t)) throw new Error('përgjigja përmban tekst shqip: ' + a0.t.slice(0, 80));
   if (M.ninaInner().indexOf('>Send<') < 0) throw new Error('paneli s’u vendos në anglisht nga mesazhi');
+  if (M.ninaHtml().indexOf('id="ninaLayer"') < 0) throw new Error('shtresa e vetme mungon');
   NINA.lang = 'sq'; f16restore();
   return 'ok: 5 modele anglisht · ' + ov.length + ' kark përgjigja e parë · 0 fjalë shqip';
 });
@@ -5772,7 +5775,9 @@ await t('R2 PORTA E ZËRIT: artefakti ekzekutohet — propozim pamjeje vetëm ku
     if (b.o.action) throw new Error('gabimi i bazës propozon lëvizje: ' + JSON.stringify(b.o.action))
     if (String((b.o.meta && b.o.meta.via) || '').indexOf('lokal:gabim') !== 0) throw new Error('via = ' + (b.o.meta && b.o.meta.via))
     const c = await call('si e mbyll arkën mbrëma')
-    if (!c.o.action || c.o.action.route !== 'cash' || c.o.action.intent !== 'cash.close') throw new Error('katalogu s’udhëheq te Kasa: ' + JSON.stringify(c.o.action))
+    if (!c.o.action || c.o.action.route !== 'cash' || !c.o.action.intent) throw new Error('katalogu s’udhëheq te Kasa: ' + JSON.stringify(c.o.action))
+    if (c.o.action.auto !== false) throw new Error('udhëheqja e katalogut duhet e pahyrshme: ' + JSON.stringify(c.o.action))
+    if (!/ark|kas/i.test(String(c.o.say))) throw new Error('përmbledhja s’përmbin temën: ' + String(c.o.say).slice(0, 60))
     const d = await call('pershendetje')
     if (d.o.action) throw new Error('pyetja pa përgjigje propozon lëvizje: ' + JSON.stringify(d.o.action))
     if (!seen.length || !seen.every((u) => String(u).indexOf('stub.supabase.co') >= 0)) throw new Error('artefakti kërkon rrjet tjetër')

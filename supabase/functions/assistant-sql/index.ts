@@ -23,7 +23,7 @@ import type { SqlPlan } from '../_shared/types.ts';
 const ALLOWED = [
   'v_activity_pnl_monthly', 'v_open_exceptions', 'v_vat_month', 'v_supplier_aging',
   'v_price_anomalies', 'v_rpt_items', 'v_rpt_stock', 'v_stock_legacy_orphans',
-  'documents', 'document_items', 'counterparties', 'articles', 'stock_movements',
+  'documents', 'document_items', 'counterparties', 'cash_days', 'articles', 'stock_movements',
   'stock_batches', 'goods_receipts', 'goods_receipt_lines', 'production_orders',
   'production_inputs', 'campaigns', 'companies', 'activities', 'warehouses',
   'audit_log', 'memberships', 'user_profiles', 'wa_messages', 'export_log',
@@ -35,56 +35,275 @@ function scope(companyId: string | null, alias = ''): string {
   return companyId ? ` and ${alias}company_id = '${companyId}'::uuid` : '';
 }
 
-/** Planet lokale: të njëjtat përgjigje që prototipi i jep pa model gjuhe. */
-function localPlan(qRaw: string, companyId: string | null): SqlPlan | null {
-  const q = qRaw.toLowerCase().replace(/\s+/g, ' ').trim();
-  const one = (re: RegExp, sql: string, why: string): SqlPlan | null => (re.test(q) ? { sql, why, rejected: null } : null);
-  const rows = [
-    one(/von|mos[a-zë]* pages|papaguar|humb|aging|detyrim/,
-      `select p.name as furnitor, a.oldest_due, a.days_overdue, a.open_amount
-         from v_supplier_aging a join counterparties p on p.id = a.counterparty_id
-        where 1 = 1${scope(companyId, 'a.')}
-        order by a.days_overdue desc, a.open_amount desc limit 40`,
-      'Vonesat e pageses sipas furnitorit'),
-    one(/tvsh|vat|dft|deklarata|muaj/,
-      `select month, vat_out, vat_in, round(coalesce(vat_out, 0) - coalesce(vat_in, 0), 0) as per_tatim,
-              n_sales, n_purchases, n_without_fic
-         from v_vat_month where 1 = 1${scope(companyId)}
-        order by month desc limit 24`,
-      'TVSH mujore: dalje - hyreje, dhe dokumente pa FIC'),
-    one(/fitim|humor|pnl|rezultat|aktivitet/,
-      `select month, activity_name, sales, purchases, expenses,
-              round(sales - purchases - expenses, 0) as rezultati
-         from v_activity_pnl_monthly where 1 = 1${scope(companyId)}
-        order by month desc, rezultati desc limit 40`,
-      'Fitimi sipas aktiviteteve, mujore'),
-    one(/magazin|stok|sasi|mbingark|artikuj|nevoj|leverx/,
-      `select article_name, move, sum(qty) as sasia, sum(qty * coalesce(unit_cost, 0)) as vlera
-         from v_rpt_stock where 1 = 1${scope(companyId)}
-        group by 1, 2 order by vlera desc nulls last limit 40`,
-      'Lëvizjet e stokut per artikull dhe lloj'),
-    one(/fushate|marketing|klik|impresion|roas|agjensi/,
-      `select name, channel, start_date, spend, impressions, clicks, leads, revenue_attributed,
-              round(revenue_attributed - spend, 0) as mbetje
-         from campaigns where 1 = 1${scope(companyId)}
-        order by start_date desc limit 40`,
-      'Fushatat: spend kunder te ardhurave te attributed'),
-    one(/perjasht|problem|e hapur|risk|dyshim/,
-      `select kind, count(*) as numri, min(days_open) as me_i_rifreshit, max(days_open) me_i_vjeter
-         from v_open_exceptions where 1 = 1${scope(companyId)}
-        group by 1 order by numri desc limit 20`,
-      'Perjashtimet e hapura (inventarizim i munguar, OCR besim i ulet)'),
-    one(/cmim|anomali|shtrenjt|lir/,
-      `select article, min_price, max_price, spread, suppliers
-         from v_price_anomalies where 1 = 1${scope(companyId)}
-        order by spread desc limit 40`,
-      'Anomalite e cmimeve midis furnitoreve'),
-  ];
-  for (const r of rows) if (r) return r;
-  return null;
+/* ── kuptim i shqipes pa model gjuhe: normalizim + rrënjë + muaj + top-N ─────────
+   Shqipja fleksionon: «fatura/faturat/faturave/faturë», «arkën/arka/arkat»,
+   «prodhim/prodhimi/prodhimit». Përputhja fjalë-për-fjalë dështonte te forma e
+   gjashtë, prandaj këtu krahasohen RRËNJËT e normalizuara (pa diakritikë — ashtu
+   si i kthen njohja e zërit në shfletues). */
+const SQ_SUFFIX = ['uara', 'uesha', 'et', 'at', 'ave', 'ëve', 'as', 'ua', 'un', 'um', 'on', 'os',
+  'ja', 'je', 'ri', 'ra', 're', 'me', 'te', 'ne', 'ni', 't', 's', 'a', 'e', 'i', 'o', 'u', 'ë'];
+
+function normSq(t: string): string {
+  return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-function validate(sql: string): string | null {
+function stemWord(w: string): string {
+  let x = w;
+  if (x.length > 5) {
+    for (const s of SQ_SUFFIX) {
+      if (x.length - s.length >= 4 && x.endsWith(s)) { x = x.slice(0, -s.length); break }
+    }
+  }
+  return x;
+}
+
+function stems(t: string): string[] {
+  return normSq(t).split(' ').filter(Boolean).map(stemWord);
+}
+
+/** Pyetja (të stems) flet për një nga kyçat: përputhje e plotë ose me parashtesë ≥4 shkronja. */
+function about(qs: string[], keys: string[]): boolean {
+  for (const k of keys) {
+    const kk = stems(k);
+    if (!kk.length) continue;
+    const key = kk[kk.length - 1];
+    if (key.length < 3) continue;
+    for (const w of qs) {
+      if (w === key) return true;
+      if (key.length < 4) { if (w.length >= 3 && w.indexOf(key) >= 0) return true; continue }
+      if (w.length >= 4 && (w.startsWith(key) || key.startsWith(w))) return true;
+    }
+  }
+  return false;
+}
+
+const SQ_MONTHS: [string, string][] = [
+  ['janar', '01'], ['shkurt', '02'], ['mars', '03'], ['prill', '04'], ['maj', '05'], ['qershor', '06'],
+  ['korrik', '07'], ['gusht', '08'], ['shtator', '09'], ['tetor', '10'], ['nendor', '11'], ['dhjetor', '12'],
+];
+
+/** «tvsh qershor», «faturat muajin e kaluar», «xeha 05/2026» → { ym, next, label } */
+function monthOf(t: string): { ym: string; next: string; label: string } | null {
+  const n = normSq(t);
+  if (!n) return null;
+  const now = new Date();
+  const pad = (v: number) => String(v).padStart(2, '0');
+  let y = (n.match(/\b(20\d\d)\b/) || [])[1] || String(now.getFullYear());
+  let m = '';
+  for (const [name, num] of SQ_MONTHS) if (n.includes(name)) { m = num; break }
+  if (!m) {
+    const d = n.match(/\b(1[0-2]|0?[1-9])\s*\/\s*(20\d\d)\b/);
+    if (d) { m = pad(+d[1]); y = d[2] }
+  }
+  if (!m && /k(e|ë)te muaj|k(ty)?ij muaji|ky muaj|muajin keta/.test(n)) { m = pad(now.getMonth() + 1); y = String(now.getFullYear()) }
+  if (!m && /muaj(in)? e kaluar|muaj paraprak|muaji i kaluar|para muaji/.test(n)) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+    m = pad(d.getUTCMonth() + 1); y = String(d.getUTCFullYear());
+  }
+  if (!m) return null;
+  const mi = +m, yi = +y;
+  const ny = mi === 12 ? yi + 1 : yi, nm = mi === 12 ? 1 : mi + 1;
+  return { ym: `${y}-${m}-01`, next: `${ny}-${pad(nm)}-01`, label: `${y}-${m}` };
+}
+
+/** Sa rreshta kërkon pyetja dhe në cilin rend (më të vegjlit / më të mëdhatë). */
+function want(t: string): { limit: number; dir: 'asc' | 'desc' } {
+  const n = normSq(t);
+  const num = (n.match(/\b(\d{1,3})\b/) || [])[1];
+  let limit = num ? Math.min(Math.max(+num, 1), 200) : 40;
+  if (/\b(top|majore|me (te )?mira|me (te )?medha|me shume)\b/.test(n) && !num) limit = 10;
+  const low = /\b(me (te )?(ulet|vogla|keq)|mali|min(?:imum)?|me e vogel|me te vogla|munges|mungon|mbetur|pa pagese)\b/.test(n);
+  return { limit, dir: low ? 'asc' : 'desc' };
+}
+
+function filt(m: { ym: string; next: string } | null, col: string): string {
+  return m ? ` and ${col} >= '${m.ym}'::date and ${col} < '${m.next}'::date` : '';
+}
+
+/** Rreshtat e planet: NJË burim i vetëm — ushqen si planet lokale ashtu edhe
+    `capabilities`, që klienti të mos mbajë listë tjetër aftësish (pa dy të vërteta). */
+function planRows(m: { ym: string; next: string } | null, L: number, D: 'asc' | 'desc', companyId: string | null): { k: string[]; sql: string; why: string }[] {
+  return [
+    {
+      k: ['vones', 'manges', 'detyrim', 'hulur', 'aging', 'mbshtetje', 'sa kemi hulur', 'kush nuk ka pagesuar'],
+      sql: `select p.name as furnitor, a.oldest_due, a.days_overdue, a.open_amount
+              from v_supplier_aging a join counterparties p on p.id = a.counterparty_id
+             where 1 = 1${scope(companyId, 'a.')}
+             order by a.days_overdue ${D}, a.open_amount desc limit ${L}`,
+      why: 'Vonesat e pageses sipas furnitorit',
+    },
+    {
+      k: ['tvsh', 'vat', 'dft', 'deklarata', 'moms', 'tatim'],
+      sql: `select month, vat_out, vat_in, round(coalesce(vat_out, 0) - coalesce(vat_in, 0), 0) as per_tatim,
+                   n_sales, n_purchases, n_without_fic
+              from v_vat_month where 1 = 1${scope(companyId)}${filt(m, 'month')}
+             order by month desc limit ${L}`,
+      why: 'TVSH mujore: dalje - hyreje, dhe dokumente pa FIC',
+    },
+    {
+      k: ['fitim', 'humor', 'pnl', 'rezultat', 'aktivitet', 'performanc', 'marzh', 'sa kemi fituar'],
+      sql: `select month, activity_name, sales, purchases, expenses,
+                   round(sales - purchases - expenses, 0) as rezultati
+              from v_activity_pnl_monthly where 1 = 1${scope(companyId)}${filt(m, 'month')}
+             order by month desc, rezultati ${D} limit ${L}`,
+      why: 'Fitimi sipas aktiviteteve, mujore',
+    },
+    {
+      k: ['magazin', 'stok', 'sasi', 'mbingark', 'artikuj', 'nevoj', 'leverx', 'inventa', 'gjendja e mallrave'],
+      sql: `select article_name, move, sum(qty) as sasia, sum(qty * coalesce(unit_cost, 0)) as vlera
+              from v_rpt_stock where 1 = 1${scope(companyId)}${filt(m, 'occurred_on')}
+             group by 1, 2 order by vlera ${D} nulls last limit ${L}`,
+      why: 'Lëvizjet e stokut per artikull dhe lloj',
+    },
+    {
+      k: ['fushe', 'marketing', 'klik', 'impresion', 'roas', 'agjensi', 'kanal', 'leads'],
+      sql: `select name, channel, start_date, spend, impressions, clicks, leads, revenue_attributed,
+                   round(revenue_attributed - spend, 0) as mbetje
+              from campaigns where 1 = 1${scope(companyId)}${filt(m, 'start_date')}
+             order by start_date desc limit ${L}`,
+      why: 'Fushatat: spend kunder te ardhurave te attributed',
+    },
+    {
+      k: ['perjasht', 'problem', 'e hapur', 'risk', 'dyshim', 'pritje'],
+      sql: `select kind, count(*) as numri, min(days_open) as me_i_rifreshit, max(days_open) me_i_vjeter
+              from v_open_exceptions where 1 = 1${scope(companyId)}
+             group by 1 order by numri desc limit ${L}`,
+      why: 'Perjashtimet e hapura (inventarizim i munguar, OCR besim i ulet)',
+    },
+    {
+      k: ['cmim', 'anomali', 'shtrenjt', 'lir', 'konflikt'],
+      sql: `select article, min_price, max_price, spread, suppliers
+              from v_price_anomalies where 1 = 1${scope(companyId)}
+             order by spread ${D} limit ${L}`,
+      why: 'Anomalite e cmimeve midis furnitoreve',
+    },
+    {
+      // 'sa para ka' dhe 'xeha sot' u shtuan këtu (ishte në planin e dytë, që e kishte
+      // `day_date` → 400): forma më e natyrshme shqipe për arka, dhe ky plan ekzekuton.
+      k: ['ark', 'xeha', 'para ne ark', 'depozite', 'terheqje', 'mbyllje', 'hapje', 'cila eshte xeha',
+        'sa para ka', 'xeha sot', 'ka ne arke'],
+      sql: `select day, state, opening, deposited, withdrawn, expected, declared, diff,
+                   round(coalesce(diff, 0), 2) as diferenca
+              from cash_days where 1 = 1${scope(companyId, '')}${filt(m, 'day')}
+             order by day desc limit ${L}`,
+      why: 'Xeha sipas dites: hapje + depozita - terheqje, diferenca ndaj numërimit',
+    },
+    {
+      k: ['audit', 'kush e ndryshoi', 'kush e fshi', 'gjurm', 'ndryshim', 'veprim', 'kush e pagesoi'],
+      sql: `select at, actor, action, left(payload::text, 140) as payload
+              from audit_log where 1 = 1${scope(companyId, '')}${filt(m, 'at')}
+             order by at desc limit ${L}`,
+      why: 'Gjurma e auditi: kush, kur, çfarë',
+    },
+    {
+      k: ['prodhim', 'sera', 'rendiment', 'batch', 'urdheres prodhimi', 'kosove'],
+      sql: `select produced_on, line_name, batch_no, planned_qty, actual_qty, yield_pct,
+                   round(cost_total, 2) as kosto, case when own_retail then 'veter' else 'jo' end as rrjeti, status
+              from production_orders where 1 = 1${scope(companyId)}${filt(m, 'produced_on')}
+             order by produced_on desc nulls last limit ${L}`,
+      why: 'Urdhëresat e prodhimit: e planifikuar kundrejt të realizuarës, rendimenti',
+    },
+    {
+      k: ['magazat', 'magazinat', 'cilat magazina', 'per magaz'],
+      sql: `select w.name as magazina, count(s.id) as levizje,
+                   round(coalesce(sum(s.qty * coalesce(s.unit_cost, 0)), 0), 2) as vlera
+              from warehouses w
+              left join stock_movements s on s.warehouse_id = w.id${companyId ? ` and s.company_id = '${companyId}'::uuid` : ''}
+             where 1 = 1${scope(companyId, 'w.')}
+             group by 1 order by vlera desc nulls last limit ${L}`,
+      why: 'Magazat: lëvizjet dhe vlera e qarkullimit',
+    },
+    {
+      k: ['artikull me i mire', 'top artikuj', 'me i shituri', 'shitjet per artikull', 'cilat artikuj'],
+      sql: `select i.name as artikulli, sum(i.qty) as sasia, round(sum(i.line_total), 2) as shitje,
+                   count(distinct d.id) as fatura
+              from document_items i join documents d on d.id = i.document_id
+             where d.kind = 'sale'${scope(companyId, 'd.')}${filt(m, 'd.issue_date')}
+             group by 1 order by shitje ${D} nulls last limit ${L}`,
+      why: 'Artikujt sipas vlerës së shitjes',
+    },
+    {
+      k: ['klient', 'bleres', 'partner', 'kush blen', 'klientet me te medha'],
+      sql: `select p.name as klienti, count(d.id) as fatura, round(sum(d.total), 2) as vlera,
+                   max(d.issue_date) as fatura_e_fundit
+              from documents d join counterparties p on p.id = d.counterparty_id
+             where d.kind = 'sale'${scope(companyId, 'd.')}${filt(m, 'd.issue_date')}
+             group by 1 order by vlera ${D} nulls last limit ${L}`,
+      why: 'Klientët sipas vlerës së shitjeve',
+    },
+    {
+      k: ['fatura te papaguara', 'pa pagese', 'sa me ka mbetur', 'detytime te klienteve', 'jcime te hapura'],
+      sql: `select d.inv_num, p.name as klienti, d.issue_date, d.pay_deadline, round(d.total, 2) as totali,
+                   (current_date - d.pay_deadline) as vonesa_dite
+              from documents d left join counterparties p on p.id = d.counterparty_id
+             where d.kind = 'sale' and coalesce(d.is_paid, false) = false${scope(companyId, 'd.')}${filt(m, 'd.issue_date')}
+             order by vonesa_dite desc nulls last limit ${L}`,
+      why: "Faturat e shitjes që s'janë paguar, me vonesën në ditë",
+    },
+    {
+      k: ['sa fatura', 'sa dokumente', 'numri i faturave', 'fatura ket muaj', 'sasia e dokumenteve', 'arkiva'],
+      sql: `select d.kind, d.status, count(*) as numri, round(coalesce(sum(d.total), 0), 2) as vlera,
+                   min(d.issue_date) as me_e_vjeter, max(d.issue_date) as me_e_re
+              from documents d
+             where 1 = 1${scope(companyId, 'd.')}${filt(m, 'd.issue_date')}
+             group by 1, 2 order by numri desc limit ${L}`,
+      why: 'Sasia e dokumenteve sipas llojit dhe statusit (me data kufi)',
+    },
+    {
+      // `cash_days` (0012) i ka kolonat day/state/opening/deposited/withdrawn/
+      // expected/declared/diff — planin e vjetër e kisha shkruar me day_date/
+      // opening_cash/counted_cash, që s'ekzistojnë (400 me Postgres).
+      k: ['diferenca e ark', 'sa mungon', 'numërim', 'kasier', 'mangesi', 'shtesë', 'përputhje'],
+      sql: `select day, state, round(coalesce(diff, 0), 2) as diferenca,
+                   round(expected, 2) as e_pritura, round(declared, 2) as numeruar,
+                   (closed_at is not null) as eshte_mbyllur, coalesce(note, '') as shenim
+              from cash_days
+             where coalesce(diff, 0) <> 0${scope(companyId, '')}${filt(m, 'day')}
+             order by abs(coalesce(diff, 0)) desc limit ${L}`,
+      why: 'Ditët ku numërimi i kasierit s’përputhet me pritjet (më e madhja në krye)',
+    },
+    {
+      k: ['kushton', 'cmim', 'cmimet', 'per artikull', 'Lista e cmimeve', 'sa kushton'],
+      // `v_rpt_items` i ka emrat gati: `article`, `unit_price`, `std_cost`, `margin`,
+      // `issue_date` — bashkimi me `articles` dukej i natyrshëm por `article_id` s'ekziston.
+      sql: `select s.article as artikulli, count(*) as fatura, round(coalesce(sum(s.qty), 0), 2) as sasia,
+                   round(coalesce(avg(s.unit_price), 0), 2) as cmimi_mesatar,
+                   round(coalesce(avg(s.std_cost), 0), 2) as kosto_mesatare,
+                   round(coalesce(sum(s.margin), 0), 2) as marzhi
+              from v_rpt_items s
+             where s.kind = 'sale'${scope(companyId, 's.')}${filt(m, 's.issue_date')}
+             group by 1 order by sasia desc nulls last limit ${L}`,
+      why: 'Çmimet mesatare dhe sasitë sipas artikullit',
+    },
+    {
+      k: ['fiskal', 'fic', 'pafiskalizuar', 'byr', 'radhe', 'dergim', 'pa fike'],
+      sql: `select d.inv_num, d.fiscal_state, d.fiscal_attempts, left(coalesce(d.fiscal_error, ''), 90) as gabimi,
+                   d.issue_date, round(d.total, 2) as totali
+              from documents d
+             where coalesce(d.fiscal_state, '') <> 'ok'${scope(companyId, 'd.')}${filt(m, 'd.issue_date')}
+             order by d.issue_date desc nulls last limit ${L}`,
+      why: "Dokumentet që s'kanë kaluar te BYR (gjendja, ratëkëmbjet, gabimi)",
+    },
+  ];
+}
+
+/** Etiketat e aftësive, nga e njëjta listë (që UI të mos mbajë version tjetër). */
+function planCapabilities(): { why: string; k: string[] }[] {
+  return planRows(null, 5, 'desc', null).map((r) => ({ why: r.why, k: r.k.slice(0, 3) }));
+}
+
+/** Planet lokale: të njëjtat përgjigje që prototipi i jep, plus muaji, top-N
+    dhe 8 forma pyetjesh që deri tani kërkonin model gjuhe. */
+function localPlan(qRaw: string, companyId: string | null): SqlPlan | null {
+  const qs = stems(qRaw);
+  const m = monthOf(qRaw);
+  const w = want(qRaw);
+  for (const c of planRows(m, w.limit, w.dir, companyId)) {
+    if (about(qs, c.k)) return { sql: c.sql, why: c.why, rejected: null };
+  }
+  return null;
+}function validate(sql: string): string | null {
   const s = String(sql || '').trim().replace(/;+$/, '').replace(/--.*$/gm, ' ');
   if (!s) return 'SQL bosh';
   if (s.includes(';')) return 'Nje pohim ne here';
@@ -157,6 +376,8 @@ Deno.serve((req: Request) => withCors(req, async (r) => {
     body = (await r.json()) as Record<string, unknown>;
   } catch { /* lejohet edhe ?q= për hetime me curl */ }
   const jwt = (r.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  // «capabilities»: ç'di ky truri, nga e njëjta listë planetesh (UI s'mban listë tjetër)
+  if (body.capabilities) return json({ ok: true, plans: planCapabilities() }, 200);
   const question = String(body.question ?? new URL(r.url).searchParams.get('q') ?? '').slice(0, 500);
   if (!question.trim()) return json({ error: 'Pyetja mungon (fusca "question")' }, 400);
   const companyId = body.company_id ? String(body.company_id) : null;
@@ -186,8 +407,9 @@ Deno.serve((req: Request) => withCors(req, async (r) => {
     return json({
       question,
       answer: null,
-      note: 'Pyetja s’mbulohet pa nje model gjuhe. Provo: vonesa pagese, TVSH mujore, fitim '
-        + 'sipas aktiviteteve, gjendje stoku, fushata marketing, perjashtime, anomalite e cmimeve.',
+      note: 'Pyetja s’mbulohet pa nje model gjuhe. Pa model di këto: '
+        + planCapabilities().slice(0, 8).map((x) => x.why).join(' · '),
+      plans: planCapabilities(),
       allowed: ALLOWED,
     });
   }

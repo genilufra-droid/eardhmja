@@ -1,0 +1,16 @@
+function vAssist(){
+  const key=S.activityId==='all'?(S.companyId==='all'?'group':S.companyId):S.activityId;
+  const msgs=S.chat[key]||[];const vbar=voiceBar();
+  const who=S.activityId!=='all'?'Asistenti i aktivitetit „'+act(S.activityId).name+'"':(S.companyId==='all'?'Asistenti i grupit (CFO virtual)':'Asistenti i '+co(S.companyId).name);
+  return `<div class="grid g21"><div class="card chat"><h3>${esc(who)} <span class="sub">lexon vetëm SQL readonly mbi shtresën semantike · nuk llogarit vetë numra</span></h3>
+    <div class="msgs" id="msgs">${msgs.length?msgs.map((m,mi)=>`<div class="msg ${m.r}">${m.r==='u'?esc(m.t):docLinks(m.t)}${msgSpeak(m,mi)}</div>`).join(''):`<div class="msg a">Përshëndetje. Jam asistenti për <b>${esc(who.replace('Asistenti i ','').replace('Asistenti i aktivitetit ',''))}</b>. Pyetmë shqip për blerjet, shitjet, shpenzimet, fitimin, TVSH-në, furnitorët ose për mallin pa faturë. Çdo përgjigje vjen me SQL-in që u ekzekutua, që ta verifikosh.</div>`}</div>
+    <div class="chips">${PROMPTS.map(p=>`<span class="chip" onclick="ask(${JSON.stringify(p)})">${p}</span>`).join('')}</div>
+    <form class="ask" onsubmit="event.preventDefault();ask(this.q.value);this.q.value=''"><button class="btn sm ghost" title="Dikto me zë (sq-AL)" onclick="micAsk(this.form)">🎤</button><input name="q" placeholder="Shkruaj pyetjen shqip…" autocomplete="off"><button class="btn primary">Pyet</button></form>${vbar}</div>
+  </div>
+    <div class="card"><h3>Eksporte &amp; dërgesa sipas aktivitetit <span class="sub">Excel · PDF · printim · WhatsApp — gjithçka mbi filtrat e aktivitetit</span></h3>${vWaAct()}</div></div>`;
+}
+function ask(q){
+  q=(q||'').trim();if(!q)return;
+  const key=S.activityId==='all'?(S.companyId==='all'?'group':S.companyId):S.activityId;
+  S.chat[key]=S.chat[key]||[];S.chat[key].push({r:'u',t:q});S.chat[key].push({r:'a',t:answerEx(q),s:sayFor(q)});if(S.chat[key].length>40)S.chat[key].splice(0,2);save();render();voiceAfter(chatKey());
+}

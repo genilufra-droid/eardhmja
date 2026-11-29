@@ -1,0 +1,588 @@
+// ⚠ FILE I GJENERUAR · mos e edito. Burimi: supabase/functions/nina-talk/index.ts + _shared/*.ts
+//   riprodho: python3 .build/bundle-fn.py && python3 .build/bundle-fn.py --emit
+// ⚠ FILE I GJENERUAR — mos e edito: burimi është supabase/functions/{slug}/index.ts
+//   + supabase/functions/_shared/*.ts   ·   riprodho: python3 .build/bundle-fn.py
+const MAX_MSGS = 40;
+const MAX_CHARS = 2400;
+const SQL_TIMEOUT_MS = 14000;
+const LLM_TIMEOUT_MS = 22000;
+// ── vegla minimale ──────────────────────────────────────────────────────────────
+function s(p, k, d) {
+    const v = p[k];
+    return typeof v === 'string' ? v : typeof v === 'number' ? String(v) : d;
+}
+function arr(p, k) {
+    const v = p[k];
+    return Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : [];
+}
+function env(k) {
+    try {
+        return Deno.env.get(k) || '';
+    }
+    catch {
+        return '';
+    }
+}
+function num(x) {
+    const n = typeof x === 'number' ? x : parseFloat(String(x));
+    return isFinite(n) ? n : 0;
+}
+/** 1234567.5 → "1 234 567,5" (hapësirë si ndarëse mijëshe, presje dhjetore) */
+function fmt(n) {
+    const s0 = (Math.round(n * 100) / 100).toFixed(2).replace(/\.00$/, '');
+    const [a, b] = s0.split('.');
+    return a.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (b ? ',' + b : '');
+}
+/** fjalimi → tekst i rregulluar: "ti vi sh e" → TVSH, "një mijë e dyqind" → numra */
+function repairTranscript(t) {
+    return String(t || '')
+        .replace(/\b(?:e|ë)\s*-?\s*albania\b/gi, 'e-albania')
+        .replace(/\b(?:ti[ -]?vi[ -]?sh|tivish|tvsh[eë])\b/gi, 'TVSH')
+        .replace(/\b(?:momfs|moms|momps)\b/gi, 'TVSH')
+        .replace(/\bby\.?\s*r\b/gi, 'BYR')
+        .replace(/\b(?:nipt|n.i.p.t)\b/gi, 'NIPT')
+        .replace(/\b(?:eur|euro|ejro)\b/gi, 'euro')
+        .replace(/([0-9]{1,3})\s*mij[eë]\s*([0-9]{3})/g, (_a, x, y) => String(Number(x) * 1000 + Number(y)))
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+const INTENTS = [
+    {
+        id: 'cash.open', a: ['hap', 'nis', 'cel'], b: ['ark', 'kas', 'xeh', 'dita'],
+        // «mbyll arkën mbrëma» s'është hapje: mbyllja e ditës e kap numërimin
+        anti: ['mbyll', 'mbyllje', 'mbush', 'numeron', 'sa ', 'cilat', 'sesi', 'raport', 'xeha sa'],
+        needs: 'data + para në nisje', route: 'cash',
+        help: 'Te Kasa: zgjidh ditën, shkruaj paratë në arkë në hapje dhe shtyp «Hap arkën». Xehën e mbledh vetë nga arkë-biletat e asaj dite.',
+    },
+    {
+        id: 'cash.close', a: ['mbyll ark', 'mbyll xeh', 'ark', 'xeha'], b: ['mbyll', 'numeron', 'mbrame', 'sa ka mbet', 'diferenc', 'sa para'],
+        needs: 'numërimi i mbrëmjes', route: 'cash',
+        help: 'Te Kasa → «Mbyll ditën»: shkruaj sa numërove. Nëse ka diferencë, kërkohet arsye para mbylljes — shkarkimi shkon në audit.',
+    },
+    {
+        id: 'stock.adjust', a: ['stok', 'magazin', 'artikull', 'sasi'], b: ['rregullo', 'korrigjo', 'shto', 'hiq', 'mungon', 'numero'],
+        anti: ['sa ', 'cilat'], needs: 'artikulli + sasia reale', route: 'stock',
+        help: 'Te Stoku → «Rregullim»: artikulli, sasia reale dhe arsyeja. Lëvizja shënohet me burim manual dhe u shfaq të gjithëve brenda sekondës.',
+    },
+    {
+        id: 'doc.pay', a: ['sheno pages', 'sheno', 'regjistro pages', 'konfirmo pages', 'hyri pages', 'eshty pagesuar'],
+        b: ['pages', 'paguar', 'pagim', 'fatur'],
+        anti: ['cilat', 'sa ', 'kurat', 'pse ', 'kanon', 'munger'], // pyetjet për mbshtetje → raporti, jo veprimi
+        needs: 'fatura', route: 'cash',
+        help: 'Te Faturat (Dokumentet) zgjidh dokumentin → «Shëno e paguar». Afati dhe statusi rifreskojnë raportin e mbshtetjeve.',
+    },
+    {
+        id: 'fisk.resend', a: ['rigjej', 'ridergo', 'byr', 'fiskal', 'radha e dergesave'],
+        anti: ['numrin e byr', 'byr tone', 'nipt'], b: ['rigjej', 'ridergo', 'dergo', 'riperserit', 'dergeso'],
+        needs: 'dokumenti', route: 'inbox',
+        help: 'Te fatura → «Ridërgo tek BYR». Shkon në radhën e sync-cis; gjendja dhe gabimi shfaqen te zinxhiri i auditi.',
+    },
+    {
+        id: 'invite.new', a: ['ftes', 'ftoj', 'fto', 'ftej', 'anetar', 'punonjes', 'perdorues', 'kolleg', 'lejohu', 'kod ftes'], b: ['ftoj', 'ftej', 'shto', 'shto', 'ftejo', 'fteso', 'jep', 'kod', 'roli', 'menaxhe', 'kontabilitet', 'arkite', 'hyrje', 'duhet'],
+        anti: ['harrova', 'fjalakalim'], needs: 'rolli', route: 'settings',
+        help: 'Te ⚙️ Autonomia & përdoruesit ka kartën «Ftesat»: zgjidh rolin, shtyp «Ftesë e re» dhe kopjo kodin AP-XXXX-XXXX. Kolegu e hedh atë kod te dera, në «Bashkohu me ftesë» — pa email dhe pa hyrje në panel.',
+    },
+    {
+        id: 'join.code', a: ['bashkohu', 'merr pjese', 'kod ftes', 'kod i ftes'],
+        needs: 'kodi i ftesës', route: '',
+        help: 'Te dera e hyrjes zgjidh «Bashkohu me ftesë» dhe shkruaj kodin AP-XXXX-XXXX që të dha pronari. Anëtaresia lind menjëherë; të dhënat e kompanive të tjera s’të duken.',
+    },
+    {
+        id: 'org.create', a: ['kompani', 'organizat', 'biznes', 'nipt', 'numrin e byr', 'te dhenat e kompanise'], b: ['krijo', 'regjistro', 'hap', 'themelo'],
+        needs: 'emër + NIPT', route: 'migrate',
+        help: 'Te dera e hyrjes ka «Regjistro kompani të re»: emri, NIPT (L12345678R ose 8 shifra) dhe aktiviteti. Ti del pronar; kompanitë e tjera s’i sheh dot.',
+    },
+    {
+        id: 'auth.signup', a: ['krijo llogari', 'regjistro llogari', 'hap llogari', 'regjistrim', 'member'], b: ['llogari', 'mua', 'nga zero', 'fare', 'si'],
+        needs: 'email + fjalëkalim', route: '',
+        help: 'Te dera: «Krijo llogari» — email + fjalëkalim (të paktën 6 karaktere) + emri i shfaqjes. Regjistrimi bëhet direkt me Supabase Auth, pa shkruar njeri. Pas tij zgjidh «Regjistro kompani» ose «Bashkohu me ftesë».',
+    },
+    {
+        id: 'auth.reset', a: ['harrova', 'harruar', 'fjalakalim', 'reset', 'fjalekalim'],
+        needs: 'email + kod', route: '',
+        help: 'Te dera: «Harrova fjalëkalimin» → shkruaj emailin → merr kodin 6-shifror → vendos fjalëkalimin e ri. Kodi vlen një herë dhe skadon; në këtë instancë (pa SMTP) kodet dalin te paneli «Email-e demo».',
+    },
+    {
+        id: 'sync.realtime', a: ['sinkron', 'realtime', 'real time', 'kohe real', 'pse nuk p', 's perkthehet', 'te dhenat nuk', 'po hyne', 'vone hyne'],
+        // 'ngadal' i wa → larguar nga a: «a po ecën ngadal…» s'do të hapë Migrimin
+        anti: ['ark', 'xeh', 'mbyll', 'fatur'], /* 'ngadal' shkon te b */
+        needs: '—', route: 'migrate',
+        help: 'Shkrimet bëhen me put_document (dokumenti + artikuj + audit) dhe çdo tab merr njoftim nga Supabase Realtime: ndryshimi i një kolegu shfaqet brenda ~1 sekondë, pa rifreskim. Konflikti ndalohet me versionin updated_at.',
+    },
+    {
+        id: 'voice.use', a: ['me ze', 'me z', 'microfon', 'zes', 'flaka', 'fli me'],
+        needs: '—', route: 'assist',
+        help: 'Shtyp butonin e gjelbër „Fol" në cep (ose thuaj «përshëndetje Nina»). Ajo dëgjon deri sa të pushosh së foluri, dhe ti e ndërpren duke folur gjatë përgjigjes. Pa mikrofon (Firefox/desktop) mbetet dritarja me tekst.',
+    },
+    {
+        id: 'scan.doc', a: ['skano', 'skanim', 'foto', 'pdf', 'ngarko', 'fature e re', 'shto fature'],
+        b: ['fature', 'dokument', 'skano', 'foto', 'pdf', 'ngarko', 'ura'], needs: 'skedar ose foto', route: 'ocr',
+        help: 'Te 📷 Skanim & hyrje: foto ose PDF → modeli lokal i OCR nxjerr fushat (nr., data, NIPT, TVSH, artikuj) → ti ripare → regjistrohet. Asnjë imazh nuk del nga pajisja për OCR.',
+    },
+    {
+        id: 'security.audit', a: ['audit', 'gjurm', 'kush e ndryshoi', 'ndryshim', 'siguri', 'privatesi', 'kush sheh', 'revo'],
+        needs: '—', route: 'settings',
+        help: 'Ç’do shkrim shkon në audit_log (kush, kur, çfarë). RLS e kufizon leximin në kompanitë ku je anëtar; dokumentet e kompanive të tjera s’të duken as në pyetje. Ndryshimet e rolit bëhen nga pronari me ftesë të re.',
+    },
+    { id: 'report.vat', a: ['tvsh', 'moms', 'tatim mbi vler', 'libra'], needs: '—', route: 'vat', help: '' },
+    { id: 'report.margin', a: ['fitim', 'marz', 'performanc', 'aktivitet'], needs: '—', route: 'reports', help: '' },
+    { id: 'report.stock', a: ['stok', 'gjendje magazin', 'sasi', 'artikuj', 'artikull', 'magenta', 'inventa'], needs: '—', route: 'stock', help: '' },
+    { id: 'report.debt', a: ['mbetje', 'hulur', 'mangesa', 'detyrim', 'me vones', 'kan vones', 'eshte vones', 'pagu', 'paguar', 'pagat', 'detytim'], needs: '—', route: 'cash', help: '' },
+    {
+        id: 'report.documents', a: ['sa fatura', 'sa dokumente', 'numri i faturave', 'numri i dokumenteve', 'ket muaj dokumente'],
+        b: ['fatura', 'dokumente', 'regjistrime'], needs: '—', route: 'inbox',
+        help: 'Të dhënat e periudhës: sa dokumente, sipas llojit (shitje, blerje, pranime) dhe vlera e tyre.',
+    },
+    {
+        id: 'report.price', a: ['kushton', 'cmim', 'cmimet', 'per artikull', 'lista e cmimeve', 'sa kushton'],
+        b: ['artikull', 'artikuj', 'mall', 'produkt', 'far'], needs: 'artikulli', route: 'reports',
+        help: 'Te 📈 Raporte → «Çmimet»: lista e shitjeve dhe blerjeve për artikull, me marzhin mesatar.',
+    },
+    {
+        id: 'org.info', a: ['numrin e byr', 'byr tone', 'nipt tone', 'te dhenat e kompanise', 'kush jemi ne'],
+        b: ['byr', 'nipt', 'numri'], needs: '—', route: 'settings',
+        help: 'Te ⚙️ Konfigurimi → «Kompania»: emri, NIPT, Numri i Byroes (NRRC) dhe adresa — të njëjtat delin në çdo faturë.',
+    },
+    { id: 'report.campaign', a: ['fusha e marketingut', 'marketing', 'kampanj', 'reklama', 'fusha'], needs: '—', route: 'reports', help: '' },
+];
+function normQ(t) {
+    return String(t || '')
+        .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+/* Shqipja fleksionon: «faturat/faturave/faturë», «arkën/arkat», «ndryshoi/ndryshimet».
+   Përputhja bëhet me RRËNJË (4 shkronja minimum) që forma e gjashtë të mos bjerë në
+   «s'u gjegj dot»; kur disa ndjesa përputhen, fiton ajo me më tepër kyça — renditja në
+   katalog s'është më fat. */
+const Q_SUFFIX = ['uara', 'uesha', 'et', 'at', 'ave', 'ëve', 'as', 'ua', 'un', 'um', 'on', 'os',
+    'ja', 'je', 'ri', 'ra', 're', 'me', 'te', 'ne', 'ni', 't', 's', 'a', 'e', 'i', 'o', 'u'];
+function stemQ(w) {
+    let x = w;
+    if (x.length > 5) {
+        for (const s of Q_SUFFIX) {
+            if (x.length - s.length >= 4 && x.endsWith(s)) {
+                x = x.slice(0, -s.length);
+                break;
+            }
+        }
+    }
+    return x;
+}
+function qStemSeq(n) { return String(n || '').split(' ').filter(Boolean).map(stemQ); }
+function keySeq(k) { return String(k || '').toLowerCase().split(/\s+/).filter(Boolean).map(stemQ); }
+/* Përputhje mbi VARG rrënjësh: një kyç me disa fjalë («fature e re», «hap llogari»,
+   «sa shkon») duhet të gjendet si i njëjtë dhe i njëpasnjëshëm — ndryshe «fature e re»
+   bindej te «cilat fatura nuk janë paguar» (vetëm fjalë e fundit krahasohej).
+   Kyçet njëfolore të shkurtra (3 kark: 'sa', 'ark') nuk përputhen si nënvarg i çfarëdoshëm:
+   «fasa» s'është «sa», «kark» s'është «ark» — prandaj këtu lejohet vetëm prefiks. */
+function matchSeq(qs, ks, cnt) {
+    const m = ks.length;
+    if (!m || !qs.length)
+        return false;
+    let hits = cnt ? cnt.n : 0;
+    for (let i = 0; i + m <= qs.length; i++) {
+        let ok = true;
+        for (let w = 0; w < m && ok; w++) {
+            const t = qs[i + w], k = ks[w];
+            // Rregulli: barazi e sakte ose PERKOHSHMERIA E FILLIMIT ne c'do drejtim
+            // ('ark'~'arken', 'punonje'~'punonjes', 'sa'~'sasi'). Pa permbajtje te lire:
+            // 'ftes' do te puthillej me 'gjend' (f-t-e-s gjenden te gjitha brenda) — kjo
+            // i dha 'gjendja e stokut' nje intent ftesash. Krejt filli duhet perputhur.
+            ok = (t === k) || (m === 1 && k.length >= 3 && t.length >= 3 && (t.startsWith(k) || k.startsWith(t)));
+        }
+        if (ok) {
+            hits++;
+            if (!cnt)
+                return true;
+        }
+    }
+    if (cnt)
+        cnt.n = hits;
+    return hits > 0;
+}
+function hitOne(qs, k) { return matchSeq(qs, keySeq(k)); }
+function hitsQ(qs, ws) {
+    for (const w of ws)
+        if (w && matchSeq(qs, keySeq(w)))
+            return true;
+    return false;
+}
+function scoreQ(qs, ws) {
+    const c = { n: 0 };
+    for (const w of ws)
+        if (w)
+            matchSeq(qs, keySeq(w), c);
+    return c.n;
+}
+function detectIntent(t) {
+    const n = normQ(t);
+    if (!n)
+        return null;
+    const qs = qStemSeq(n);
+    let best = null, bestScore = 0;
+    for (const it of INTENTS) {
+        const sa = scoreQ(qs, it.a);
+        if (!sa)
+            continue; // `b` vetëm e forcon: pa `a` s'ka veprim
+        if (it.b && !hitsQ(qs, it.b))
+            continue;
+        if (it.anti && hitsQ(qs, it.anti))
+            continue;
+        const sc = sa * 2 + scoreQ(qs, it.b || []);
+        if (sc > bestScore) {
+            best = it;
+            bestScore = sc;
+        }
+    }
+    return best;
+}
+// ── JWT → user id (si te assistant-sql, raundi 59c: GoTrue kthen {id,…}) ─────────
+async function userFromJwt(raw, url, anon) {
+    // ashtu si te _shared/auth.ts: pa Bearer të vlefshëm s'ka përgjigje — kjo portë
+    // nuk shërben si chatbot publik. (Para këtij ndreqjeje: POST pa JWT → 200, i matur.)
+    if (!url)
+        throw new Error('SUPABASE_URL mungon');
+    if (!raw || !/^(?:[A-Za-z0-9_-]+\.){2}[A-Za-z0-9_-]+$/.test(raw))
+        throw new Error('Mungon Bearer (JWT i përdoruesit)');
+    const r = await fetch(url + '/auth/v1/user', {
+        headers: { apikey: anon || raw, authorization: 'Bearer ' + raw },
+    });
+    if (!r.ok)
+        throw new Error('auth ' + r.status + ': përdorues s’u gjet');
+    const o = JSON.parse(await r.text());
+    const id = o.id || o.data?.id;
+    if (!id)
+        throw new Error('auth: pa user id');
+    return String(id);
+}
+async function runSql(url, key, sql, companyId) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), SQL_TIMEOUT_MS);
+    try {
+        const r = await fetch(url + '/functions/v1/assistant-sql', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', apikey: key, authorization: 'Bearer ' + key },
+            body: JSON.stringify({ sql, company_id: companyId || undefined, limit: 25 }),
+            signal: ctrl.signal,
+        });
+        const o = (await r.json().catch(() => ({})));
+        if (!r.ok)
+            return { ok: false, error: String(o.error || o.message || r.status) };
+        return { ok: true, rows: Array.isArray(o.rows) ? o.rows : [], via: s(o, 'via', '') };
+    }
+    catch (e) {
+        return { ok: false, error: 'SQL: ' + String(e.message || e).slice(0, 90) };
+    }
+    finally {
+        clearTimeout(t);
+    }
+}
+// pyetjet që plani lokal i assistant-sql i përgjigje pa model
+async function localAnswer(url, key, q, companyId) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), SQL_TIMEOUT_MS);
+    try {
+        const r = await fetch(url + '/functions/v1/assistant-sql', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', apikey: key, authorization: 'Bearer ' + key },
+            body: JSON.stringify({ question: q, company_id: companyId || undefined }),
+            signal: ctrl.signal,
+        });
+        const o = (await r.json().catch(() => ({})));
+        if (!r.ok)
+            return { error: String(o.error || r.status), plans: Array.isArray(o.plans) ? o.plans : undefined };
+        const rows = Array.isArray(o.rows) ? o.rows : [];
+        return { say: o.answer ? String(o.answer) : '', rows, count: num(o.count), via: s(o, 'via', 'lokal'), note: s(o, 'note', ''), plans: Array.isArray(o.plans) ? o.plans : undefined };
+    }
+    catch (e) {
+        return { error: 'assistant-sql: ' + String(e.message || e).slice(0, 90) };
+    }
+    finally {
+        clearTimeout(t);
+    }
+}
+/** rrëfimi i rreshtave, që TTS t'i lexojë numrat si shqip */
+const KEY_SQ = {
+    per_tatim: 'për tatim', vat_out: 'TVSH dalëse', vat_in: 'TVSH hyrëse', n_sales: 'fatura shitjeje',
+    n_purchases: 'fatura blerjeje', n_without_fic: 'pa FIC', rezultati: 'rezultati', sales: 'shitje',
+    expenses: 'shpenzime', purchases: 'blerje', vlera: 'vlera', sasia: 'sasia', qty: 'sasia',
+    price: 'çmim', unit_price: 'çmim', qmim: 'çmim', total: 'totali', line_total: 'totali i rreshtit',
+    spend: 'shpenzim', leads: 'udhërrëfyes', budget: 'buxhet', sales_value: 'shitje', month: 'muaji',
+    move: 'lëvizja', kind: 'lloji', channel: 'kanali', name: 'emri', article_name: 'artikulli',
+    activity_name: 'aktiviteti', partner_name: 'palë', counterparty_name: 'palë', status: 'gjendja',
+    count: 'numër', n: 'numër', diff: 'diferencë', vat: 'TVSH',
+};
+const LABEL_RE = /muaj|month|aktivitet|activity|emra?|name|pal[aë]|partner|artikull|article|kanal|channel|kompani|company|dokument|inv_num|nr/i;
+const VAL_RE = /vler|total|fitim|rezultat|tvsh|tatim|sasi|qty|qmim|price|spend|shitje|sales|pagesa|expense|budget|leads|count|diff|n_|^n$/i;
+/** rrëfim për TTS: emërtojmë fushat me shqipen e tyre, pa e lënë përgjigjen në „Rreshta: N” */
+function narrate(rows) {
+    if (!rows.length)
+        return '';
+    const first = rows[0];
+    const ks = Object.keys(first);
+    // emri i entitetit (artikull/aktivitet/palë) vlen më shumë se data për vesh:
+    // «Transport mallrash → shitje 318 891» udhëxon, «2026-11-01 → …» jo
+    const label = ks.find((k) => /aktivitet|activity|artikull|article|pal[aë]|partner|kompani|company|kanal|channel|emra?|name|nr$|inv_num/i.test(k))
+        || ks.find((k) => LABEL_RE.test(k));
+    const numv = ks.filter((k) => k !== label && typeof first[k] === 'number');
+    const vals = (numv.length ? numv : ks.filter((k) => k !== label && first[k] !== null && first[k] !== undefined))
+        .filter((k) => !label || k !== label)
+        .slice(0, 3);
+    const said = (x, k) => {
+        const v = x[k];
+        const nm = KEY_SQ[k] || k.replace(/_/g, ' ');
+        if (typeof v === 'number')
+            return nm + ' ' + fmt(v);
+        if (v === null || v === undefined)
+            return '';
+        if (typeof v === 'boolean')
+            return nm + ' ' + (v ? 'po' : 'jo');
+        return nm + ' ' + String(v);
+    };
+    if (label || vals.length) {
+        const max = rows.length === 1 ? 1 : 2;
+        const lines = rows.slice(0, max).map((x) => {
+            const parts = vals.map((k) => said(x, k)).filter(Boolean);
+            const head = label ? String(x[label]) : '';
+            return (head ? head + ' → ' : '') + parts.join(' · ');
+        }).filter((t) => t.length > 3);
+        if (lines.length) {
+            const more = rows.length > max ? ' (të tjerët në ekran)' : '';
+            return lines.join(' | ') + more;
+        }
+    }
+    const key = VAL_RE.test(ks[0] || '') ? ks[0] : ks.find((k) => VAL_RE.test(k));
+    if (key)
+        return rows.slice(0, 3).map((x) => fmt(num(x[key]))).join(' · ') + ' (gjithsej ' + rows.length + ' rreshta)';
+    return rows.length === 1 ? 'Një rresht: ' + ks.slice(0, 4).map((k) => String(first[k])).join(', ')
+        : 'Rreshta: ' + rows.length + '.';
+}
+// ── modeli (vetëm kur operatori e ka konfiguruar) ───────────────────────────────
+function llmCfg() {
+    const key = env('LLM_API_KEY');
+    const url = env('LLM_API_URL');
+    if (!key || !url)
+        return null;
+    return { url, key, model: env('LLM_MODEL') || 'gpt-4o-mini' };
+}
+async function llmChat(sys, msgs, cfg, wantJson, maxTok) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), LLM_TIMEOUT_MS);
+    try {
+        const r = await fetch(cfg.url.replace(/\/+$/, '') + '/chat/completions', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.key },
+            body: JSON.stringify({
+                model: cfg.model,
+                messages: [{ role: 'system', content: sys }, ...msgs],
+                temperature: wantJson ? 0 : 0.3,
+                max_tokens: maxTok,
+                ...(wantJson ? { response_format: { type: 'json_object' } } : {}),
+            }),
+            signal: ctrl.signal,
+        });
+        const txt = await r.text();
+        let o = {};
+        try {
+            o = JSON.parse(txt);
+        }
+        catch {
+            return 'ERR ' + r.status + ': ' + txt.slice(0, 140);
+        }
+        if (!r.ok)
+            return 'ERR ' + r.status + ': ' + s(o, 'error', txt.slice(0, 140));
+        const ch = (Array.isArray(o.choices) ? o.choices[0] : undefined);
+        return String((ch?.message?.content ?? ch?.text ?? ''));
+    }
+    catch (e) {
+        return 'ERR ' + String(e.message || e).slice(0, 90);
+    }
+    finally {
+        clearTimeout(t);
+    }
+}
+const SYS_TALK = (lang) => 'Ti je Nina, asistentja zanore e AutoPilot (ERP shqiptar: TVSH, stok, kasë, fushata, fiskalizim BYR). ' +
+    'Përgjigju në ' + lang + '. 1 deri në 3 fjali, për gojë: pa lista, pa emra tabelash, numra të shkruar si 1 240 000 lekë. ' +
+    'Mos shpik: nëse s\'ke numra, thuaj ç\'ke nevojë. Nuk jep këshillim juridik — përshkruaj hapin në sistem.';
+const SYS_PLAN = (today) => 'Ti je planifikuesi i AutoPilot. Sot: ' + today + '. Ktheh VETM JSON: {"mode":"answer|sql|action","sql":"…","intent":"…","say":"…"}.\n' +
+    'mode=sql — pyetje për shifra mbi këto tabela Postgres (RLS i kufizon automatikisht në kompanitë e përdoruesit): ' +
+    'documents(id,company_id,counterparty_id,inv_num,issue_date date,total_wo_vat,vat,total,currency_code,status posted|review|rejected,fiscal_state none|queued|sent|done|error,is_paid bool,pay_deadline date,confidence numeric,fic,iic,created_by uuid,created_at timestamptz), ' +
+    'counterparties(id,name,nipt), articles(id,code,name,unit,price_wo_vat,price_vat), ' +
+    'stock_movements(id,company_id,article_id,qty numeric me shenjë,day date,kind sale|receipt|adjust|transfer), ' +
+    'cash_days(company_id,day,opening,deposited,withdrawn,expected,declared,diff,state open|closed), ' +
+    'campaigns(id,name,channel,start_date,end_date,budget,spend,leads,sales_value,status), audit_log(actor,company_id,action,payload jsonb,at). ' +
+    'TVSH mujore: group by date_trunc(\'month\', issue_date) shuma total_wo_vat e vat. Gjendja e stokut: join articles me sum(qty) nga stock_movements.\n' +
+    'mode=action — ndryshim i të dhënave; intents të lejuara: cash.open, cash.close, stock.adjust, doc.pay, fisk.resend, invite.new, org.create. say = një fjali + ç\'duhet.\n' +
+    'mode=answer — ndihmë navigationi ose pyetje rreth sistemit.';
+// ── router ──────────────────────────────────────────────────────────────────────
+async function handle(req) {
+    const H = { 'access-control-allow-origin': '*', 'content-type': 'application/json; charset=utf-8' };
+    if (req.method === 'OPTIONS') {
+        return new Response(null, {
+            headers: { ...H, 'access-control-allow-headers': 'authorization,apikey,content-type,x-nina-exec', 'access-control-allow-methods': 'POST,OPTIONS', 'access-control-max-age': '600' },
+        });
+    }
+    if (req.method !== 'POST')
+        return new Response(JSON.stringify({ error: 'vetëm POST' }), { status: 405, headers: H });
+    const url = env('SUPABASE_URL');
+    const anon = env('SUPABASE_ANON_KEY');
+    if (!url)
+        return new Response(JSON.stringify({ error: 'SUPABASE_URL mungon' }), { status: 500, headers: H });
+    let p = {};
+    try {
+        p = (await req.json());
+    }
+    catch {
+        return new Response(JSON.stringify({ error: 'trupi s\'është JSON' }), { status: 400, headers: H });
+    }
+    const raw = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    let uid = '';
+    try {
+        uid = await userFromJwt(raw, url, anon);
+    }
+    catch (e) {
+        return new Response(JSON.stringify({ error: String(e.message || e) }), { status: 401, headers: H });
+    }
+    const key = raw || anon; // leximi nën RLS-në e përdoruesit
+    const lang = s(p, 'lang', 'sq');
+    const msgs = arr(p, 'messages').slice(-MAX_MSGS);
+    let last = '';
+    for (let i = msgs.length - 1; i >= 0; i--) {
+        if (msgs[i].role === 'user') {
+            last = s(msgs[i], 'content', '');
+            break;
+        }
+    }
+    last = repairTranscript(last || s(p, 'text', '')).slice(0, 900);
+    const chars = msgs.reduce((a, m) => a + s(m, 'content', '').length, 0);
+    if (!last)
+        return new Response(JSON.stringify({ error: 'pyetja bosh' }), { status: 400, headers: H });
+    if (chars > MAX_CHARS) {
+        return new Response(JSON.stringify({ error: 'biseda kalon ' + MAX_CHARS + ' karkë — mbyll dhe hap sesion tjetër' }), { status: 413, headers: H });
+    }
+    const companyId = s(p, 'company_id', '');
+    const wantExec = (req.headers.get('x-nina-exec') || '') === '1';
+    const cfg = llmCfg();
+    const today = new Date().toISOString().slice(0, 10);
+    const intent = detectIntent(last);
+    let say = '';
+    let sql = '';
+    let data = null;
+    let local = null;
+    let action = null;
+    let via = 'lokal';
+    // 1) kur ka model: plan i parë (mode/intent/sql/say)
+    if (cfg) {
+        const js = await llmChat(SYS_PLAN(today), [{ role: 'user', content: JSON.stringify({ q: last, company_id: companyId }) }], cfg, true, 420);
+        if (!js.startsWith('ERR')) {
+            try {
+                const o = JSON.parse(js.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1'));
+                const md = s(o, 'mode', 'answer');
+                say = s(o, 'say', '');
+                sql = md === 'sql' ? s(o, 'sql', '') : '';
+                const it = s(o, 'intent', '') || (intent ? intent.id : '');
+                if (md === 'action' || (intent && it && !say)) {
+                    const known = INTENTS.find((x) => x.id === it);
+                    action = { intent: it || 'i panjohur', needs: known ? known.needs : 'parametra', route: known ? known.route : '', auto: false };
+                    if (!say && known)
+                        say = known.help;
+                }
+                via = 'model';
+            }
+            catch {
+                via = 'model:i pa plan';
+            }
+        }
+        else {
+            via = 'model:' + js.slice(0, 60);
+        }
+    }
+    // 2) katalogu i ndihmës (edhe pa model) → udhëzim, jo veprim
+    if (!say && intent && intent.help) {
+        say = intent.help;
+        action = { intent: intent.id, needs: intent.needs, route: intent.route, auto: false };
+        via = 'katalog';
+    }
+    // 3) pa model: pyetjet që plani lokal i assistant-sql i mbulon
+    if (!say && !cfg) {
+        {
+            // pyetja dërgohet siç është: planin e zgjedh `assistant-sql` (rrënjë + muaj + top-N),
+            // që të mos mbahen dy lista pyetjesh të mbështetura (një te porta, tjetër te truri)
+            const q = intent ? intent.id : 'pyetje-e-lirshme';
+            local = await localAnswer(url, key, last, companyId);
+            const told = local && Array.isArray(local.rows) ? narrate(local.rows) : '';
+            if (local && typeof local.say === 'string' && local.say) {
+                say = local.say;
+                via = 'lokal:' + q;
+            }
+            else if (told) {
+                // pa model gjuhe: `assistant-sql` kthen rreshtat por jo fjalinë — rrëfimin e bëjmë këtu
+                const n = num(local && local.count);
+                say = told + (n > 3 ? ' — gjithsej ' + n + ' rreshta.' : '');
+                via = 'lokal+rrëfim:' + q;
+            }
+            else if (local && local.error) {
+                say = 'Nuk arrita te baza: ' + String(local.error).slice(0, 90);
+                via = 'lokal:gabim';
+            }
+            else {
+                const caps = Array.isArray(local && local.plans) ? local.plans : [];
+                const di = caps.map((x) => s(x, 'why', '')).filter(Boolean).slice(0, 6).join(' · ');
+                say = 'Këtë pa model gjuhe s\'e përgjigja dot. Di: ' + (di || 'TVSH mujore, stok, fitim sipas aktiviteteve')
+                    + '. M\'e thuaj ashtu — dhe mund ta caktosh muajin: «tvsh qershor», «xeha muajin e kaluar», «top 10 artikuj».';
+                via = 'lokal:pa plan';
+            }
+            // Propozim, jo urdhër (si te Diella): kur pyetja u përgjigj me të dhëna, dera i
+            // përmet klientit të ofrojë pamjen përkatëse — lëvizja bëhet vetëm me «shko» me zë.
+            if (!action && say && intent && intent.route && via !== 'lokal:pa plan' && via !== 'lokal:gabim') {
+                action = { intent: intent.id, needs: '—', route: intent.route, auto: false };
+            }
+        }
+    }
+    // 4) SQL i gjeneruar nga modeli → assistant-sql (nën RLS) → rrëfim
+    if (cfg && sql && /^\s*(with|select)\b/i.test(sql)) {
+        const r = await runSql(url, key, sql, companyId);
+        data = r;
+        via = 'model+sql';
+        if (r.ok) {
+            const rows = r.rows || [];
+            const told = narrate(rows);
+            const fr = await llmChat(SYS_TALK(lang), [{ role: 'user', content: 'Pyetja: ' + last + '\nPërgjigja e bazës: ' + (told || 'asnjë rresht') }], cfg, false, 200);
+            say = !fr.startsWith('ERR') && fr.trim() ? fr.trim() : told || 'Baza s\'ktheu rreshta.';
+        }
+        else {
+            say = 'Pyetja s\'u krye: ' + String(r.error).slice(0, 140);
+        }
+    }
+    if (!say) {
+        say = cfg
+            ? 'S\'u gjegj dot — ma përsërit shkurt.'
+            : 'S\'e gjeta dot pa model gjuhe. Zgjidh: TVSH, stok, fitim sipas aktiviteteve, xehë, audit, prodhim, klientë, fatura të papaguara, BYR, fushata, çmime (mungesë)';
+        via = via === 'lokal' ? 'lokal:pa përgjigje' : via;
+    }
+    say = String(say).replace(/\s+/g, ' ').trim().slice(0, 900);
+    // kur klienti e kërkon dhe veprimi ka parametra të mjaftueshëm: udhëzimi përcillet,
+    // por ekzekutimi bëhet nga faqja (me audit) — ky funksion s'shkruan.
+    if (action && wantExec)
+        action = { ...action, armed: true };
+    return new Response(JSON.stringify({
+        ok: true,
+        say,
+        lang,
+        uid: uid ? uid.slice(0, 8) + '…' : null,
+        intent: action ? action.intent : null,
+        action,
+        meta: {
+            via,
+            model: cfg ? cfg.model : null,
+            fallback: cfg ? null : 'LLM_API_KEY/LLM_API_URL s\'janë të konfiguruar → përgjigjet nga plani lokal (kufizimi i matur në 59d)',
+            rows: data && data.ok ? data.rows.length : local && typeof local.count === 'number' ? local.count : 0,
+            chars,
+            turns: msgs.length,
+            today,
+        },
+    }), { headers: H });
+}
+
+
+export { handle, detectIntent, normQ, qStemSeq, keySeq, matchSeq, scoreQ, INTENTS };

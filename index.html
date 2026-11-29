@@ -2730,29 +2730,58 @@ function ninaCmdSay(id) {
 function ninaAsk(q, now) {
   q = String(q == null ? '' : q).trim(); if (!q) return null;
   NINA.lang = ninaLangOf(q);                     /* përdoruesi flet shqip ose anglisht */
-  const cmd = ninaCmd(q);                        /* urdhërat ekzekutohen, s'përgjigjen vetëm */
+  const cmd = (typeof ninaCmd === 'function') ? ninaCmd(q) : null;
   const k = ninaKey(); S.chat[k] = S.chat[k] || [];
   S.chat[k].push({ r: 'u', t: q, l: NINA.lang });
+  /* përgjigja ndertohet menjehere (eshte lokala) — `delay` ndez vetem treguesin 'po shkruan' */
+  const built = (NINA.lang === 'en' && typeof ninaAskEn === 'function') ? ninaAskEn(q) : '';
+  const report = built || answerEx((NINA.lang === 'en' && typeof ninaPivot === 'function') ? ninaPivot(q) : q);
+  const raw = cmd ? '' : report;
+  const fb = (NINA.lang === 'en' && !built && !cmd)
+    ? '<div class="mini muted">' + ninaT().fallback + '</div>' : '';
+  const act0 = (typeof NINA_ACTIONS !== 'undefined' ? NINA_ACTIONS.find(x => x.id === cmd) : null) || {};
+  const lbl = cmd ? (NINA.lang === 'en' ? String(((NINA_ACTIONS_EN || {})[cmd] || [cmd])[0]) : String(act0.t || cmd)) : '';
+  const note = cmd ? '<div class="nina-mini"><button onclick="ninaAct(\'' + cmd + '\')">▶ ' + esc(lbl) + '</button></div>' + ninaCmdSay(cmd) : '';
+  const sayTxt = (typeof moneyize === 'function')
+    ? moneyize(cmd ? ninaCmdSay(cmd) : sayFor(q))
+    : (cmd ? ninaCmdSay(cmd).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : sayFor(q));
+  const a = { r: 'a', t: raw + fb + note, s: sayTxt, c: cmd };
+  S.chat[k].push(a); if (S.chat[k].length > 40) S.chat[k].splice(0, 2);
+  a.upgradeAt = now ? 0 : k + ':' + (S.chat[k].length - 1);
   NINA.busy = true; NINA.key = k; ninaPaint();
+
   const done = () => {
-    const built = NINA.lang === 'en' ? ninaAskEn(q) : '';
-    const report = built || answerEx(NINA.lang === 'en' ? ninaPivot(q) : q);
-    /* urdhri i njohur ekzekutohet: flluska mban konfirmimin e veprimit, jo raportin tjetër */
-    const raw = cmd ? '' : report;
-    const fb = (NINA.lang === 'en' && !built && !cmd)
-      ? '<div class="mini muted">' + ninaT().fallback + '</div>' : '';
-    const act = NINA_ACTIONS.find(x => x.id === cmd) || {};
-    const lbl = cmd ? (NINA.lang === 'en' ? String((NINA_ACTIONS_EN[cmd] || [cmd])[0]) : String(act.t || cmd)) : '';
-    const note = cmd ? '<div class="nina-mini"><button onclick="ninaAct(\'' + cmd + '\')">▶ ' + esc(lbl) + '</button></div>' + ninaCmdSay(cmd) : '';
-    const sayTxt = cmd ? ninaCmdSay(cmd).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : sayFor(q);
-    const a = { r: 'a', t: raw + fb + note, s: sayTxt, c: cmd };
-    S.chat[k].push(a); if (S.chat[k].length > 40) S.chat[k].splice(0, 2);
     NINA.busy = false; save(); ninaPaint(); ninaAfterReply(k);
     if (cmd && typeof setTimeout === 'function') setTimeout(() => ninaAct(cmd), 320); else if (cmd) ninaAct(cmd);
   };
-  if (now || typeof setTimeout !== 'function') done(); else NINA.timer = setTimeout(done, NINA.delay);
+  const zeri = (typeof voiceCfg === 'function' && !!(voiceCfg() || {}).on) || (typeof NINA !== 'undefined' && NINA.live);
+  if (now || zeri || typeof setTimeout !== 'function') done(); else NINA.timer = setTimeout(done, NINA.delay);
+  /* truri i vërtetë (porta e re) e pasuron pa bllokuar: flluska rri e lexueshme edhe pa rrjet */
+  if (!now && typeof setTimeout === 'function' && typeof ninaThink === 'function' && typeof sbCfg === 'function') {
+    const cfg0 = (sbCfg() || {});
+    if (cfg0.url && cfg0.anonKey) {
+      const gi0 = S.chat[k].length - 1;
+      setTimeout(() => {
+        (async () => {
+          let res = null;
+          try { res = await ninaThink(q, { lang: NINA.lang, context: (typeof ninaContext === 'function' ? ninaContext() : null) }) } catch (e) { return }
+          if (!res || !(res.html || res.say)) return;
+          const m = S.chat[k] && S.chat[k][gi0];
+          if (!m || !m.upgradeAt) return;                      /* fija u rishkrua — mos shkruaj në mesazh të çfarëdoshëm */
+          m.upgradeAt = 0;
+          if (!cmd && res.html) m.t = String(res.html);
+          if (res.say) m.s = String(res.say).slice(0, 900);
+          if (res.via) m.via = res.via;
+          if (typeof save === 'function') save();
+          if (typeof ninaPaint === 'function') ninaPaint();
+          if (typeof S !== 'undefined' && S.view === 'assist' && typeof render === 'function') { try { render() } catch (e) { } }
+        })().catch(() => { });
+      }, 40);
+    }
+  }
   return q;
 }
+
 function ninaAskNow(q) { return ninaAsk(q, true) }
 function ninaSay(text) {
   const k = ninaKey(); S.chat[k] = S.chat[k] || [];
@@ -2838,9 +2867,13 @@ function ninaInner() {
     + ' · ' + th.length + ' ' + esc(ninaT().msgs) + ' · ' + esc(ninaT().privacy)
     + (NINA.live ? ' · <b>' + esc(ninaT().listening) + '</b>' : '') + '</div>'
     + '</div>'
-    + '<button class="nina-fab" onclick="ninaToggle(true)" aria-label="Hap ' + esc(NINA.name) + '"><span class="nina-av nina-face">N</span>' + esc(NINA.name) + (th.length ? ' <span style="opacity:.8;font-weight:400">· ' + th.length + '</span>' : '') + '</button>';
+    + '<button class="nina-fab" onclick="ninaToggle(true)" aria-label="Hap ' + esc(NINA.name) + '"><span class="nina-av nina-face">N' + (th.length ? '<i title="' + th.length + ' mesazhe">' + th.length + '</i>' : '') + '</span>' + esc(NINA.name) + '</button>';
 }
-function ninaHtml() { return '<div id="ninaLayer"' + (NINA.open ? ' class="open"' : '') + '>' + ninaInner() + '</div>' }
+function ninaHtml() {
+  /* NJË ASSISTENT: një fijë e vetme (S.chat) renderohet një herë — paneli i cepit mban
+     bisedën; dok-u i zërit (#ninaTalk) të shoqëron pa UI të dytë pyetjesh. */
+  return '<div id="ninaLayer"' + (NINA.open ? ' class="open"' : '') + '>' + ninaInner() + '</div>'
+}
 function ninaAct(id) {
   const a = NINA_ACTIONS.find(x => x.id === id);
   if (!a) { toast('Nina: veprim i panjohur.'); return 'mungon' }
@@ -2850,12 +2883,35 @@ function ninaMic() {
   if (NINA.rec) { try { NINA.rec.abort() } catch (e) { } NINA.rec = null; ninaPaint(); return null }
   return ninaListen();
 }
+/** flluska të fiksuara në dok-un e zërit: e njëjta fijë, pa UI të dytë pyetjesh
+    (vetëm lexo/kopjo/riprovo, pa fushë hyrjeje prapa) */
+function ntkPaintHist() {
+  if (typeof document === 'undefined' || !document.getElementById) return 'nodom';
+  const h = document.getElementById('ntkHist'); if (!h) return 'nohist';
+  const th = (typeof ninaThread === 'function') ? ninaThread() : [];
+  const slice = th.slice(-8), off = th.length - slice.length;
+  const bub = (typeof ninaBub === 'function')
+    ? (m, i) => ninaBub(m, off + i).replace('nina-row', 'nina-row ntk-bub')
+    : (m) => '<div class="ntk-bub">' + String(m.t || '').replace(/<[^>]+>/g, ' ') + '</div>';
+  h.innerHTML = slice.length
+    ? slice.map((m, i) => bub(m, i)).join('')
+    : (typeof ninaEmpty === 'function' ? ninaEmpty() : '<p class="mini muted">Fol ose shkruaj.</p>');
+  h.scrollTop = h.scrollHeight;
+  return 'painted:' + slice.length;
+}
 function ninaPaint() {
   if (typeof document === 'undefined' || !document.getElementById) return null;
   const host = document.getElementById('ninaLayer'); if (!host) return ninaMount();
   host.className = NINA.open ? 'open' : '';
   host.innerHTML = ninaInner();
   const bdy = document.getElementById('ninaBody'); if (bdy) bdy.scrollTop = bdy.scrollHeight;
+  try { ntkPaintHist() } catch (e) { }
+  /* karta e pamjes «Asistenti» lexon të njëjtën fijë: rifresko me render() që mos
+     mbetet prapa (një bisedë = një gjendje, pa dy burime). Guard: render() thërret
+     vetë ninaPaint() — pa të do të përsëitej në pafundësi. */
+  if (typeof S !== 'undefined' && S.view === 'assist' && typeof render === 'function' && !window.__ntkRepaint) {
+    window.__ntkRepaint = 1; try { render() } catch (e) { } window.__ntkRepaint = 0;
+  }
   return host
 }
 function ninaSync() { return ninaPaint() }
@@ -3259,6 +3315,13 @@ function voiceBar() {
 }
 /* ---------- diktim nga mikrofonin (nëse shfletuesi e ka) ---------- */
 function micAsk(form) {
+  /* NJË zë: diktim i shpejtë këtu + dok-u i vetëm (VAD/ndërprerje/ASR serveri) si rrugë alternative.
+     S'ka asistent të dytë: teksti i njëjtë futet në të njëjtën fijë me `ask`. */
+  const rec = (typeof micAskRun === 'function') ? micAskRun(form) : null;
+  if (typeof setTimeout === 'function') setTimeout(() => { try { ninaTalkToggle(true) } catch (e) { } }, 30);
+  return rec
+}
+function micAskRun(form) {
   const RC = typeof SpeechRecognition !== 'undefined' ? SpeechRecognition : (typeof webkitSpeechRecognition !== 'undefined' ? webkitSpeechRecognition : null);
   if (!RC) { toast('Diktimi me mikrofon s’mbetështohet këtu — shkruaj pyetjen.'); return null }
   try {
@@ -3665,7 +3728,7 @@ function renderShell(){
   document.getElementById('subtitle').textContent=scopeName+(S.activityId!=='all'?' · '+act(S.activityId).name:'')+' · sot '+TODAY;
 }
 const RENDERERS={dash:vDash,inbox:vInbox,review:vReview,auto:vAuto,ocr:vOCR,match:vMatch,stock:vStock,cash:vCash,vat:vVat,suppliers:vSuppliers,wa:vWa,group:vGroup,assist:vAssist,reports:vReports,mobile:vMobile,settings:vSettings,migrate:vMigrate};
-function render(){renderShell();const v=document.getElementById('view');const fn=RENDERERS[S.view]||vDash;v.innerHTML=fn();try{if(S.view==='migrate'&&window.__sbMe&&!window.__sbOrgLoaded){window.__sbOrgLoaded=1;sbOrgState().then(()=>sbInviteRefresh()).catch(()=>{})}}catch(e){}if(S.view==='assist'){const m=document.getElementById('msgs');if(m)m.scrollTop=m.scrollHeight;try{if(typeof ninaSync==='function')ninaSync()}catch(e){}}}
+function render(){renderShell();const v=document.getElementById('view');const fn=RENDERERS[S.view]||vDash;v.innerHTML=fn();try{if(typeof ntkInline==='function')ntkInline()}catch(e){}try{if(S.view==='migrate'&&window.__sbMe&&!window.__sbOrgLoaded){window.__sbOrgLoaded=1;sbOrgState().then(()=>sbInviteRefresh()).catch(()=>{})}}catch(e){}if(S.view==='assist'){const m=document.getElementById('msgs');if(m)m.scrollTop=m.scrollHeight;try{if(typeof ninaSync==='function')ninaSync()}catch(e){}}}
 
 /* =========================================================
    6. PAMJET
@@ -5361,16 +5424,14 @@ function vAssist(){
   const who=S.activityId!=='all'?'Asistenti i aktivitetit „'+act(S.activityId).name+'"':(S.companyId==='all'?'Asistenti i grupit (CFO virtual)':'Asistenti i '+co(S.companyId).name);
   return `<div class="grid g21"><div class="card chat"><h3>${esc(who)} <span class="sub">lexon vetëm SQL readonly mbi shtresën semantike · nuk llogarit vetë numra</span></h3>
     <div class="msgs" id="msgs">${msgs.length?msgs.map((m,mi)=>`<div class="msg ${m.r}">${m.r==='u'?esc(m.t):docLinks(m.t)}${msgSpeak(m,mi)}</div>`).join(''):`<div class="msg a">Përshëndetje. Jam asistenti për <b>${esc(who.replace('Asistenti i ','').replace('Asistenti i aktivitetit ',''))}</b>. Pyetmë shqip për blerjet, shitjet, shpenzimet, fitimin, TVSH-në, furnitorët ose për mallin pa faturë. Çdo përgjigje vjen me SQL-in që u ekzekutua, që ta verifikosh.</div>`}</div>
-    <div class="chips">${PROMPTS.map(p=>`<span class="chip" onclick="ask(${JSON.stringify(p)})">${p}</span>`).join('')}</div>
-    <form class="ask" onsubmit="event.preventDefault();ask(this.q.value);this.q.value=''"><button class="btn sm ghost" title="Dikto me zë (sq-AL)" onclick="micAsk(this.form)">🎤</button><input name="q" placeholder="Shkruaj pyetjen shqip…" autocomplete="off"><button class="btn primary">Pyet</button></form>${vbar}</div>
+    <div class="mini muted" style="margin:2px 0 6px">Pyet me shkrim ose me zë — të njëjtat fjalë që kupton te flluska në cep.</div>
+    <form class="ask" onsubmit="event.preventDefault();ask(this.q.value);this.q.value=''"><button class="btn sm ghost" title="Dikto me zë (sq-AL) — ose hap dritaren e zërit" onclick="micAsk(this.form)">🎤 Dikto</button><input name="q" placeholder="Shkruaj pyetjen shqip…" autocomplete="off"><button class="btn primary">Pyet</button></form>${vbar}</div>
   </div>
-    <div class="card"><h3>Eksporte &amp; dërgesa sipas aktivitetit <span class="sub">Excel · PDF · printim · WhatsApp — gjithçka mbi filtrat e aktivitetit</span></h3>${vWaAct()}</div></div>`;
+    <div class="card"><h3>Eksporte &amp; dërgesa sipas aktivitetit <span class="sub">Excel · PDF · printim · WhatsApp — gjithçka mbi filtrat e aktivitetit</span></h3>${vWaAct()}</div></div>
+    <div class="mini muted" style="margin-top:10px">Dritarja e zërimit (VAD + ndërprerje + ASR serveri) mount-ohet këtu — e njëjta bisedë, jo asistent tjetër.</div>
+    <div id="ntkHost" class="ntk-host"></div>`;
 }
-function ask(q){
-  q=(q||'').trim();if(!q)return;
-  const key=S.activityId==='all'?(S.companyId==='all'?'group':S.companyId):S.activityId;
-  S.chat[key]=S.chat[key]||[];S.chat[key].push({r:'u',t:q});S.chat[key].push({r:'a',t:answerEx(q),s:sayFor(q)});if(S.chat[key].length>40)S.chat[key].splice(0,2);save();render();voiceAfter(chatKey());
-}
+function ask(q){ return ninaAsk(q) }
 function answer(qRaw){
   const q=qRaw.toLowerCase();const cons=S.companyId==='all';
   let month=q.includes('shtator')?'2026-09':q.includes('tetor')?'2026-10':'2026-11';
@@ -8008,6 +8069,14 @@ const NTK_W = [
   'registerProcessor("nina-vad", NinaVad);'
 ].join('\n');
 const NTK_CSS = [
+  '.ntk-host{min-height:420px}',
+  '#ninaTalk[data-inline="1"]{position:static;right:auto;bottom:auto;margin:0;max-width:none;width:100%;box-shadow:none;border:1px solid rgba(255,255,255,.10)}',
+  '#ninaTalk[data-inline="1"] .ntk-panel{max-height:none;height:100%}',
+  '.ntk-hist .nina-row{margin:5px 0}',
+  '.ntk-hist .nina-bub{font-size:11.6px;padding:7px 9px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:10px;color:#dfeae7;line-height:1.42}',
+  '.ntk-hist .nina-row.me .nina-bub{background:rgba(40,211,165,.10);border-color:rgba(40,211,165,.24)}',
+  '.ntk-hist .nina-mini{margin-top:5px;display:flex;gap:4px;flex-wrap:wrap}',
+  '.ntk-hist .nina-mini button{font-size:9.8px;padding:3px 6px;border-radius:7px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#cfe1de;cursor:pointer}',
   '#ninaTalk{position:fixed;left:16px;bottom:16px;z-index:9997;width:min(376px,calc(100vw - 26px));display:grid;gap:7px;padding:13px 14px;border-radius:18px;',
   'background:linear-gradient(170deg,rgba(9,38,40,.97),rgba(4,20,26,.985));border:1px solid rgba(40,211,165,.3);box-shadow:0 24px 66px rgba(0,0,0,.5);color:#eef6f3;font-size:13.5px}',
   '#ninaTalk[hidden]{display:none}',
@@ -8044,7 +8113,7 @@ const NTK = { on: false, mode: 'off', ac: null, stream: null, node: null, src: n
   noise: 0.004, loud: 0, silent: 0, thr: 0.012, started: 0, lastFinal: 0, seg: '', fin: '', gen: 0, speaking: false,
   turns: 0, barges: 0, words: 0, wakeMiss: 0, asr: 'none', mic: 'none', llm: 'off', handsfree: true, armed: 0,
   wake: /\b(?:nina|ninë|ninae|dina|mina|lina|ninja|kina)\b/i, tail: 700, cap: null, err: '', abort: null, ctx: [], t: 0 };
-function ntkSt() { return window.__ninaTalk || (window.__ninaTalk = { state: 'off', mode: 'off', asr: 'none', mic: 'none', llm: 'off', worklet: false, turns: 0, barges: 0, words: 0, wakeMiss: 0, rms: 0, thr: 0, last: null, err: null, peers: 0, go: null, lastSay: '' }) }
+function ntkSt() { return window.__ninaTalk || (window.__ninaTalk = { state: 'off', mode: 'off', asr: 'none', mic: 'none', llm: 'off', worklet: false, turns: 0, barges: 0, words: 0, wakeMiss: 0, rms: 0, thr: 0, last: null, err: null, peers: 0, go: null, lastSay: '', voice: 'off', tts: 'browser', asrWhy: '', voiceErr: '' }) }
 function ntkSet(d, k, v) { try { if (d && d.setAttribute) d.setAttribute(k, String(v)) } catch (e) { } }
 function ntkUi(t, st) {
   const d = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('ninaTalk') : null;
@@ -8084,7 +8153,8 @@ function ntkHtml() {
     '<div class="ntk-lvl"><i id="ntkLvl"></i></div>' +
     '<div class="ntk-st" id="ntkSt" role="status" aria-live="polite">Gati</div>' +
     '<div class="ntk-tx" id="ntkTx" data-empty="1">Transkripti do të shfaqet këtu…</div>' +
-    '<div class="ntk-hist" id="ntkHist"></div>' +
+    '<div class="ntk-hist" id="ntkHist" role="log" aria-live="polite"></div>' +
+    '<div class="ntk-hist-hint mini muted">Biseda e njëjtë me flluskën në cep — flet, shkruan ose lexon nga këtu.</div>' +
     '<form class="ntk-in" id="ntkForm"><input id="ntkIn" name="t" placeholder="…ose shkruaj dhe shtyp Enter" autocomplete="off"><button type="submit">→</button></form>' +
     '<div class="ntk-bar"><button type="button" id="ntkPush">🎙 Flis</button><button type="button" id="ntkHF" aria-pressed="true">Fjalë-çelës</button><button type="button" id="ntkStop">Ndalo zërin</button></div>' +
     '<div class="ntk-foot" id="ntkFoot">VAD · ASR · truri: —</div></div>';
@@ -8124,6 +8194,8 @@ function ntkTx(t, empty) {
   b.textContent = t && String(t).trim() ? String(t) : 'Transkripti do të shfaqet këtu…';
   ntkSet(b, 'data-empty', t && String(t).trim() ? '0' : '1');
 }
+/** pas përgjigjes: fija e dok-ut rifreskohet (e njëjta burim me flluskën) */
+function ntkSyncThread() { try { ntkPaintHist() } catch (e) { } }
 function ntkPush(who, text) {
   const h = document.getElementById('ntkHist'); if (!h || !h.appendChild) return;
   const d = document.createElement('div');
@@ -8196,6 +8268,12 @@ function ntkSrNew() {
   r.onerror = (ev) => {
     const n = String((ev && ev.error) || ''); NTK.err = 'asr:' + n.slice(0, 34);
     if (n === 'not-allowed' || n === 'service-not-allowed' || n === 'audio-capture') { NTK.asr = 'denied'; ntkSrStop(true) }
+    if (n === 'language-not-supported' || (n === 'unknown' && (NTK.asrTries | 0) < 2)) {
+      // Chrome/Edge s'e njohin shqipen (`sq-AL` → language-not-supported, i matur):
+      // mos hesht — kal'o te ASR-ja e serverit dhe trego arsyen në fund të dritares
+      NTK.asrTries = (NTK.asrTries | 0) + 1; ntkSrStop(true); ntkServerAsrOn('browser:pa-shqip');
+      if (NTK.on) ntkRecStart();
+    }
     ntkFoot();
   };
   r.onend = () => {
@@ -8216,6 +8294,7 @@ function ntkSrStop(hard) {
 }
 /* ── gjendjet ──────────────────────────────────────────────────────────────────── */
 function ntkBegin(from) {
+  if (NTK.asr === 'server') ntkRecStart();
   if (!NTK.on) return 'off';
   NTK.mode = 'listen'; NTK.loud = 0; NTK.silent = 0; NTK.started = Date.now(); NTK.lastFinal = Date.now();
   NTK.fin = ''; NTK.seg = '';
@@ -8231,6 +8310,7 @@ function ntkEnd() {
   const raw = String(NTK.seg || '').trim();
   const txt = raw.replace(NTK.wake, '').replace(/^[\s,.:;!?-]+/, '').trim();
   ntkSrStop();
+  if (NTK.asr === 'server' && NTK.recOn) { ntkRecStopAsk(); return 'server'; }
   const d = document.getElementById('ninaTalk'); if (d) ntkSet(d, 'data-state', 'think');
   if (!txt) {
     ntkArm(NTK.handsfree ? 'idle' : 'ready');
@@ -8314,9 +8394,9 @@ async function ntkAsk(text) {
   st.last = { at: new Date().toISOString(), q: String(text).slice(0, 90), say: String(say).slice(0, 200), via, action: action ? (action.intent || null) : null };
   ntkPush('a', say);
   ntkSay(say);
+  ntkSyncThread();
   return say;
-}
-/** Urdhra vendase (pa model gjuhe): «shko» → pamja që Nina propozoi, «jo», «përsërit», «ndalo». */
+}/** Urdhra vendase (pa model gjuhe): «shko» → pamja që Nina propozoi, «jo», «përsërit», «ndalo». */
 function ntkCmd(text) {
   const n = String(text == null ? '' : text).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (!n) return null;
@@ -8350,12 +8430,15 @@ function ntkSay(text) {
     ntkUi('Ky pajisje s\u2019ka lexues zëri — teksti mbetet këtu');
     return { state: 'unsupported' }
   }
+  if (NTK.tts === 'server' && typeof fetch === 'function') { ntkTtsServer(t); return { state: 'server', chars: t.length } }
   NTK.speaking = true; NTK.mode = 'speak'; NTK.gen++;
   const g = NTK.gen;
   ntkSrStop(true);
   ntkUi('Flet Nina… (fol për ta ndalur)', 'speak');
   ntkSet(document.getElementById('ntkHist'), 'aria-live', 'polite');
   const c = (typeof voiceCfg === 'function') ? voiceCfg() : { rate: 1.08, pitch: 1, vol: 1 };
+  let zv = null;
+  try { if (typeof ttsPick === 'function' && typeof ttsVoices === 'function') zv = ttsPick(ttsVoices(), (c && c.uri) || 'sq') || null } catch (e) { zv = null }
   try { speechSynthesis.cancel() } catch (e) { }
   let u;
   try { u = new SpeechSynthesisUtterance(t) } catch (e) { NTK.speaking = false; return { state: 'error' } }
@@ -8385,7 +8468,197 @@ function ntkSendText(t) {
   return 'sent';
 }
 /* ── jetët: start / stop / toggle ─────────────────────────────────────────────── */
+/* ══════════════════════════════════════════════════════════════════════════════
+   NJË ASISTENT (raundi 3): një truri, një sipërfaqe, një zë.
+   ─ ninaThink()  → pyet `nina-talk` (Edge Function, nën JWT → të dhëna reale me RLS);
+                    pa cloud/rrjet bie te `answerEx` (gjendja e faqes). Asnjë UI nuk
+                    llogarit vetë numra — flluska, pamja «assist» dhe mikrofoni
+                    thërrasin të njëjtën funksion.
+   ─ ntkInline()  → dok-u i zërit (#ninaTalk) është i vetmi panel; në «assist»
+                    mount-ohet brenda faqes (host #ntkHost), kudo tjetër në cep.
+   ─ nina-voice   → veshë të vërtetë kur shfletuesit s'i ka: Chrome/Edge hidhnin
+                    `language-not-supported` për `sq-AL` (0 transkrite, të matur),
+                    prandaj audioni dërgohet te funksioni `nina-voice` (op:'asr'),
+                    dhe goja te (op:'tts'). Pa sekretet: 503 → kthehemi te teksti,
+                    me arsye të thënë, jo me heshtje.
+   ══════════════════════════════════════════════════════════════════════════════ */
+async function ninaTalkFetch(path, payload, timeoutMs) {
+  const c = (typeof sbCfg === 'function') ? sbCfg() : null;
+  if (!c || !c.url) return { error: 'pa cloud', status: 0 };
+  let tok = window.__sbToken || c.anonKey;
+  try {
+    const cl = (typeof sbCli === 'function') ? await sbCli() : null;
+    const ss = cl && cl.auth && cl.auth.getSession ? (await cl.auth.getSession()).data.session : null;
+    if (ss && ss.access_token) { tok = ss.access_token; window.__sbToken = tok }
+  } catch (e) { }
+  const ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+  const tm = (typeof setTimeout === 'function') ? setTimeout(() => { try { ctrl && ctrl.abort() } catch (e) { } }, timeoutMs || 15000) : null;
+  try {
+    const r = await fetch(c.url + '/functions/v1/' + path, {
+      method: 'POST', signal: ctrl ? ctrl.signal : undefined,
+      headers: { 'content-type': 'application/json', apikey: c.anonKey, authorization: 'Bearer ' + tok },
+      body: JSON.stringify(payload),
+    });
+    const ct = String(r.headers && r.headers.get ? (r.headers.get('content-type') || '') : '');
+    if (ct.indexOf('audio') === 0) return { ok: true, blob: await r.blob(), status: r.status };
+    const j = await r.json().catch(() => ({}));
+    return { ok: !!r.ok, status: r.status, j: j || {}, error: String((j && (j.error || j.detail)) || (r.ok ? '' : 'HTTP ' + r.status)).slice(0, 160) };
+  } catch (e) {
+    return { ok: false, status: 0, error: String((e && e.message) || e).slice(0, 90) };
+  } finally { if (tm) clearTimeout(tm) }
+}
+/** truri i vetëm: porta e funksionit → (rezervë) llogaritja lokale */
+async function ninaThink(q, opt) {
+  const o = opt || {};
+  const raw = String(q == null ? '' : q).trim();
+  if (!raw) return { say: '', html: '', via: 'bosh', action: null };
+  let say = '', html = '', via = 'lokal', action = null;
+  if (!o.offline) {
+    const res = await ninaTalkFetch(SB_FN_TALK, {
+      lang: (typeof NINA !== 'undefined' && NINA.lang) || 'sq',
+      company_id: (typeof S !== 'undefined' && S.companyId !== 'all') ? S.companyId : undefined,
+      messages: [{ role: 'user', content: raw.slice(0, 900) }],
+    }, 20000);
+    if (res.ok && res.j && res.j.say) {
+      say = String(res.j.say); action = res.j.action || null;
+      via = (res.j.meta && res.j.meta.via) || 'nina-talk';
+    } else if (res.status === 401) { via = 'pa-sesion'; }
+    else if (res.status) { via = 'portahumb'; say = ''; }
+  }
+  if (!say) {
+    try { if (typeof answerEx === 'function') html = String(answerEx(raw) || '') } catch (e) { html = '' }
+    try { if (typeof sayFor === 'function') say = String(sayFor(raw) || '') } catch (e) { say = '' }
+    via = via === 'lokal' ? 'lokal:answerEx' : via;
+  }
+  // propozim, jo urdhër (Diella): pamja ofrohet, lëviz vetëm me «shko»
+  if (action && action.route && typeof VIEWS !== 'undefined' && VIEWS.some((x) => x.id === action.route)) {
+    const st = ntkSt(); st.go = String(action.route);
+    if (say && say.length < 700) say += ' Thuaj «shko» për ta hapur, ose «jo» për të qëndruar këtu.';
+  }
+  return { say: say, html: html, action: action, via: via };
+}
+/** dok-u i zërit si i vetmi panel: brenda faqes «assist», përndryshe në cep */
+function ntkInline() {
+  // shtresa e zërit deklarohet më poshtë në skedar: në render-in e parë (gjatë init)
+  // `NTK` është ende në TDZ → mos prek; montohet sapo shtresa të ketë ekzekutuar
+  if (!window.__ntkReady) return 'pending';
+  if (typeof document === 'undefined' || !document.getElementById) return 'nodom';
+  const host = document.getElementById('ntkHost');
+  if (!host) {
+    const d = document.getElementById('ninaTalk');
+    if (d && d.parentNode === document.body) { ntkSet(d, 'data-inline', '0'); return 'corner' }
+    return 'nohost';
+  }
+  if (!document.getElementById('ninaTalk') && typeof ntkEnsure === 'function') ntkEnsure();
+  const d = document.getElementById('ninaTalk');
+  if (!d) return 'nodock';
+  if (d.parentNode !== host) { try { host.appendChild(d) } catch (e) { return 'err' } }
+  ntkSet(d, 'data-inline', '1');
+  try { ninaTalkToggle(true) } catch (e) { }
+  return 'inline';
+}
+function ntkServerAsrOn(reason) {
+  NTK.asr = 'server'; NTK.asrWhy = String(reason || '');
+  const st = ntkSt(); st.asr = 'server'; st.asrWhy = NTK.asrWhy;
+  ntkFoot();
+  return 'server';
+}
+function ntkRecStart() {
+  if (!NTK.stream || typeof MediaRecorder === 'undefined') return 'norec';
+  if (NTK.recOn && NTK.rec2) return 'on';
+  try {
+    NTK.chunks = [];
+    NTK.rec2 = new MediaRecorder(NTK.stream, { mimeType: 'audio/webm' });
+    NTK.rec2.ondataavailable = (ev) => { if (ev && ev.data && ev.data.size) NTK.chunks.push(ev.data) };
+    NTK.rec2.start(); NTK.recOn = true; return 'recording';
+  } catch (e) { NTK.asr = 'server:gabim'; return 'err:' + String((e && e.message) || e).slice(0, 40) }
+}
+/** ndalon regjistrimin → `nina-voice` op:asr → tekstin e dërgon te i njëjti truri */
+async function ntkRecStopAsk() {
+  const rec = NTK.rec2; NTK.recOn = false;
+  if (!rec) return { state: 'idle' };
+  const blob = await new Promise((res) => {
+    rec.onstop = () => { try { res(new Blob(NTK.chunks || [], { type: 'audio/webm' })) } catch (e) { res(null) } };
+    try { rec.stop() } catch (e) { res(null) }
+    NTK.rec2 = null; NTK.chunks = [];
+  });
+  if (!blob || !blob.size) { ntkArm(NTK.handsfree ? 'idle' : 'ready'); ntkUi('S\u2019kaptim asgjë — dëgjoj përsëri'); return { state: 'empty' } }
+  const b64 = await new Promise((res) => {
+    try {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result).split(',')[1] || '');
+      fr.onerror = () => res('');
+      fr.readAsDataURL(blob);
+    } catch (e) { res('') }
+  });
+  if (!b64) { ntkArm('ready'); return { state: 'noread' } }
+  ntkUi('Po e dëgjoj (server)…');
+  const r = await ninaTalkFetch('nina-voice', { op: 'asr', audio: b64, mime: 'audio/webm', lang: 'sq' }, 45000);
+  if (r.ok && r.j && r.j.text) {
+    const txt = String(r.j.text).trim();
+    const st = ntkSt(); st.turns = (st.turns | 0) + 1; NTK.turns = st.turns;
+    ntkPush('u', txt); ntkTx(txt);
+    if (NTK.handsfree) ntkSrStart();
+    if (!txt) { ntkArm(NTK.handsfree ? 'idle' : 'ready'); return { state: 'empty' } }
+    await ntkAsk(txt);
+    return { state: 'asked', text: txt, ms: (r.j.ms | 0) };
+  }
+  const st = ntkSt();
+  st.voiceErr = r.status === 503 ? 'sekretet e ofruesit s\u2019janë dhënë' : (r.error || 'HTTP ' + r.status);
+  ntkUi('ASR-ja e serverit s\u2019ka çelës — shkruaj, ose set LLM_API_KEY/LLM_API_URL');
+  ntkArm(NTK.handsfree ? 'idle' : 'ready');
+  ntkFoot();
+  return { state: 'asr-fail', status: r.status, error: st.voiceErr };
+}
+/** goja e serverit (zë i mirë shqip); dështon → kthehet te speechSynthesis */
+async function ntkTtsServer(t) {
+  NTK.speaking = true; NTK.mode = 'speak'; const g = ++NTK.gen;
+  ntkSrStop(true);
+  ntkUi('Flet Nina… (fol për ta ndalur)', 'speak');
+  const r = await ninaTalkFetch('nina-voice', { op: 'tts', text: t.slice(0, 900), format: 'mp3' }, 30000);
+  if (!r.ok || !r.blob || typeof Audio !== 'function') {
+    NTK.tts = 'browser'; const st = ntkSt(); st.tts = 'browser'; ntkFoot();
+    try { speechSynthesis.cancel() } catch (e) { }
+    ntkSay(t);
+    return { state: 'fallback' };
+  }
+  const url = URL.createObjectURL(r.blob);
+  const a = new Audio(url);
+  const st = ntkSt();
+  st.tts = 'server'; st.ttsMs = (st.ttsMs | 0) + 1;
+  const done = () => {
+    try { URL.revokeObjectURL(url) } catch (e) { }
+    if (g !== NTK.gen) return 'stale';
+    NTK.speaking = false;
+    ntkArm(NTK.handsfree ? 'idle' : 'ready');
+    ntkUi(NTK.handsfree ? 'Të dëgjoj' : 'Gati');
+    if (NTK.handsfree) ntkSrStart();
+    return 'done';
+  };
+  a.onended = () => done(); a.onerror = () => done();
+  try { await a.play() } catch (e) { return done() }
+  return { state: 'server', bytes: (r.blob && r.blob.size) | 0 };
+}
+/** një herë në nisje: a i ka shfletuesit ASR për shqipen? a ka serveri çelës? */
+async function ntkVoicesProbe() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return 'nowin';
+  if (NTK.voiceProbed) return ntkSt().voice || 'gati';
+  const cfg = (typeof sbCfg === 'function') ? (sbCfg() || {}) : {};
+  if (!cfg.url || !cfg.anonKey) return 'pa-portë';
+  NTK.voiceProbed = true;
+  const st = ntkSt();
+  const r = await ninaTalkFetch('nina-voice', { op: 'asr', audio: 'AA' }, 8000);
+  if (r.status === 503) { st.voice = 'pa-çelës'; NTK.serverAsr = false; NTK.tts = 'browser' }
+  else if (r.ok || r.status === 400 || r.status === 413) { st.voice = 'gati'; NTK.serverAsr = true; NTK.tts = 'server' }
+  else { st.voice = 'gabim-' + r.status; NTK.serverAsr = false; NTK.tts = 'browser' }
+  st.voiceErr = String(r.error || '').slice(0, 120);
+  if (NTK.serverAsr && NTK.asr !== 'continuous') ntkServerAsrOn('prova:' + st.voice);
+  ntkFoot();
+  return st.voice;
+}
+
 async function ninaTalkStart(opt) {
+  try { ntkVoicesProbe() } catch (e) { }
   const o = opt || {}, st = ntkSt();
   const d = ntkEnsure(); if (!d) return { state: 'nodom' };
   if (NTK.on) { d.hidden = false; if (o.handsfree != null) NTK.handsfree = !!o.handsfree; ntkArm('idle'); ntkFoot(); return { state: 'already', handsfree: NTK.handsfree } }
@@ -8512,6 +8785,7 @@ if (typeof window !== 'undefined') {
 try { ninaMount() } catch (e) { }
 try { ntkEnsure(); ntkFoot() } catch (e) { }
 try { window.__ninaTalk = Object.assign(ntkSt(), { cmd: ntkCmd }) } catch (e) { }
+window.__ntkReady = true; try { if (typeof S !== 'undefined' && S.view === 'assist' && typeof ntkInline === 'function') ntkInline() } catch (e) { }
 </script>
 </body>
 </html>
