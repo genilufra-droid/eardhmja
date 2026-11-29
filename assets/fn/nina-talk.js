@@ -575,19 +575,34 @@ async function handle(req) {
     //    udhëzimin (katalog) edhe të dhënën (27 rreshta çmimesh) — dhe të dhëna fiton.
     //    Udhëzimi mbetet rrjedha e fundit: pyetje si «mbyll arkën nesër» s'kanë plan,
     //    por kanë tekst të mirë në katalog.
+    /* Pyetje MATËSE: kërkon numër, jo udhëzim. Parregullsia e rendit (plani lokal para
+       katalogut) vlen vetëm për këto — përndryshe «si e mbyll arkën mbrëma» do merte
+       ç'kthen SELECT-i (p.sh. xeha e ditës) në vend të udhëzimit që kërkon klienti.
+       Fjalët e para të pyetjes, pa diakritike të nevojshme: 'sa', 'cilat', 'gjendja',
+       'top', 'xeha', 'vlera', 'numri', 'kimë'. Pjesa dytë kap trajtat e mesit
+       («sa para ka në arkë», «a e dimë sa…») — «mbrëma»/«mbeta» s'gjabohen se kufijtë
+       e fjalës kërkohen me \b. */
+    function isMeasureAsk(q) {
+        const t = String(q || '').toLowerCase().trim();
+        return /^(sa|sat|cila|cili|cilat|cilin|gjendja|gjendjem|top|lista|listat|xeha|xeh|mbshtjellja|vlera|numri|numrat|shifra|shifrat|fitimi|marzhi|kontr|faturen|faturat|artikujt|artikujt|kush\ska|s'ka)\b/.test(t)
+            || /\b(sa|vlera|totali|gjendja|numri|më\s+e\s+vonuara|sa\s+ka|kushton|kushtojn\s?t\b|ish\s?t)\b/.test(t);
+    }
     // 3) pa model: pyetjet që plani lokal i assistant-sql i mbulon
     if (!say && !cfg) {
         {
             // pyetja dërgohet siç është: planin e zgjedh `assistant-sql` (rrënjë + muaj + top-N),
             // që të mos mbahen dy lista pyetjesh të mbështetura (një te porta, tjetër te truri)
             const q = intent ? intent.id : 'pyetje-e-lirshme';
+            /* kur klienti kërkon numër (ose kur katalogu nuk ka asgjë për të thënë), e dhëna
+               e planit lokal i paraprihet udhëzimit; përndryshe udhëzimi është përgjigja */
+            const preferData = isMeasureAsk(last) || !(intent && intent.help);
             local = await localAnswer(url, key, last, companyId);
             const told = local && Array.isArray(local.rows) ? narrate(local.rows) : '';
-            if (local && typeof local.say === 'string' && local.say) {
+            if (preferData && local && typeof local.say === 'string' && local.say) {
                 say = local.say;
                 via = 'lokal:' + q;
             }
-            else if (told) {
+            else if (preferData && told) {
                 // pa model gjuhe: `assistant-sql` kthen rreshtat por jo fjalinë — rrëfimin e bëjmë këtu
                 const n = num(local && local.count);
                 say = told + (n > 3 ? ' — gjithsej ' + n + ' rreshta.' : '');
