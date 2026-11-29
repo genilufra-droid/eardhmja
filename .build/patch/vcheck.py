@@ -21,4 +21,8 @@ print('── nina-voice (i sapo-deployuar, v1) ──')
 go('GET', 'nina-voice', None, None, 405)
 go('POST', 'nina-voice', {'op': 'asr', 'audio': 'AAAA'}, None, 401)
 go('POST', 'nina-voice', {'op': 'asr', 'audio': 'AAAA'}, tok, 503)
-go('POST', 'nina-voice', {'op': 'pa-sens'}, tok, 400)
+code, txt = go('POST', 'nina-voice', {'op': 'pa-sens'}, tok, 503)
+# provingimi që artefakti i RI (nga repo-ja) është ai që u nis: hint-i flet për Groq/Gemini
+print('%s hint emron ofruesit e rinj (Groq + Gemini) → versioni i deges 1315f59' %
+      ('✓' if 'Groq' in txt and 'Gemini' in txt else '✗'))
+code, txt = go('GET', 'nina-talk', None, None, 405)

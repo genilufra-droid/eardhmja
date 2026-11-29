@@ -2048,3 +2048,59 @@ botuar qëndron te `351d487e18eb` (717 684 B, 8/9 simbolet e reja = 0) — pra �
 s'ekziston në sandbox (përjashtohet nga snapshot-i sepse mban kredenciale), prandaj
 shtytja kërkon URL-në e plotë njëherëshe; tokeni s'u ruajt kurrë në disk (u verifikua me
 `grep -rl "ghp_…"` → asnjë skedar).
+## 64 · 2026-11-29 — shtytja, Pages dhe pin-i i artefakteve: 5/5 funksione nga depoja
+
+Tokeni i dytë ishte i llogarisë së duhur (`genilufra-droid`) — i pari (`lalacompany-dev`)
+kishte vetëm `pull`: 403. Shtytja: `d7abd71..1315f59 main -> main`; API konfirmon
+`main = 1315f595f06472a5f6fd244e4b3b0c3f7309a36d` == `git rev-parse HEAD`. Tokenet
+s'u shkruan kurrë në disk (`grep -rl "ghp_"` → asnjë skedar; `.git/config` s'ekziston
+në sandbox, prandaj URL-ja me token i kalua si argument i një `git push`-i të vetëm).
+
+**Faqja u botua vetë** (Pages, dega `main`): pas 36 s→ `HTTP 200` me
+`sha256 823a71ef2ef1` · 733 938 bait — **identike me `index.html` të degës**. Para këtij
+momenti ajo ishte `351d487e18eb` / 717 684 B (pre-fiksimi).
+
+**Pin-i i artefakteve** — `python3 .build/deploy-fn.py <SHA>` printon wrapperin 21-rreshtësh
+për ç'do funksion; paraprakisht u krahasuan hash-at CDN ↔ lokal, të 5:ët të njëjtë:
+
+| artefakt | sha256[:12] CDN @1315f59 = lokal | masa |
+|---|---|---|
+| ocr-extract | `00656e18cf8d` | 45 513 B |
+| sync-cis | `5936b2379f3b` | 40 757 B |
+| assistant-sql | `a7d7a6736125` | 41 136 B |
+| nina-talk | `af5c9fd096e7` | 36 020 B |
+| nina-voice | `1dae2bc8e848` | 29 302 B |
+
+Deploy (vetëm `body` + `verify_jwt`, vlerat e pamenduara mbetën ashtu): `nina-talk` **v10**
+(`verify_jwt:true`), `assistant-sql` **v11** (`false`), `nina-voice` **v2** (`true`).
+`ocr-extract`/`sync-cis` **s'u ritrizhdhan** — pin-i i vjetër (`adcc4e1b`) shërbente
+pikërisht të njëjtët baitë, pra nuk kishte asnjë devijim për të korrigjuar (e matur me
+hash, jo me hamendësim). Kjo heq ç'kishim mbetur borxh në ## 63: trupat live janë tani
+kopje e saktë e deges, jo tekste të shkruar me dorë.
+
+### Matjet pas pin-it (të gjitha mbi URL-në live)
+
+```
+.build/nina-probe.py                       21/21  (porta e zërit: kontrata + routingu)
+.build/patch/vcheck.py                     nina-voice v2: 405 · 401 · 503+hint, dhe hint-i
+                                           emron Groq/Gemini → provë që artefakti i RI është
+                                           ai që u nis (jo versioni 503 i mëparshmi)
+.build/patch/acheck.py                     assistant-sql v11: 18 plane, 4/5 pyetje me
+                                           rreshta realë (`sa kushton farë domate` → 27 rreshta,
+                                           `cmimi_mesatar` 166,21 · `marzhi` 12 297,09)
+forma për arkë (5 pyetje)                  0 nga 5 në 400 — plani `day_date` është fikur
+                                           (rows=0 sepse `cash_days` është bosh, s'është gabim)
+.build/live-probe.py --login …             15/15 mbi faqen e publikuar · 0 gabime faqeje
+.build/patch/live_census.py                një sipërfaqe: #ntkHost 1 · .nina-fab 1 ·
+                                           panele të dukshme 0 · msgs 8 = hist 8 · chips 0
+node tests/proto-test.mjs                  634/634
+```
+
+Përvojë e gjallë (e regjistruar nga browseri, jo nga kujtesa):
+`përshëndetje` → përshëndetje me kontekst llogarie; `cilat fatura nuk janë paguar` →
+«Grupi (konsoliduar): 26 fatura shitjeje…»; propozimi i pamjes + «shko»/«jo» punojnë;
+`voice: text-only` me `asr: none` — Chromium pa mikrofon, dhe mungesa e çelësave
+të ofruesit (ç'tregon `nina-voice` me 503). Kufiri mbetet i njëjtë, tani i dokumentuar
+në kod: pa `LLM_API_KEY`/`LLM_API_URL`/`STT_MODEL` + `TTS_API_KEY`/`TTS_MODEL`/`TTS_VOICE`
+talk-to-talk s'ka si të bisedohet; kodi i të dy dialekteve (Groq multipart + Gemini
+`generateContent`→WAV) është live që nga v2.

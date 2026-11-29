@@ -582,7 +582,7 @@ migrimet gjenerohen nga `.build/supabase-extra.py` + `.build/mkappschema.py`.
    19 rregullat e automatizmit që tregu i paraqet. Payload-et reale të shkrimit
    (vlerat e `pendingType`/`confirmType`) mbeten të paspecifikuara: hyrja me
    kredencialet e dhënë u refuzua nga `auth-service` (400 `InvalidCredentials`).
-2. **Edge Functions janë të deployuara (3/3 aktive · e 4-ta `nina-talk` e përgatitur dhe e gjeneruar, pret `deploy-fn.py` pas shtytjes)** — `ocr-extract`, `sync-cis`, `assistant-sql`,
+2. **Edge Functions: 5/5 aktive, të pinjuar te SHA e deges** (## 64) — `ocr-extract`, `sync-cis`, `assistant-sql` (v11), `nina-talk` (v10), `nina-voice` (v2); trupi live == `assets/fn/<slug>.js` (hash të 5-të të njëjtë CDN↔lokal),
    të gjallë në `https://uqwcccvhihwzegntoikj.supabase.co/functions/v1/<slug>` (të matur 2026-11-28:
    `GET ocr-extract` → `405 {"error":"Vetëm POST (ngarkesë dokumenti)"}` · `POST` me `path` të
    gabuar → `400 path i papranuar…` (85 ms) · `POST sync-cis` pa Bearer → `401 Mungon Bearer` ·
@@ -635,7 +635,7 @@ migrimet gjenerohen nga `.build/supabase-extra.py` + `.build/mkappschema.py`.
    përfshirë `assets/fn/*.js` që lexon Edge runtime-i).
    **Tokeni GitHub që u përdor këtu duhet revokuar**
    (github.com/settings/tokens) — u ngjit dy herë në bisedë; asistenti nuk e ruan dot
-   (PSE VETËM PËR FAQE: Edge Functions deployohen pa token me connector-in, shih §4 dhe ## 63)
+   (PËRDORIMI I VËRTETË: vetëm `git push` për faqen — connector-i i Supabase i merr trupat pa token, §4/## 63; ## 64 tregon rastin kur tokeni është i llogarisë gabim: 403 me `push:false`, dhe si matet)
    (`/tmp/ghtok` u `shred`-ua, pa `credential.helper`), por historia e depos duhet kontrolluar
    nga ju pas revokimit.
 9. **Rrugëtimi i hyrjes është mbyllur me matje** (2026-11-28): 10 persona `@autopilot.al` u
