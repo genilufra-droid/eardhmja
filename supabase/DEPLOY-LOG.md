@@ -2469,3 +2469,55 @@ Sekretet e ofruesit për zërin e gjallë — `LLM_API_KEY`, `LLM_API_URL`, `STT
 `TTS_API_KEY`, `TTS_MODEL`, `TTS_VOICE` (6 kyçe). S'mund t'i shkruaj unë: vlerat vijnë nga
 përdoruesi; sapo të jepen, `create_secrets` + `vcheck.py` (pritet 200 + valë WAV në vend
 të 503). Asnjë kod s'ndryshon për to — `nina-voice` i lexon nga `Deno.env`.
+
+## 70 · 2026-11-26 — `nina-voice`: qepja e dytë e Gemini TTS (Interactions API) + hint i përditësuar
+
+Pyetja e operatorit: «nga i gjej këto vlera për `supabase secrets set`». Përgjigja u
+dokumentua te `README.md ## 4.1`, por pyetja zbuloi edhe një defekt real: hint-i yne
+(u shkrua në ## 68) urdhëronte `TTS_MODEL=gemini-2.5-flash-preview-tts`, dhe Google e
+shkëputi atë model më **2026-11-17** (9 ditë më parë); tabela e modeleve të
+mbështetur tani ka `gemini-3.8-flash-tts`, `gemini-3.8-flash-lite-tts`,
+`gemini-3.1-flash-tts-preview`, `gemini-2.5-pro-preview-tts`. Nëse ndjekje udhëzimin,
+`nina-voice` do të merrte 404/400 te `:generateContent` — Nina do të dëgjonte vetë
+silencin, pikërisht defekti që qepja `ttsKind` u ndërtua të parandalonte.
+
+### 70a · Ç'ndryshoi
+
+1. **`geminiModern(model)`** — emrat `gemini-3…9…` flasin «Interactions API»
+   (`POST <base>/v1beta/interactions` me `input[]` + `response_format` +
+   `generation_config.speech_config[]`); 2.5-ja mbetet te `:generateContent`
+   (`contents[]` + `responseModalities`) që klienti ekzistues të mos bjerë.
+2. **Trupi i ri**: `input:[{type:'user_input',content:[{type:'text',text,
+   annotations:[{type:'speech_metadata',style}]}]}` +
+   `response_format:{type:'audio',mime_type:'audio/l16',sample_rate:24000}` +
+   `speech_config:[{voice}]`. Stili i tonit **nuk** futet në `text` (3.x e lexon
+   verbatim), vjen nga `TTS_STYLE`; kërkohet PCM sepse koka WAV vendoset nga
+   `pcmToWav`, dhe `TTS_RAW=wav` e kalon paketimimin te ofruesi pa kokë të dyfishtë.
+3. **Parse i dyfishtë i përgjigjes**: `steps[].content[]` (`type:'audio'`, `data`
+   base64) te 3.x, `candidates[].content.parts[].inlineData` te 2.5 — të dyja
+   përfundojnë në të njëjtin `audio/wav` me `x-nina-tts: gemini:<model>:<voice>`.
+4. **Hint-i** tani emron vlerat e sakta dhe burimin e tyre (`console.groq.com/keys`,
+   `aistudio.google.com/apikey`), paralajmëron për shkëputjen e 2.5 dhe shënon se
+   shqipja («Tosk Albanian») ekziston vetëm te `gemini-3.8-flash-tts`, jo te Lite.
+
+### 70b · Matjet
+
+* `bundle-fn.py nina-voice` → `--tsc` **pastër** → `--emit`: `assets/fn/nina-voice.js`
+  **29 560 → 33 215 bait**.
+* `node tests/proto-test.mjs` → **644/644 · 0**. Testi `R2 ZË I JASHTËM` ka 4 raste të
+  reja dhe ekzekuton **artefaktin e shpërndarë** me ofrues të rremë:
+  3.8 → `/v1beta/interactions` (asnjë `:generateContent`, trupi pa fushat e dialektit
+  të vjetër, `x-goog-api-key` nga `TTS_API_KEY`, WAV 44+96 bait @ 24 kHz) ·
+  `TTS_RAW=wav` → kalim i pastër 96 bait · 2.5 → `:generateContent` + PCM→WAV (s'ndryshoi)
+  · Groq ASR → multipart `whisper-large-v3` + `language=sq` + prompt 224 karkë · pa
+  sekrete → 503 me hint që emron Groq + Gemini.
+* Ndërfaqja me faqen s'preket: e njëjta derë `POST {op:'tts'|'asr',…}`, i njëjti
+  `audio/wav`, `verify_jwt: true`, asnjë ruajtje audiou.
+
+### 70c · Ç'duhet nga operatori (vlerat, jo kodi)
+
+`LLM_API_KEY`/`LLM_API_URL`/`LLM_MODEL` (Groq) + `TTS_PROVIDER=gemini`/`TTS_API_KEY`/
+`TTS_MODEL=gemini-3.8-flash-tts`/`TTS_VOICE` (Google AI Studio) — tabela dhe rrugët e
+vendosjes te `README.md ## 4.1`. Me to në vend, `vcheck.py` pret 200 (TTS binar) në vend
+të 503; pa to, sjellja e sotme (503 + `speechSynthesis` i pajisjes) është sjellja e
+dokumentuar, jo defekt.
