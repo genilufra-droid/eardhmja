@@ -59,3 +59,6 @@ __pycache__/
 
 # Kopjet e raundit 2 (emër me pikë në krye që pages-sim të mos i numërojë; ashtu edhe pa git)
 .index.html.bak-r2
+
+# daljet e njëjta-të-rastringut të `deploy-fn.py` (rigenerohen: python3 .build/deploy-fn.py <SHA>)
+.build/.bodies.json
