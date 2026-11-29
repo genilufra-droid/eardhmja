@@ -2002,3 +2002,49 @@ Rreshtat live pas v9: `përshendetje` → përshëndetje reale · `cilat fatura 
   (Groq `whisper-large-v3` + Gemini TTS, si te «Axhenda Online») përputhet me këtë kontratë:
   më jap çelësat, i vendos me `create_secrets`.
 - Chromium i këtu: 0 rezultate për `sq-AL` në Web Speech API — matje, jo dyshim.
+### 63b · e njëjta ditë: dega e ofruesve të zërit (pa çelësa, por e provuar)
+
+`nina-voice` fliste vetëm dialektin OpenAI (`/audio/speech`). Ofruesi që zgjodhe
+(Groq për ASR + **Gemini TTS**) kërkon dy gjëra që s'kishin vend:
+
+- **Gemini TTS** thirret `POST <host>/v1beta/models/<model>:generateContent` me
+  `generationConfig.responseModalities:["AUDIO"]` + `speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName`,
+  kthen `inlineData` base64 **PCM 16-bit pa kokë** → shtohet `pcmToWav()` (RIFF/fmt/data,
+  24 kHz) që `Audio()` i shfletuesit të ketë ç'të luajë.
+- `x-goog-api-key` (jo `Bearer`) dhe `TTS_API_KEY i veçantë`: çelësi i Groq-it s'duhet
+  të niset kurrë te Google.
+- `ttsKind()` e zgjedh vetë: modeli `gemini-*` ose URL `googleapis.com` → dega Gemini;
+  `TTS_PROVIDER` e ç'aktivizon me dorë (vetëm ky dhe `verify_jwt` ndryshojnë në
+  `update_edge_function`, dhe trupi tjetër s'pranon asnjë fushë).
+- hint-i i 503 tani emron dy ofruesit (Groq: `LLM_API_URL=https://api.groq.com/openai/v1`
+  + `STT_MODEL=whisper-large-v3`; Gemini: `TTS_MODEL=gemini-2.5-flash-preview-tts`
+  + `TTS_VOICE=Kore`) — që `supabase secrets set` të jetë kopjo-ngjit.
+
+Prova e re `R2 ZË I JASHTËM` (`tests/proto-test.mjs`, **634/634**) e ekzekuton trupin e
+deployuar me ofrues të rremë dhe kërkon: 503+hint pa çelësa · multipart te Groq me
+`model=whisper-large-v3` + `language=sq` + prompt terminologjik · `/audio/speech` për
+OpenAI (`audio/mpeg`) · `:generateContent` për Gemini me `voiceName=Kore` → `audio/wav`
+me `RIFF/WAVE/fmt /data`, 24 000 Hz, 44+96 bait dhe PCM të kopjuar 1:1. Gjithashtu
+zbuloi kurthin e test-vetë: shim-i i faqes `globalThis.Blob = class {…}` (proto-test:77)
+e binte `FormData.append` — prova e zërit tani e zëvendëson me `Blob`-in e `node:buffer`.
+
+**Trupi i ri (29 302 B) s'u deployua në këtë raund:** sillet njëlloj me 503 derisa të
+vendosen çelësat, prandaj niset bashkë me to (një `update_edge_function`, pa dy herë
+zhurmë). `nina-voice` live mbetet v1.
+
+### 63c · shtytja u refuzua — e matur, jo e hamendësuar
+
+`git push` me tokenin e dhënë: `remote: Permission to genilufra-droid/eardhmja.git denied
+to lalacompany-dev` → **403**. API e po e njëjta: `permissions: {pull: true, push: false,
+admin: false}` për depón `genilufra-droid/eardhmja`, dhe `branches/main/protection` → 404
+(s'ka mbrojtje degë, prandaj 403 vjen nga roli, jo nga rregullat). Tokenet `ghp_` janë
+klasike dhe u binden roleve të bashkëpunëtorëve: duhet ose (a) token i accounts
+**genilufra-droid** me të drejtë `Contents: write`, ose (b) t'i jepet lalacompany-dev
+**Write** në Settings → Collaborators. Asnjëra nuk bëhet nga ana e kodit.
+
+Për pasojë: commit-i **1b32301** (raundi 63) + ky raund (63b) mbeten lokalë; faqja e
+botuar qëndron te `351d487e18eb` (717 684 B, 8/9 simbolet e reja = 0) — pra «amator» +
+«2 asistentë» duken ende aty, edhe pse porta e zërit sillet siç duhet. `.git/config`
+s'ekziston në sandbox (përjashtohet nga snapshot-i sepse mban kredenciale), prandaj
+shtytja kërkon URL-në e plotë njëherëshe; tokeni s'u ruajt kurrë në disk (u verifikua me
+`grep -rl "ghp_…"` → asnjë skedar).

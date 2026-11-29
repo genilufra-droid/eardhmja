@@ -36,6 +36,38 @@ const extOf = (mime: string): string =>
   (/wav|wave/i.test(mime) ? 'wav' : /ogg/i.test(mime) ? 'ogg' : /mp3|mpeg/i.test(mime) ? 'mp3' :
     /mp4|m4a/i.test(mime) ? 'm4a' : 'webm');
 
+/* ── dy dialekte TTS në një derë ───────────────────────────────────────────────────
+   Kontrata me faqen s'ndryshon (POST {op:'tts',text,voice,format,speed}), por ofruesit
+   flasin dy gjuhë:
+     · OpenAI dhe portat e përputhshme (Groq, Together, vLLM): `POST <base>/audio/speech`
+       → binar MP3.
+     · Google Gemini TTS: `POST <host>/v1beta/models/<model>:generateContent` me
+       `responseModalities:["AUDIO"]` → base64 **PCM i papërpunuar** (pa kokë WAV).
+   Udhëzuesi i operatorit (Axhenda Online) përdor të dytin — pa degën «gemini» këtu,
+   `TTS_MODEL=gemini-2.5-flash-preview-tts` do të binte në 404 te /audio/speech, dhe
+   Nina do të dëgjonte vetë silencin. Prandaj zbulimi bëhet nga emri i modelit/URL. */
+const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+type TtsKind = 'openai' | 'gemini';
+function ttsKind(url: string, model: string): TtsKind {
+  const p = (get('TTS_PROVIDER') || '').toLowerCase();
+  if (p === 'gemini' || p === 'google') return 'gemini';
+  if (p === 'openai' || p === 'groq' || p === 'azure') return 'openai';
+  return (/googleapis\.com|generativelanguage/i.test(url) || /^gemini[-.]/i.test(model)) ? 'gemini' : 'openai';
+}
+/** Kokë WAV 44-bajtëshe: Gemini kthen PCM 16-bit mono, shfletuesi lyp kontejner. */
+function pcmToWav(pcm: Uint8Array, rate: number, channels = 1): Uint8Array {
+  const out = new Uint8Array(44 + pcm.byteLength);
+  const dv = new DataView(out.buffer);
+  const tag = (off: number, t: string) => { for (let i = 0; i < 4; i++) out[off + i] = t.charCodeAt(i) };
+  tag(0, 'RIFF'); dv.setUint32(4, 36 + pcm.byteLength, true); tag(8, 'WAVE');
+  tag(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, channels, true);
+  dv.setUint32(24, rate, true); dv.setUint32(28, rate * channels * 2, true);
+  dv.setUint16(32, channels * 2, true); dv.setUint16(34, 16, true);
+  tag(36, 'data'); dv.setUint32(40, pcm.byteLength, true);
+  out.set(pcm, 44);
+  return out;
+}
+
 Deno.serve((req: Request) => withCors(req, async (r) => {
   if (r.method !== 'POST') return json({ error: 'vetëm POST (op: asr | tts)' }, 405);
   try { await authorize(r) } catch (e) {
@@ -50,7 +82,10 @@ Deno.serve((req: Request) => withCors(req, async (r) => {
     return json({
       ok: false,
       error: 'ASR/TTS s’është i konfiguruar: mungojnë LLM_API_KEY dhe LLM_API_URL (ose STT_API_URL/STT_API_KEY).',
-      hint: 'supabase secrets set LLM_API_KEY=… LLM_API_URL=https://…/v1 STT_MODEL=… TTS_MODEL=… TTS_VOICE=…',
+      hint: 'supabase secrets set LLM_API_KEY=… LLM_API_URL=https://…/v1 STT_MODEL=… TTS_MODEL=… TTS_VOICE=… '
+        + '(Groq për ASR: LLM_API_URL=https://api.groq.com/openai/v1 · STT_MODEL=whisper-large-v3; '
+        + 'për Gemini TTS: TTS_MODEL=gemini-2.5-flash-preview-tts · TTS_VOICE=Kore · TTS_API_URL=larg, '
+        + 'ose TTS_PROVIDER=gemini me TTS_API_KEY të veçantë)',
       fallback: op === 'asr' ? 'përdor fushën e tekstit (mikrofoni i shfletuesit s’e njeh shqipen)' : 'zëri i pajisjes (speechSynthesis) mbetet i vlefshëm',
     }, 503);
   }
@@ -83,12 +118,58 @@ Deno.serve((req: Request) => withCors(req, async (r) => {
   if (op === 'tts') {
     const text = String(body.text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
     if (!text) return json({ ok: false, error: 'teksti bosh' }, 400);
+    const model = get('TTS_MODEL') || 'tts-1';
+    const url = (get('TTS_API_URL') || base).replace(/\/+$/, '');
+    const kind = ttsKind(url, model);
+    const t0 = Date.now();
     try {
-      const res = await fetch((get('TTS_API_URL') || base).replace(/\/+$/, '') + '/audio/speech', {
+      if (kind === 'gemini') {
+        // `voice` nga faqja fiton mbi TTS_VOICE (klonimi/zoimi i zërit zgjidhet aty);
+        // Gemini i pranon emrat e paracaktuar: Kore, Puck, Charon, Fenrir, Zephyr, …
+        const voice = String(body.voice || get('TTS_VOICE') || 'Kore');
+        const endpoint = (url ? (/\/v1beta\/?$/.test(url) ? url.replace(/\/+$/, '') : url + '/v1beta') : GEMINI_BASE)
+          + '/models/' + encodeURIComponent(model) + ':generateContent';
+        const gkey = get('TTS_API_KEY') || key;
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': gkey },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text }] }],
+            generationConfig: { responseModalities: ['AUDIO'], temperature: 0.4 },
+            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
+          }),
+        });
+        const o = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+        if (!res.ok) {
+          const e = o.error as Record<string, unknown> | undefined;
+          return json({ ok: false, error: 'Gemini TTS ' + res.status + ': ' + String((e && e.message) || '').slice(0, 200) }, 502);
+        }
+        const cand = ((o.candidates as Array<Record<string, unknown>> | undefined) || [])[0];
+        const parts = (((cand?.content) as Record<string, unknown> | undefined)?.parts) as Array<Record<string, unknown>> || [];
+        const inline = parts.map((x) => x.inlineData as Record<string, unknown> | undefined).find((d) => d && d.data);
+        if (!inline) {
+          return json({ ok: false, error: 'Gemini TTS: pa audiokare (blocks=' + JSON.stringify((o.promptFeedback || o.blockReason || '')).slice(0, 120) + ')' }, 502);
+        }
+        const mime = String(inline.mimeType || 'audio/L16;codec=pcm;rate=24000');
+        const rate = Number((/rate=(\d+)/.exec(mime) || [0, '24000'])[1]) || 24000;
+        const raw = b64ToBytes(String(inline.data));
+        // `/wav` në `mime` do të thotë se ofruesi e paketoi vetë → dërgohet siç është.
+        const buf = /wav/i.test(mime) ? raw : pcmToWav(raw, rate);
+        return new Response(buf.buffer as ArrayBuffer, {
+          status: 200,
+          headers: {
+            'content-type': 'audio/wav', 'content-length': String(buf.byteLength),
+            'x-nina-tts': 'gemini:' + model + ':' + voice, 'x-nina-ms': String(Date.now() - t0),
+            'cache-control': 'no-store', 'access-control-allow-origin': '*',
+          },
+        });
+      }
+      const tkey = get('TTS_API_KEY') || key;
+      const res = await fetch(url + '/audio/speech', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tkey },
         body: JSON.stringify({
-          model: get('TTS_MODEL') || 'tts-1', voice: String(body.voice || get('TTS_VOICE') || 'alloy'),
+          model, voice: String(body.voice || get('TTS_VOICE') || 'alloy'),
           input: text, response_format: String(body.format || 'mp3'), speed: Number(body.speed || 1.05),
         }),
       });
@@ -103,6 +184,7 @@ Deno.serve((req: Request) => withCors(req, async (r) => {
         headers: {
           'content-type': fmt === 'wav' ? 'audio/wav' : 'audio/mpeg',
           'content-length': String(buf.byteLength),
+          'x-nina-tts': 'openai:' + model, 'x-nina-ms': String(Date.now() - t0),
           'cache-control': 'no-store',
           'access-control-allow-origin': '*',
         },

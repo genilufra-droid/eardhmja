@@ -5788,6 +5788,113 @@ await t('R2 PORTA E ZËRIT: artefakti ekzekutohet — propozim pamjeje vetëm ku
   }
 })
 
+await t('R2 ZË I JASHTËM: nina-voice i flet Groq-it dhe Gemini-të në dialektet e tyre', async () => {
+  // Ekzekutohet TRUPI I DEPLOYUAR (assets/fn/nina-voice.js) me ofrues të rremë: kjo
+  // provë mbulon rrugën që s'mund të matet pa çelësa të vërtetë (ASR/TTS e jashtme).
+  const src = fs.readFileSync(path.join(root, 'assets/fn/nina-voice.js'), 'utf8')
+  if (!/Deno\.serve\(/.test(src)) throw new Error('artefakti s’ka Deno.serve (ndryshoi forma)')
+  const calls = []
+  let handler = null
+  const pcm = new Uint8Array(96).fill(7)
+  const b64pcm = Buffer.from(pcm).toString('base64')
+  const mkEnv = (keys) => (k) => (keys[k] === undefined ? '' : keys[k])
+  const { Blob: RealBlob } = await import('node:buffer')
+  const run = async (keys, req) => {
+    // shim-i i faqes (`globalThis.Blob = class {…}` lart) e prish `FormData.append`:
+    // artefakti kërkon Blob-in e vërtetë, prandaj zëvendësohet vetëm brenda provës.
+    const FakeBlob = globalThis.Blob
+    globalThis.Blob = RealBlob
+    handler = null
+    globalThis.Deno = { env: { get: mkEnv(keys) }, serve: (h) => { handler = h } }
+    const tmp = path.join(root, '.build', '.nina-voice-unit-' + process.pid + '.mjs')
+    fs.writeFileSync(tmp, src)
+    const realFetch = globalThis.fetch
+    globalThis.fetch = async (u, init) => {
+      const url = String(u)
+      calls.push({ url, init })
+      if (url.indexOf('/auth/v1/user') >= 0)
+        return new Response(JSON.stringify({ id: 'u-1', email: 'demo@autopilot.al' }), { status: 200, headers: { 'content-type': 'application/json' } })
+      if (url.indexOf('/rest/v1/memberships') >= 0)
+        return new Response(JSON.stringify([{ company_id: 'c-1', role: 'owner' }]), { status: 200, headers: { 'content-type': 'application/json' } })
+      if (url.indexOf('/audio/transcriptions') >= 0)
+        return new Response(JSON.stringify({ text: 'sa fatura kam këtë muaj' }), { status: 200, headers: { 'content-type': 'application/json' } })
+      if (url.indexOf(':generateContent') >= 0)
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'audio/L16;codec=pcm;rate=24000', data: b64pcm } }] } }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+      if (url.indexOf('/audio/speech') >= 0)
+        return new Response(new Uint8Array([0xff, 0xfb, 0x90, 0x64, 1, 2, 3]), { status: 200, headers: { 'content-type': 'audio/mpeg' } })
+      return new Response(JSON.stringify({ error: 'rrugë e papritur: ' + url }), { status: 599, headers: { 'content-type': 'application/json' } })
+    }
+    try {
+      const mod = await import('file://' + tmp + '?v=' + Math.random())
+      void mod
+      return await handler(new Request('https://x/functions/v1/nina-voice', {
+        method: 'POST', headers: { authorization: 'Bearer ' + JWT_STUB, 'content-type': 'application/json' }, body: JSON.stringify(req),
+      }))
+    } finally {
+      globalThis.fetch = realFetch
+      globalThis.Blob = FakeBlob
+      try { fs.unlinkSync(tmp) } catch (e) { /* pa gjurmë */ }
+    }
+  }
+  // JWT i rremë me format të saktë (3 segmente): autorizimi i funksionit e kërkon formën,
+  // nënvizat e të cilit i lexon nga stub-i i `/auth/v1/user`.
+  const JWT_STUB = 'eyJhbGciOiJIUzI1NiJ9.' + Buffer.from(JSON.stringify({ sub: 'u-1', role: 'authenticated' })).toString('base64url') + '.sig'
+  // `authorize()` i _shared kërkon SUPABASE_SERVICE_ROLE_KEY (env() e detyron) — pa të,
+  // funksioni hedh 401 përpara se të arrijë te kontrolli i çelësave të ofruesit.
+  const SB = { SUPABASE_URL: 'https://stub.supabase.co', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'svc-stub' }
+  const NO = Object.assign({}, SB)
+  const groq = Object.assign({ LLM_API_KEY: 'gsk-stub', LLM_API_URL: 'https://api.groq.com/openai/v1', STT_MODEL: 'whisper-large-v3', TTS_MODEL: 'tts-1', TTS_VOICE: 'alloy' }, SB)
+  const gem = Object.assign({}, groq, { TTS_MODEL: 'gemini-2.5-flash-preview-tts', TTS_VOICE: 'Kore', TTS_API_KEY: 'gkey-stub' })
+  gem.LLM_API_URL = 'https://api.groq.com/openai/v1'
+
+  const a = await run(NO, { op: 'tts', text: 'përshëndetje' })
+  if (a.status !== 503) throw new Error('pa çelësa: ' + a.status + ' (prishej 503)')
+  const aj = await a.json()
+  if (!/Groq/.test(String(aj.hint)) || !/Gemini/.test(String(aj.hint))) throw new Error('hint-i s’emron ofruesit: ' + String(aj.hint).slice(0, 60))
+  if (!/speechSynthesis/.test(String(aj.fallback))) throw new Error('fallback-i s’emron zërin e pajisjes')
+
+  const b = await run(groq, { op: 'asr', audio: Buffer.from(new Uint8Array(400).fill(9)).toString('base64'), mime: 'audio/webm', lang: 'sq' })
+  if (b.status !== 200) throw new Error('ASR: ' + b.status + ' ' + (await b.text()).slice(0, 80))
+  const asrCall = calls.filter((c) => c.url.indexOf('/audio/transcriptions') >= 0).pop()
+  if (!asrCall) throw new Error('ASR s’shkon te /audio/transcriptions')
+  if (!/Bearer gsk-stub/.test(String(asrCall.init.headers.authorization))) throw new Error('ASR: pa Bearer të ofruesit')
+  const fd = asrCall.init.body
+  if (!fd || typeof fd.get !== 'function') throw new Error('ASR: trupi s’është FormData (Groq e pranon vetëm multipart)')
+  if (fd.get('model') !== 'whisper-large-v3') throw new Error('ASR model: ' + fd.get('model'))
+  if (fd.get('language') !== 'sq') throw new Error('ASR gjuhë: ' + fd.get('language'))
+  if (!/TVSH/.test(String(fd.get('prompt')))) throw new Error('ASR: prompt-i terminologjik mungon')
+
+  const c = await run(groq, { op: 'tts', text: 'Xeha sot: 4 500 lekë', format: 'mp3' })
+  if (c.status !== 200) throw new Error('TTS openai: ' + c.status)
+  const oai = calls.filter((x) => x.url.indexOf('/audio/speech') >= 0).pop()
+  if (!oai) throw new Error('TTS openai s’thirri /audio/speech')
+  const oaiBody = JSON.parse(oai.init.body)
+  if (oaiBody.model !== 'tts-1' || oaiBody.voice !== 'alloy' || oaiBody.response_format !== 'mp3') throw new Error('trupi openai: ' + oai.init.body.slice(0, 80))
+  if (c.headers.get('content-type') !== 'audio/mpeg') throw new Error('TTS openai content-type: ' + c.headers.get('content-type'))
+
+  const d = await run(gem, { op: 'tts', text: 'Xeha sot: 4 500 lekë' })
+  if (d.status !== 200) throw new Error('TTS gemini: ' + d.status + ' ' + (await d.text()).slice(0, 90))
+  const g = calls.filter((x) => x.url.indexOf(':generateContent') >= 0).pop()
+  if (!g) throw new Error('Gemini s’u thirr (ttsKind e njeh modelin?)')
+  if (!/models\/gemini-2\.5-flash-preview-tts:generateContent$/.test(g.url.replace('https://api.groq.com/openai/v1/v1beta', 'X')) &&
+      !/:generateContent$/.test(g.url)) throw new Error('endpoint Gemini: ' + g.url)
+  if (g.init.headers['x-goog-api-key'] !== 'gkey-stub') throw new Error('Gemini: TTS_API_KEY s’u përdor')
+  const gb = JSON.parse(g.init.body)
+  if (!Array.isArray(gb.generationConfig.responseModalities) || gb.generationConfig.responseModalities[0] !== 'AUDIO') throw new Error('Gemini: responseModalities mungon')
+  if (gb.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName !== 'Kore') throw new Error('Gemini: voiceName = ' + JSON.stringify(gb.speechConfig))
+  if (d.headers.get('content-type') !== 'audio/wav') throw new Error('Gemini: ' + d.headers.get('content-type') + ' (prishej audio/wav)')
+  if (d.headers.get('x-nina-tts') !== 'gemini:gemini-2.5-flash-preview-tts:Kore') throw new Error('Gemini: ' + d.headers.get('x-nina-tts'))
+  const wav = new Uint8Array(await d.arrayBuffer())
+  const dv = new DataView(wav.buffer)
+  const tag = (o) => String.fromCharCode(wav[o], wav[o + 1], wav[o + 2], wav[o + 3])
+  if (tag(0) !== 'RIFF' || tag(8) !== 'WAVE' || tag(12) !== 'fmt ' || tag(36) !== 'data') throw new Error('WAV: kokë e gabuar ' + tag(0) + '/' + tag(8) + '/' + tag(12) + '/' + tag(36))
+  if (dv.getUint32(24, true) !== 24000) throw new Error('WAV: sample rate ' + dv.getUint32(24, true))
+  if (wav.byteLength !== 44 + pcm.byteLength) throw new Error('WAV: ' + wav.byteLength + ' bait (prishej ' + (44 + pcm.byteLength) + ')')
+  if (dv.getUint32(40, true) !== pcm.byteLength) throw new Error('WAV: gjatësia e `data` ' + dv.getUint32(40, true))
+  if (String.fromCharCode.apply(null, Array.from(wav.slice(44, 48))) !== '\x07\x07\x07\x07') throw new Error('WAV: PCM-i s’u kopjua siç ishte')
+  return 'ok: 503+hint · multipart Groq (whisper-large-v3, sq) · /audio/speech për OpenAI · PCM→WAV 24 kHz për Gemini (44+96 bait)'
+})
+
 console.log(`\n=${'='.repeat(52)}=\n  Pikë testimi: ${pass + fail} · kaluan: ${pass} · dështuan: ${fail}\n=${'='.repeat(52)}=`);
 if (bad.length) { console.log('\nPROBLEME (' + bad.length + '):'); for (const b of [...new Set(bad)].slice(0, 40)) console.log('  ✗ ' + b) }
 process.exit(fail ? 1 : 0);
