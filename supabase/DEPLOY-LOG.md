@@ -2161,3 +2161,75 @@ rregullim dy pyetje u lexuan si «të pamenduara» kur ishin thjesht të ngadalt
 Shtytjet: `dd8a186` (heqja e `.build/.bodies.json` nga gjurma + .gitignore), `9043003`,
 `47d3509` (rendi i hapave), `adf3f8e` (degra 0-rreshta · artefakti 38 644 B · sha256
 `5e83785f5b49`, CDN == lokal) · `nina-talk` **v12 ACTIVE** me pin te `adf3f8e`.
+
+## 66 · 2026-11-29 — «bëje si Diella»: personazhi, hyrjet, dhe shqja e rrjedhshme
+### (Kërkesa e përsëritur: «asistenti është amator» — këtë herë u mat te teksti që shfaqet)
+
+Parimet e Diellës (e-Albania / AKSHI + Azure OpenAI), të marra nga burimet publike:
+(1) **fytyra dhe zëri** — avatar i gjallë, jo ikonë e ftohtë; (2) **gjuhë e thjeshtë dhe
+natyrale** — jo listë fjalësh teknikë; (3) **të fton të pyesësh** — hap bisedën me një
+frazë njerëzore, jo me një kuti bosh; (4) **e kërkon shërbimin edhe kur klienti s'e di
+emërtimin** — rajon në shërbimin e duhur vetë; (5) Diella 4.0: **«19 shërbime gjenerohen
+me një komandë zanore, pa pyetje e përgjigje»** — vepron, nuk bisedon rrotull; (6) 24/7.
+Kritika që i bëhet Diellës (Qendra për Gjuhën Shqipe): *robo-shqja* — intonacion i shtrënguar,
+fjalë të pastruura nga fjalorthi — dhe vonesat e zërit. Prandaj pjesa më e madhe e ## 66
+është **teksti**, jo CSS.
+
+### Ç'u ndryshua (5 gjëra, të gjitha të matura)
+
+1. **Përshëndetja sipas orës** — `ninaDayWord(h, lang)`: para 12 `Mirëmëngjes`, deri 18
+   `Mirëdita`, pastaj `Mbrëmje e mirë` (dhe `Good morning/afternoon/evening`). Flluska
+   thotë: *Mirëdita. Unë jam Nina, asistentja jote në AutoPilot. Për «grupin (konsoliduar)»
+   lexoj 253 dokumente, me faturën 63/2026 në fokus. Më thuaj thjesht ç'do — s'ke nevojë
+   t'i dish emrat e pamjeve.* Glifi `☁` që vinte nga `sbScopeLabel()` hiqet nga fjalimia.
+2. **Hyrje funksionale brenda flluskës** (jo pulla të dyta, jo fushë tjetër): `ninaOffers()`
+   jep 4 butona — `Faturat me vonesë` (vetëm kur ka rreshta me vonesë), `Gjendja e stokut`,
+   `Xeha e sotme`, `TVSH e muajit` — secili thërret `ninaAskNow(...)` e njëjtas fijeje.
+   Kjo e kthen pjesërisht §16 (që i hiqi pullat për të shmangur dy asistentë): hyrjet tani
+   jetojnë te përshëndetja, një formë e vetme (`<form class="nina-bar">` == 1), panel i
+   dukshëm == 1, `#ntkHost` == 1 — u mat në browser.
+3. **Kasa nuk bie më te «s'e kuptova»**: `answerEx` morri një degun e vet për
+   `xeh|ark|kas|para në ark`, me të njëjtën shtresë që ushqen pamjen Kasa
+   (`cashDayOf/cashXeh/cashDayExpect/cashDayOpenOk`): pa ditë → *arkën s'e ke deklaruar për
+   këtë ditë, prandaj xeha s'ka ku mblidhet. Te Kasa shtyp «Deklaro ditën»… (për
+   2026-11-26 janë 17.660 L)*; me ditë → tabelë me hapje/depozita/tërheqje/xehë/pritje +
+   sinjalizim diference. Ky degë e ka edhe testin e vet (`KASA PA «NUK E KUPTOVA»`).
+4. **Rrëfim për vesh** (`narrate(rows, why)`): emri i entitetit me `—`, paratë me **`lekë`**,
+   numërimi me **`ditë`**, datat e lexueshme (`2026-11-01` → *1 nëntor 2026*, `2026-11` →
+   *nëntor 2026*), dhe numri i rreshtatave thuhet **një herë** (`cutAt` pret etiketën e
+   planit në kufizh fjale, jo në mes të fjalës — para rregullimit thoshte «…ndaj numë»).
+   live: *«Domate kg — sasia 257, fatura 20, marzhi 12 297,09 lekë. Ndërsa Djathë i bardhë
+   kg — sasia 179, fatura 10, marzhi 45 202,45 lekë. Gjithsej 27 rreshta — të tjerët i sheh
+   në ekran.»*
+5. **Shqua e fjalëve që shihen**: 13 tekste të `assistant-sql` (`why:` + njoftimi) nga ASCII i
+   ngrirë në shqip me diakritikë — `Vonesat e pageses sipas furnitorit` → `Vonesat e pagesës
+   sipas furnitorit`, `Xeha sipas dites: hapje + depozita - terheqje, diferenca ndaj numërimi`
+   → `Xeha sipas ditës: hapje + depozite − tërheqje, dhe diferenca ndaj numërimit`,
+   `Fushatat: spend kunder te ardhurave te attributed` → `Fushatat: shpenzimet kundrejt të
+   ardhurave të atribuara`; dhe 7 tekste të `nina-talk` (small-talk për identitetin,
+   falënderimi, lista e aftësive, dy rrjedhat e ndershme `lokal:pa plan` / `lokal:0-rreshta`
+   — pa «provoma», pa «planin u krye · 0 rreshta»).
+
+### Deploy + matjet (publiku)
+
+| hapi | vlera |
+|---|---|
+| `nina-talk` | **v14** ACTIVE · pin `7b5633a1…` · 41 715 B · sha256 `0444081f0de4` == lokal |
+| `assistant-sql` | **v12** ACTIVE · pin `5db6cdba…` · 41 190 B · `63a3d211b288` == lokal |
+| faqja | `bc0e4f7ea2d1` == `index.html` (Pages u konvergjua në 1 provë) |
+| `node tests/proto-test.mjs` | **636/636** (+1 test Kasës, 1 i rishkruar për hyrjet) |
+| `.build/nina-probe.py` | 21 ✓ / 0 ✗ mbi v14 |
+| `.build/patch/acheck.py` | 18 plane; `kush ka vonesa pagese` 22 rreshta; `tvsh qershor` 0 = e saktë (tv dhënat fillojnë 2026-09) |
+| `.build/patch/shot0.py` | përshëndetja sipas orës + 4 hyrje; `.nina-off` 3 vende, panel të dukshëm 1, fusha 1, gabime 0 |
+
+Prova vizuale: `.build/proof/66-diella-empty.png` (gjendja bosh me hyrjet),
+`.build/proof/64-answers.png` (përgjigjet e faqes live).
+
+Mbetet i hapur, i matur: (a) **talk-to-talk i gjallë** kërkon `LLM_API_KEY`/`LLM_API_URL`/
+`STT_MODEL` + `TTS_API_KEY`/`TTS_MODEL`/`TTS_VOICE` — pa to `nina-voice` u kthen 503 ç'do
+hopi (kufizimi i platformës, jo i kodit); (b) `cilat fatura nuk janë paguar` te
+`assistant-sql` ende merr planin e numërimit të dokumenteve — `about()` përputh vetëm
+rrënjën e FUNDIT të çelësit, prandaj nuk shpreh dot «fatura + i papaguar» si kusht i
+dyfishtë; faqja e plotë e kësaj pyetjeje vjen nga `lateAnswer()` i vetë aplikacionin
+(me tabela reale), kështu që përdoruesi s'e sheh gabimin; (c) `cash_days` është bosh në
+demo — dega e re e thotë hapur, jo «s'e kuptova».

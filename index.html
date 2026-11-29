@@ -2307,7 +2307,7 @@ const NINA = { name: 'Nina', open: false, busy: false, greeted: false, delay: 38
 const NINA_UI = {
   sq: {
     greet: q => ninaDayWord() + '. Unë jam <b>Nina</b>, asistentja jote në AutoPilot.'
-      + ' Për <b>' + esc(q.scope) + '</b> lexoj <b>' + q.n + '</b> dokumente'
+      + ' Për <b>' + esc(String(q.scope || '').replace(/^\s*☁\s*/, '')) + '</b> lexoj <b>' + q.n + '</b> dokumente'
       + (q.doc ? ', me faturën <b>' + esc(q.doc) + '</b> në fokus' + (q.who ? ' (' + esc(q.who) + ')' : '') : '') + '.'
       + ' Më thuaj thjesht ç\'do — s\'ke nevojë t\'i dish emrat e pamjeve.'
       + '<div class="nina-off">' + ninaOffers().map(o => '<button type="button" onclick="ninaAskNow(\'' + o[1] + '\')">' + esc(o[0]) + '</button>').join('') + '</div>',
@@ -2326,7 +2326,7 @@ const NINA_UI = {
   },
   en: {
     greet: q => ninaDayWord(null, 'en') + '. I’m <b>Nina</b>, your assistant in AutoPilot.'
-      + ' I read <b>' + q.n + '</b> documents for <b>' + esc(q.scope) + '</b>'
+      + ' I read <b>' + q.n + '</b> documents for <b>' + esc(String(q.scope || '').replace(/^\s*☁\s*/, '')) + '</b>'
       + (q.doc ? ', invoice <b>' + esc(q.doc) + '</b> in focus' + (q.who ? ' (' + esc(q.who) + ')' : '') : '') + '.'
       + ' Just tell me what you need — you don’t have to know the view names.'
       + '<div class="nina-off">' + ninaOffers().map(o => '<button type="button" onclick="ninaAskNow(\'' + o[1] + '\')">' + esc(o[0]) + '</button>').join('') + '</div>',
@@ -2638,7 +2638,7 @@ function ninaDayWord(h, lang) {
 function ninaOffers() {
   const out = [];
   /* e para është gjithmonë ajo që dhemb sot: nëse ka faturë pas afatit, ajo hyn e para */
-  if (typeof ninaLate === 'function' && ninaLate()) out.push(['Furat me vonesë', 'sa fatura presin pagesë']);
+  if (typeof ninaLate === 'function' && ninaLate()) out.push(['Faturat me vonesë', 'sa fatura presin pagesë']);
   out.push(['Gjendja e stokut', 'gjendja e stokut']);
   out.push(['Xeha e sotme', 'xeha sot']);
   out.push(['TVSH e muajit', 'tvsh këtë muaj']);
