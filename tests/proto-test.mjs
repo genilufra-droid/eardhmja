@@ -1414,6 +1414,42 @@ await t('ZËRI PAS PËRGJIGJES + fikja: ask() flet vetëm kur është ndezur', a
     return 'ok: ndezur → ' + JSON.stringify(said.slice(0, 58)) + '… · fikur → 0 thërrnje · cancel() pastron radhën';
   } finally { off() }
 });
+await t('NJË TRUR PËR TË DY HYRJET: pyetja e menjëhershme (zëri) kalon te porta, dhe përgjigja e portës zë vendin e «Nuk e kuptova…»', async () => {
+  const off = vsInstall();
+  const f0 = globalThis.fetch;
+  const had = !!(M.sbCfg && M.sbCfg());
+  let hits = [];
+  globalThis.fetch = async (u, o) => {
+    const body = JSON.parse((o && o.body) || '{}');
+    hits.push(String(u) + '|' + ((body.messages && body.messages[0] && body.messages[0].content) || ''));
+    return {
+      ok: true, status: 200,
+      headers: { get: (k) => (String(k).toLowerCase() === 'content-type' ? 'application/json' : '') },
+      json: async () => ({ ok: true, say: 'Përshëndetje! Jam Nina e këtij programi.', action: null, meta: { via: 'lokal:small-talk', rows: 0 } }),
+    };
+  };
+  try {
+    M.sbSet({ url: 'https://test.supabase.co', anonKey: 'sb_publishable_abcdef123456' });
+    M.go('assist');
+    const before = M.ninaThread().length;
+    M.ninaAsk('kush je', true);                    /* now = true → rruga e mikrofoni */
+    await new Promise(r => setTimeout(r, 200));
+    if (!hits.some(x => x.indexOf('/functions/v1/nina-talk|') >= 0)) throw new Error('porta s’u thurr për pyetje të menjëhershme · ' + JSON.stringify(hits.slice(0, 2)));
+    const m = M.ninaThread()[M.ninaThread().length - 1];
+    if (!m) throw new Error('pa flluskë');
+    if (m.via !== 'lokal:small-talk') throw new Error('via: ' + m.via);
+    const vis = String(m.t).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!/Përshëndetje/.test(vis)) throw new Error('flluska tregon ende: ' + vis.slice(0, 70));
+    if (/Nuk e kuptova/.test(vis)) throw new Error('përgjigja e portës u mbulua nga fallback-i lokal');
+    if (!/Përshëndetje/.test(String(m.s || ''))) throw new Error('e thëna: ' + String(m.s).slice(0, 50));
+    if (M.ninaThread().length - before !== 2) throw new Error('rreshta e fijes: ' + (M.ninaThread().length - before));
+    return 'ok: ' + hits.length + ' thërrnie te porta · flluska = ' + JSON.stringify(vis.slice(0, 34)) + ' · via ' + m.via;
+  } finally {
+    if (f0) globalThis.fetch = f0; else delete globalThis.fetch;
+    try { M.sbSet(had ? M.sbCfg() : null) } catch (e) { }
+    off();
+  }
+});
 await t('NYJET: çdo numër fature në përgjigje bëhet lidhje që hap dokumentin', async () => {
   const html = M.lateAnswer('cilat fatura nuk janë paguar');
   const n = (html.match(/class="doclink"/g) || []).length;

@@ -2747,7 +2747,11 @@ function ninaAsk(q, now) {
     : (cmd ? ninaCmdSay(cmd).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : sayFor(q));
   const a = { r: 'a', t: raw + fb + note, s: sayTxt, c: cmd };
   S.chat[k].push(a); if (S.chat[k].length > 40) S.chat[k].splice(0, 2);
-  a.upgradeAt = now ? 0 : k + ':' + (S.chat[k].length - 1);
+  /* markuesi i flluskës që porta guxon ta përmirësojë — VETËM këtë flluskë. Më parë
+     vinte 0 kur `now` (pyetja nga zëri / ninaAskNow), dhe kjo e përjashtonte atë rrugë
+     nga truri: të folurit merte gjithnjë përgjigjen lokale («Nuk e kuptova plotësisht…»)
+     edhe kur porta e dinte pyetjen. Tani e njëjta rrugë vlen për të dy hyrjet. */
+  a.upgradeAt = k + ':' + (S.chat[k].length - 1);
   NINA.busy = true; NINA.key = k; ninaPaint();
 
   const done = () => {
@@ -2756,8 +2760,10 @@ function ninaAsk(q, now) {
   };
   const zeri = (typeof voiceCfg === 'function' && !!(voiceCfg() || {}).on) || (typeof NINA !== 'undefined' && NINA.live);
   if (now || zeri || typeof setTimeout !== 'function') done(); else NINA.timer = setTimeout(done, NINA.delay);
-  /* truri i vërtetë (porta e re) e pasuron pa bllokuar: flluska rri e lexueshme edhe pa rrjet */
-  if (!now && typeof setTimeout === 'function' && typeof ninaThink === 'function' && typeof sbCfg === 'function') {
+  /* truri i vërtetë (porta e re) e pasuron pa bllokuar: flluska rri e lexueshme edhe pa rrjet.
+     Vlen edhe për `now` (zëri): flluska e parë lexohet menjëherë, pastaj porta e zëvendëson
+     përgjigjen lokale me të dhënën reale — një trur për të dy hyrjet, jo dy. */
+  if (typeof setTimeout === 'function' && typeof ninaThink === 'function' && typeof sbCfg === 'function') {
     const cfg0 = (sbCfg() || {});
     if (cfg0.url && cfg0.anonKey) {
       const gi0 = S.chat[k].length - 1;
@@ -2772,6 +2778,12 @@ function ninaAsk(q, now) {
           if (!cmd && res.html) m.t = String(res.html);
           if (res.say) m.s = String(res.say).slice(0, 900);
           if (res.via) m.via = res.via;
+          /* teksti i parë shkruhet në flluskë: kur lokalja dha vetëm «Nuk e kuptova…»,
+             përgjigja e portës (që e dinte pyetjen) hyn në vend të saj. Kur lokalja
+             doli me tabelë me të dhëna, tabela ruan vendin — `m.s` (e thëna) përmirësohet. */
+          if (!cmd && !res.html && res.say && /^Nuk e kuptova|^S'u gjegj dot/i.test(String(m.t).replace(/<[^>]*>/g, ' ').trim())) {
+            m.t = '<div class="mini">' + esc(String(res.say).slice(0, 900)) + '</div>';
+          }
           if (typeof save === 'function') save();
           if (typeof ninaPaint === 'function') ninaPaint();
           if (typeof S !== 'undefined' && S.view === 'assist' && typeof render === 'function') { try { render() } catch (e) { } }

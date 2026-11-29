@@ -570,12 +570,11 @@ async function handle(req) {
             via = 'lokal:small-talk';
         }
     }
-    // 2) katalogu i ndihmës (edhe pa model) → udhëzim, jo veprim
-    if (!say && intent && intent.help) {
-        say = intent.help;
-        action = { intent: intent.id, needs: intent.needs, route: intent.route, auto: false };
-        via = 'katalog';
-    }
+    // 2) katalogu i ndihmës (edhe pa model) → udhëzim, jo veprim.
+    //    U VËNË PAS hapit 3 që nga ky ridotim: «sa kushton farë domate» e ka edhe
+    //    udhëzimin (katalog) edhe të dhënën (27 rreshta çmimesh) — dhe të dhëna fiton.
+    //    Udhëzimi mbetet rrjedha e fundit: pyetje si «mbyll arkën nesër» s'kanë plan,
+    //    por kanë tekst të mirë në katalog.
     // 3) pa model: pyetjet që plani lokal i assistant-sql i mbulon
     if (!say && !cfg) {
         {
@@ -598,7 +597,7 @@ async function handle(req) {
                 say = 'Nuk arrita te baza: ' + String(local.error).slice(0, 90);
                 via = 'lokal:gabim';
             }
-            else {
+            else if (!(intent && intent.help)) {
                 const caps = Array.isArray(local && local.plans) ? local.plans : [];
                 const di = caps.map((x) => s(x, 'why', '')).filter(Boolean).slice(0, 4).join(' · ');
                 say = 'Këtë s\'e di pa model gjuhe. Provoma: «sa fatura kam këtë muaj», «gjendja e stokut», '
@@ -612,6 +611,11 @@ async function handle(req) {
                 action = { intent: intent.id, needs: '—', route: intent.route, auto: false };
             }
         }
+    }
+    if (!say && intent && intent.help) {
+        say = intent.help;
+        action = { intent: intent.id, needs: intent.needs, route: intent.route, auto: false };
+        via = 'katalog';
     }
     // 4) SQL i gjeneruar nga modeli → assistant-sql (nën RLS) → rrëfim
     if (cfg && sql && /^\s*(with|select)\b/i.test(sql)) {
