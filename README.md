@@ -360,8 +360,10 @@ kur njihet një urdhër, flluska mban konfirmimin „U ekzekutua: …“ + buton
 
 Përgjigjet vijin nga i njëjti motor (shtresa semantike `answerEx` → SQL readonly, pa shifra të
 shpikura) dhe i njëjti zë (§11). **Bisedë live**: 🎙 në kokë ndez `ninaLiveToggle()` — paneli
-hapet vetë, `SpeechRecognition` (`sq-AL` / `en-US`) dëgjon, `ninaSpeak` e lexon përgjigjen me zë
-dhe `ninaAfterReply` e rindez dëgjimin (420 ms) — bisedë me radhë, pa ndonjë rrjet: gjithçka
+hapet vetë, `SpeechRecognition` (`sq-AL` / `en-US`) dëgjon — kur dok-u i bisedës e ka mikrofonin,
+`micAsk`/`ninaListen` dorëzohen aty (një mikrofon e njëherë) dhe `ninaAfterReply` nuk e lexon dy herë
+të njëjtën radhë, `ninaSpeak` e lexon përgjigjen me zë
+dhe `ninaAfterReply` e rindez dëgjimin (420 ms, kur dok-u i bisedës s'e ka kanalin) — bisedë me radhë, pa ndonjë rrjet: gjithçka
 ndodh në shfletues. **Dygjuhëshe**: SQ/EN në kokë (`ninaLangToggle`) dhe Nina njeh gjuhën nga
 mesazhi (`ninaLangOf`); kur biseda është anglisht përgjigjet ndërtohen **amtare** nga e njëjta
 të dhënë (`ninaAskEn`: `lateList`/`sums`/`scopeDocs` → „Invoices awaiting payment — … 3 are past
@@ -473,7 +475,7 @@ Asnjë hap nuk bëhet më në panelin e Supabase për të punuar me sistemin:
 | **Përdoruesit regjistrohen vetë** | dera me 6 pamje: hyrje · krijo llogari (`POST /auth/v1/signup`) · krijo organizatë (`enroll_org`) · bashkohu me kod ftese (`accept_invite`) · fjalëkalim i haruar · të dhënat e demonstrimit | `python3 .build/enroll-e2e.py` → **31/31 ✓** live |
 | **Rikthim pa ndërhyrë njeri** | kod njëpërdorimësh në `auth_email_outbox`, lexohet nga `demo_inbox` (s'ka SMTP) dhe harxhohet me `outbox_consume`; dy tentime të kodit të harxhuar → refuzim | 7 pohime në të njëjtën prover |
 | **Sinkronizim në kohë reale** | `sbEcho` pas ç'do shkrimi (500 ms debounce) + `sbRtEvent`/`sbRtPeer` mbi kanalet private të Supabase Realtime; tab-i tjetër e sheh rreshtin brenda një dysheke, pa u rifreskuar | 4 pohime + 14 pohimet e vjetra `realtime-tenant.mjs` |
-| **Nina fol me ty, ti flet me Ninën** | pulsanti i parë „Fol" — VAD në AudioWorklet (5 kuadër për fillim, 700 ms për fund), ndërprerja (barge-in) gjatë të folurit, `POST /functions/v1/nina-talk`, dhe teksti si rrugë rezervë kur mikrofoni refuzohet (`state: text-only`) | `node tests/proto-test.mjs` → rreshtat `R2 ZË` |
+| **Nina fol me ty, ti flet me Ninën** | pulsanti i parë „Fol" — VAD në AudioWorklet (5 kuadër për fillim, **3 s heshtje për fund**, pa interim pezull), ndërprerja gjatë të folurit me **VAD 3 kuadër ose ≥2 fjalë** (jehona e altoparlantit injorohet), **X → `ninaVoiceStop()`** që shuan gojën, ndalon ç'do dëgjues dhe pastron radhën fytyrën, ekzekutim **vetëm mbi kërkesë të plotë** (`ntkWhole`: fragmenti echoohet, s'vepron), `POST /functions/v1/nina-talk`, dhe teksti si rrugë rezervë kur mikrofoni refuzohet (`state: text-only`) | `node tests/proto-test.mjs` → 6 rreshtat `R2 ZË` + `.build/patch/voicestates.py` (11/11 në Chromium) |
 | **Konfliktet s'mbullohen** | `put_document` mban `updated_at` të bazës: redaktim mbi version të vjetër → `{ok:false, conflict:true, remote:…}` dhe faqja rishfaq versionin e largët | 2 pohime live |
 
 Rregulla e re e skemës (0015): **anëtaresia `owner` nuk mban kufizim aktiviteti/magazini** —

@@ -15,7 +15,7 @@ export { COMPANIES, ACTIVITIES, WAREHOUSES, PROMPTS, VIEWS, SQL_SCHEMA, generate
 setActivity, vDash, vInbox, vReview, vOCR, vMatch, vStock, vCash, vVat, vSuppliers, vGroup, vAssist, vReports, vMobile, vSettings, vMigrate,
 RENDERERS, stockRows, vatBook, agingRows, groupMatch, supplierAgg, openManual, manualSave, mCalc, markPaid, sbDocRow, sbSigOf, sbSyncScan,
 sbSyncPrime, sbTouch, sbEcho, sbSyncFlushKeepalive, SB_SYNC, SB_TAB, SB_FN_TALK, sbRtEvent, sbRtPeer, sbRtState, sbGateNewHtml, sbGateOrgHtml,
-sbGateJoinHtml, sbGateHtml, sbGateView, sbGateWire, sbGateShow, sbGateWant, NTK, NTK_W, NTK_CSS, ninaTalkFeed, ninaTalkStart, ninaTalkStop,
+sbGateJoinHtml, sbGateHtml, sbGateView, sbGateWire, sbGateShow, sbGateWant, NTK, NTK_W, NTK_CSS, ninaTalkFeed, ninaTalkStart, ninaTalkStop, ninaVoiceStop, ntkStopTalk, ntkEcho, ntkAsk, ntkWhole, ntkEnd, NTK_ASR_PROMPT, ninaSqRepair, ninaCmdOf, ninaFold,
 ninaTalkToggle, ntkEnsure, ntkArm, ntkSay, ntkSendText, ntkSrNew, sbNewInvite, sbInviteCode, sbOrgCard, SB_ROLES, sbSignUp, sbEnrollOrg,
 sbJoinByCode, sbDemoInboxAdd, sbAuthCopyNew, mobAdd, mobSave, newReceipt, saveReceipt, remind, acceptDiff, confirmReceipt, answer, ask, decide,
 showDoc, chart, memo, reason, exportCSV, exportVATCSV, exportSeed, exportFull, importSeed, syncCIS, resetData, S, mob, inboxFilter, load,
@@ -5664,32 +5664,211 @@ await t('R2 JEHONË: shkrimi e njofton skedën tjetër, dhe ngjarja e vet injoro
   return 'ok: 2 kanale · self-injorim · filtër kompanie · peer i radhitur (' + R.peerHits + ')'
 })
 
-await t('R2 ZË: VAD-ja ndan radhët (fillim 5 kuadër · fund 700 ms) dhe ndërpret zërin', () => {
-  const st = M.ninaTalkFeed ? globalThis.window.__ninaTalk : null;
+await t('R2 ZË: VAD hap radhën pas 5 kuadrash dhe e mbyll vetëm pas 3 s heshtjeje', () => {
+  const st = globalThis.window.__ninaTalk;
+  M.ninaVoiceStop(); M.ntkEnsure();
   M.NTK.on = true; M.NTK.speaking = false; M.NTK.handsfree = true; M.NTK.mode = 'idle';
-  M.NTK.noise = 0.0005; M.NTK.loud = 0; M.NTK.silent = 0; M.NTK.fin = ''; M.NTK.seg = ''; M.NTK.armed = Date.now() + 60000;
-  M.ntkEnsure();
+  M.NTK.noise = 0.0005; M.NTK.loud = 0; M.NTK.silent = 0; M.NTK.fin = ''; M.NTK.seg = ''; M.NTK.itm = '';
+  M.NTK.armed = Date.now() + 60000; M.NTK.asr = 'none'; M.NTK.recOn = false;
+  if (M.NTK.tail !== 3000) throw new Error('bishtit i heshtjes: ' + M.NTK.tail + ' (prishej 3000)')
   for (let i = 0; i < 4; i++) M.ninaTalkFeed(0.5);
   if (M.NTK.mode === 'listen') throw new Error('4 kuadër s’duhej të fillonin radhën')
-  const a5 = M.ninaTalkFeed(0.5);
-  if (M.NTK.mode !== 'listen') throw new Error('radha s’u hap pas 5 kuadrash: ' + JSON.stringify(a5))
-  for (let i = 0; i < 6; i++) M.ninaTalkFeed(0.0001);
-  if (M.NTK.mode !== 'listen') throw new Error('heshtja e shkurtër mbylli radhën')
-  M.NTK.seg = 'sa fatura presin pagesë'; M.NTK.lastFinal = Date.now() - 500;
-  for (let i = 0; i < 45; i++) M.ninaTalkFeed(0.0001);
-  if (M.NTK.turns < 1) throw new Error('radha s’u dorëzua (turns=' + M.NTK.turns + ')')
-  const q = globalThis.window.__ninaTalk.last;
-  if (!q || !/fatura/.test(q.q)) throw new Error('pyetja e humbur: ' + JSON.stringify(q))
-  // ndërprerja: fol ndërsa Nina flet
-  M.NTK.speaking = true; M.NTK.mode = 'speak'; M.NTK.loud = 0; M.NTK.handsfree = true;
-  const b = M.ninaTalkFeed([0.4, 0.4, 0.4, 0.4, 0.4, 0.4]);
-  if (M.NTK.barges < 1) throw new Error('barge-in s’ndodhi: ' + JSON.stringify(b))
-  if (M.NTK.mode !== 'listen') throw new Error('pas ndërprerjes duhej dëgjim, jo: ' + M.NTK.mode)
-  M.NTK.on = false; M.NTK.speaking = false; M.NTK.mode = 'off';
-  return 'ok: fillim pas 5 kuadrash · fund pas ~900 ms · 1 radhë e dorëzuar · ndërprerje ' + M.NTK.barges
+  M.ninaTalkFeed(0.5);
+  if (M.NTK.mode !== 'listen') throw new Error('radha s’u hap pas 5 kuadrash')
+  const t0 = M.NTK.turns;
+  // 1) 2.4 s heshtje: radha QËNDRON (me bisht 700 msn ishte prerë mes fjalëve)
+  M.NTK.seg = 'sa fatura presin pagesë'; M.NTK.fin = M.NTK.seg + ' '; M.NTK.lastFinal = Date.now() - 2400; M.NTK.started = Date.now() - 2400;
+  M.ninaTalkFeed(new Array(120).fill(0.0001));
+  if (M.NTK.turns !== t0) throw new Error('radha u mbyll pas 2.4 s heshtjeje')
+  // 2) rezultat interim në pritje → s'mbyllet as pas 4 s (premtim vazhdimi)
+  M.NTK.silent = 0; M.NTK.itm = 'dhe tri më të'; M.NTK.lastFinal = Date.now() - 4000; M.NTK.started = Date.now() - 4000;
+  M.ninaTalkFeed(new Array(200).fill(0.0001));
+  if (M.NTK.turns !== t0) throw new Error('radha u mbyll me interim pezull')
+  // 3) pa interim, 3 s → dërgohet një herë
+  M.NTK.itm = ''; M.NTK.silent = 0; M.NTK.lastFinal = Date.now() - 3100;
+  M.ninaTalkFeed(new Array(160).fill(0.0001));
+  if (M.NTK.turns !== t0 + 1) throw new Error('radha s’u dorëzua pas 3 s (turns=' + M.NTK.turns + ')')
+  if (!st.last || !/fatura/.test(String(st.last.q || ''))) throw new Error('pyetja e humbur: ' + JSON.stringify(st.last))
+  if (!/lokal/.test(String(st.last.via || ''))) throw new Error('rruga e përgjigjes: ' + st.last.via)
+  const t1 = M.NTK.turns;
+  M.ninaTalkFeed(new Array(200).fill(0.0001));
+  if (M.NTK.turns !== t1) throw new Error('radha u dorëzua dy herë')
+  M.ninaVoiceStop();
+  return 'ok: 3000 ms bisht · 2.4 s dhe interim e mbajtën radhën hapur · 1 radhë e dorëzuar'
 })
 
+await t('R2 ZË: kur përdoruesi flet ndërsa Nina flet, zëri shuhet (VAD + fjalë, jo vetëm buton)', () => {
+  let cancels = 0;
+  const prev = globalThis.speechSynthesis;
+  globalThis.SpeechRecognition = class { constructor() { this.lang = '' } start() { } stop() { } abort() { } }
+  try {
+    M.ninaVoiceStop(); M.ntkEnsure();
+    globalThis.speechSynthesis = { cancel() { cancels++ }, speaking: true, getVoices() { return [] }, speak() { } };
+    M.NTK.on = true; M.NTK.mode = 'speak'; M.NTK.speaking = true; M.NTK.handsfree = true;
+    M.NTK.noise = 0.0005; M.NTK.loud = 0; M.NTK.silent = 0;
+    globalThis.window.__ninaTalk.lastSay = 'Fatura me vonesë janë tri, gjithsej 81 632 lekë.';
+    M.NTK.sayNow = globalThis.window.__ninaTalk.lastSay;
+    M.ninaTalkFeed([0.4, 0.4]);
+    if (cancels) throw new Error('zëri u shua pas 2 kuadrash — tepër i ndjeshëm ndaj jehonës')
+    const b = M.ninaTalkFeed(0.4);
+    if (!cancels) throw new Error('zëri s’u ndal pas 3 kuadrash (~60 ms): ' + JSON.stringify(b))
+    if (M.NTK.speaking !== false) throw new Error('gjendja e të folurit mbeti: ' + M.NTK.speaking)
+    if (!cancels) throw new Error('asnjë shuarje e regjistruar')
+    if (M.NTK.mode !== 'listen') throw new Error('pas ndërprerjes duhej dëgjim, jo: ' + M.NTK.mode)
+    if (M.NTK.barges < 1) throw new Error('numëruesi i ndërprerjeve: ' + M.NTK.barges)
+    if (M.NINA.speaking) throw new Error('fytyra e avatarit mbeti «po flet»')
+    // (a) jehona e altoparlantit S'është ndërprerje
+    M.NTK.mode = 'speak'; M.NTK.speaking = true; M.NTK.loud = 0; M.NTK.silent = 0;
+    const bg = M.NTK.barges;
+    const r = M.ntkSrNew();
+    const ev = (txt) => ({ resultIndex: 0, results: [[{ transcript: txt }]] });
+    r.onresult(ev('fatura me vonesë janë tri'));
+    if (M.NTK.barges !== bg) throw new Error('jehona e vetës shuhu Ninën')
+    if (M.NTK.speaking !== true) throw new Error('jehona ndryshoi gjendjen')
+    // (b) dy fjalë të përdoruesit → goja shuhet dhe fjalët mbeten në radhë (s'humbasin)
+    r.onresult(ev('mbyll arkën tani'));
+    if (M.NTK.barges !== bg + 1) throw new Error('ndërprerja me fjalë s’u regjistrua')
+    if (M.NTK.speaking !== false || M.NTK.mode !== 'listen') throw new Error('gjendja pas ndërprerjes: ' + M.NTK.mode)
+    if (!/mbyll/.test(M.NTK.seg || '')) throw new Error('fjalët e dëgjuara u humbën: ' + M.NTK.seg)
+    if (M.NTK.itm) throw new Error('interim mbeti pezull pas ndërprerjes: ' + M.NTK.itm)
+    M.ninaVoiceStop();
+    return 'ok: shuarje pas 3 kuadrash · jehona injorohet · ' + M.NTK.barges + ' ndërprerje të numëruara'
+  } finally { globalThis.speechSynthesis = prev; delete globalThis.SpeechRecognition }
+  if (cancels < 2) throw new Error('ndërprerja s’shuhet dy herë (VAD + fjalë): ' + cancels)
+})
+
+await t('R2 ZË: X-i fshin çdo gjë zanore — goja, dëgjuesit, radha, fytyra; asnjë veprim me vone', async () => {
+  let cancels = 0, spoken = 0;
+  const prev = globalThis.speechSynthesis;
+  globalThis.speechSynthesis = { cancel() { cancels++ }, speaking: true, getVoices() { return [] }, speak() { spoken++ } };
+  try {
+    M.ninaVoiceStop(); M.ntkEnsure();
+    const d = document.getElementById('ninaTalk');
+    M.NTK.on = true; M.NTK.mode = 'speak'; M.NTK.speaking = true; M.NTK.busy = true; M.NTK.handsfree = true;
+    M.NTK.fin = 'sa '; M.NTK.seg = 'sa fatura'; M.NTK.itm = 'presin pagesë'; M.NTK.sayNow = 'Xeha sot 4 500 lekë';
+    globalThis.window.__ninaTalk.go = 'cash';
+    M.NINA.speaking = true;
+    let aborted = 0;
+    M.NINA.dict = { abort() { aborted++ } };
+    const r = M.ninaVoiceStop();
+    if (r.state !== 'off') throw new Error('gjendja: ' + JSON.stringify(r))
+    if (M.NTK.on !== false || M.NTK.mode !== 'off') throw new Error('dok-u mbeti hapur: ' + M.NTK.mode)
+    if (M.NTK.speaking !== false || M.NTK.busy !== false) throw new Error('goja/radu mbetën gjallë')
+    if (!cancels) throw new Error('speechSynthesis.cancel s’thirr')
+    if (M.NTK.fin || M.NTK.seg || M.NTK.itm || M.NTK.sayNow) throw new Error('fragmentet mbetën në radhë')
+    if (M.NINA.speaking) throw new Error('fytyra s’u qetësua')
+    if (globalThis.window.__ninaTalk.go) throw new Error('udhëzimi i pamjes mbeti pezull')
+    if (globalThis.window.__ninaTalk.state !== 'off') throw new Error('gjendja e panë: ' + globalThis.window.__ninaTalk.state)
+    if (aborted !== 1 || M.NINA.dict) throw new Error('diktimi i fushës s’u ndal: ' + aborted)
+    if (d && d.hidden !== true) throw new Error('dritarja nuk u fsheh')
+    if (M.NTK.tail !== 3000) throw new Error('bishti u ndryshua nga mbyllja')
+    // përgjigja që vinte me vone: s'lexohet, s'shkruhet në dok
+    const say = await M.ntkAsk('sa fatura presin pagesë');
+    if (say !== '') throw new Error('pyetja u përgjigj pas X: ' + String(say).slice(0, 50))
+    if (spoken) throw new Error('goja foli pas X')
+    M.ninaVoiceStop();
+    return 'ok: ' + cancels + ' shuarje · radhë e pastër · asnjë përgjigje e vonë'
+  } finally { globalThis.speechSynthesis = prev }
+})
+
+await t('R2 ZË: asnjë veprim mbi gjysmë-fjalë — fragmenti ruhet, kërkesa e plotë ekzekutohet', () => {
+  M.ninaVoiceStop(); M.ntkEnsure();
+  M.NTK.on = true; M.NTK.handsfree = true; M.NTK.asr = 'none'; M.NTK.recOn = false; M.NTK.noise = 0.0005;
+  M.NTK.mode = 'listen'; M.NTK.seg = 'dhe'; M.NTK.fin = 'dhe '; M.NTK.itm = ''; M.NTK.silent = 0;
+  M.NTK.lastFinal = Date.now() - 4000; M.NTK.started = Date.now() - 4000;
+  const t0 = M.NTK.turns, chat0 = (M.S.chat[M.chatKey()] || []).length;
+  const r = M.ntkEnd();
+  if (r !== 'partial') throw new Error('fragment u pranua si radhë e plotë: ' + r)
+  if (M.NTK.turns !== t0) throw new Error('fragmenti u numërua si radhë')
+  if ((M.S.chat[M.chatKey()] || []).length !== chat0) throw new Error('fragmenti u ekzekutua në fijë')
+  if (M.NTK.mode !== 'listen') throw new Error('radha s’mbeti e hapur: ' + M.NTK.mode)
+  if (!/dhe/.test(M.NTK.seg || '')) throw new Error('fragmentu u hodh poshtë: ' + M.NTK.seg)
+  // vazhdimi i të njëjtës fjali → ekzekutohet një herë, me të dyja pjesët
+  M.NTK.seg = 'dhe sa fatura presin pagesë'; M.NTK.fin = M.NTK.seg + ' '; M.NTK.silent = 0; M.NTK.lastFinal = Date.now() - 3200;
+  const r2 = M.ntkEnd();
+  if (r2 !== 'sent') throw new Error('radha e plotë s’u dorëzua: ' + r2)
+  if (M.NTK.turns !== t0 + 1) throw new Error('numërimi i radhëve: ' + M.NTK.turns)
+  // matjet e derës
+  if (M.ntkWhole('fatura')) throw new Error('një fjalë e vetë u pranua si kërkesë')
+  if (M.ntkWhole('dhe')) throw new Error('fjalë varëse u pranua')
+  if (!M.ntkWhole('sa fatura presin pagesë')) throw new Error('pyetje e plotë u refuzua')
+  if (!M.ntkWhole('ndalo')) throw new Error('urdhër njëfolësh u refuzua')
+  if (M.ntkWhole('')) throw new Error('bosh u pranua')
+  // përgjigja njëfolësh për PYETJEN E NINËS vlen (dialogu s'bllokohet), e vjetra — jo
+  const ctx0 = M.NTK.ctx.slice();
+  M.NTK.ctx = [{ role: 'assistant', content: 'Cilën ditë ta numëroj?' }]
+  M.NTK.askedAt = Date.now();
+  if (!M.ntkWhole('sot')) throw new Error('përgjigja për pyetjen e Ninës u bllokua')
+  M.NTK.askedAt = Date.now() - 60000;
+  if (M.ntkWhole('sot')) throw new Error('përgjigje 60 s me vone u pranua si e re')
+  M.NTK.askedAt = Date.now(); M.NTK.ctx = [{ role: 'assistant', content: 'Arkën e hap me 4 500 lekë.' }]
+  if (M.ntkWhole('sot')) throw new Error('pa pyetje të Ninës, një fjalë u pranua si kërkesë')
+  M.NTK.ctx = ctx0;
+  M.ninaVoiceStop();
+  return 'ok: 1 fragment i refuzuar · radha e plotë u dorëzua · 8 matje dere (3 për dialogun)'
+})
+
+await t('R2 SHQIP: urdhër vetëm folja në krye, gjysmë-pyerjet te truri; fjalimi rregullohet para analizës', () => {
+  if (M.ninaCmdOf('sa fatura presin pagesë') !== '') throw new Error('pyetja u kap si urdhër')
+  if (M.ninaCmdOf('cila kompani ka më shumë fatura') !== '') throw new Error('pyetja për kompaninë navigoi')
+  if (M.ninaCmdOf('printo faturën') !== 'efature') throw new Error('urdhër i shprehur s’u njoh: ' + M.ninaCmdOf('printo faturën'))
+  if (M.ninaCmdOf('eksporto në excel') !== 'excel') throw new Error('urdhër i shkurtër: ' + M.ninaCmdOf('eksporto në excel'))
+  if (M.ninaCmdOf('ma trego faturën 63/2026 me sa duket eksporto') !== '') throw new Error('fjali e gjatë me kyç në fund u kap si urdhër')
+  const rp = M.ninaSqRepair('sa ti vi sh e për shtator');
+  if (!/TVSH/.test(rp)) throw new Error('shkurtorja e ndarë: ' + rp)
+  if (!/2000/.test(M.ninaSqRepair('dy mijë fatura'))) throw new Error('numri me fjalë: ' + M.ninaSqRepair('dy mijë fatura'))
+  if (M.ninaSqRepair('sa fatura presin pagesë') !== 'sa fatura presin pagesë') throw new Error('teksti i pastër u prek')
+  if (!/fatura/.test(M.ninaSqRepair('sa fature ka'))) throw new Error('rasa: ' + M.ninaSqRepair('sa fature ka'))
+  if (M.ninaLangOf('sa tvsh e ketë muaj') !== 'sq') throw new Error('gjuha e fjalimit pa diakritikë')
+  return 'ok: 5 raste urdhri · 4 raste dëgjimi shqip'
+})
+
+await t('R2 ZË: një mikrofon e njëherë (fusha + widget-i dorëzohen te dok-u)', () => {
+  const starts = [];
+  globalThis.SpeechRecognition = class { constructor() { this.lang = '' } start() { starts.push('start') } stop() { } abort() { } }
+  const prev = globalThis.speechSynthesis;
+  globalThis.speechSynthesis = { cancel() { }, speaking: false, getVoices() { return [] }, speak() { } };
+  try {
+    M.ninaVoiceStop(); M.ntkEnsure();
+    M.NTK.on = true; M.NTK.mic = 'granted'; M.NTK.mode = 'idle'; M.NTK.handsfree = true;
+    const form = { q: { value: '', placeholder: 'Shkruaj pyetjen shqip…' } };
+    const r = M.micAsk(form);
+    if (r !== null) throw new Error('dok-u e ka mikrofonin, por u hap diktim tjetër')
+    if (starts.length) throw new Error('recurtor i dytë mbi të njëjtin kanal: ' + starts.length)
+    if (M.NTK.mode !== 'listen') throw new Error('radha e dok-u s’u hap: ' + M.NTK.mode)
+    if (M.ninaListen() !== null) throw new Error('widget-i hapoi dëgjues të dytë')
+    // pa dok: diktimi mbetet rruga kryesore
+    M.NTK.on = false; M.NTK.mic = 'none';
+    const r2 = M.micAsk({ q: { value: '', placeholder: '' } });
+    if (!r2 || starts.length !== 1) throw new Error('pa dok, diktimi s’u përdor: ' + starts.length)
+    M.ninaVoiceStop();
+    return 'ok: me dok 0 recurtorë të dytë · pa dok 1 · ' + starts.length + ' start-e gjithsej'
+  } finally { delete globalThis.SpeechRecognition; globalThis.speechSynthesis = prev }
+})
+
+await t('R2 ZË: ASR-ja e serverit dërgon gjuhën sq + fjalorin shqip (prompt)', () => {
+  const src = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const i = src.indexOf("{ op: 'asr'");
+  if (i < 0) throw new Error('thirrja e asr s’u gjet në klient')
+  const seg = src.slice(i, i + 220);
+  if (!/lang: 'sq'/.test(seg)) throw new Error('gjuha s’dërgohet: ' + seg.slice(0, 140))
+  if (!/prompt: NTK_ASR_PROMPT/.test(seg)) throw new Error('fjalori s’dërgohet: ' + seg.slice(0, 140))
+  const P2 = M.NTK_ASR_PROMPT;
+  for (const w of ['TVSH', 'BYR', 'NIPT', 'xeha', 'fatura', 'deklarata']) {
+    if (P2.indexOf(w) < 0) throw new Error('fjalori pa ' + w)
+  }
+  for (const derë of ['{ op: \'asr\', audio: b64', 'prompt: NTK_ASR_PROMPT']) {
+    if (src.indexOf(derë) < 0) throw new Error('thirrja pa ' + derë)
+  }
+  const gates = (src.match(/if \(!ntkWhole\(txt\)\)/g) || []).length;
+  if (gates < 2) throw new Error('porta e radhës së plotë vlen vetëm për VAD (gates=' + gates + ')')
+  if (src.indexOf('return { state: \'partial\', text: txt }') < 0) throw new Error('rruga e serverit pa dorëzim fragmenti')
+  return 'ok: lang sq + ' + P2.length + ' karkë fjalori · ' + gates + ' dyer me derë të njëjtë'
+})
+
+
 await t('R2 ZË: pa mikrofon (Firefox/refuzim) dritarja mbetet e përdorshme me tekst', async () => {
+  M.ninaVoiceStop();
   const md = globalThis.navigator.mediaDevices;
   globalThis.navigator.mediaDevices = { getUserMedia: async () => { const e = new Error('lejo'); e.name = 'NotAllowedError'; throw e } };
   const r = await M.ninaTalkStart({});
@@ -6003,6 +6182,16 @@ await t('R2 ZË I JASHTËM: nina-voice i flet Groq-it dhe Gemini-të në dialekt
   if (fd.get('model') !== 'whisper-large-v3') throw new Error('ASR model: ' + fd.get('model'))
   if (fd.get('language') !== 'sq') throw new Error('ASR gjuhë: ' + fd.get('language'))
   if (!/TVSH/.test(String(fd.get('prompt')))) throw new Error('ASR: prompt-i terminologjik mungon')
+  // klienti (dok-u) dërgon fjalorin e vet: porta e përdor atë, jo versionin e vet
+  const A400 = Buffer.from(new Uint8Array(400).fill(9)).toString('base64')
+  const b2 = await run(groq, { op: 'asr', audio: A400, mime: 'audio/webm', lang: 'sq', prompt: 'AutoPilot: TVSH, fatura, NIPT, xeha' })
+  if (b2.status !== 200) throw new Error('ASR me prompt: ' + b2.status)
+  const fd2 = calls.filter((c2) => c2.url.indexOf('/audio/transcriptions') >= 0).pop().init.body
+  if (String(fd2.get('prompt')) !== 'AutoPilot: TVSH, fatura, NIPT, xeha') throw new Error('prompt-i i klientit s’u dolëzua: ' + String(fd2.get('prompt')).slice(0, 60))
+  const b3 = await run(groq, { op: 'asr', audio: A400, mime: 'audio/webm', lang: 'sq', prompt: 'x'.repeat(400) })
+  if (b3.status !== 200) throw new Error('ASR me prompt të gjatë: ' + b3.status)
+  const fd3 = calls.filter((c3) => c3.url.indexOf('/audio/transcriptions') >= 0).pop().init.body
+  if (String(fd3.get('prompt')).length !== 224) throw new Error('kufiri i prompt-it: ' + String(fd3.get('prompt')).length)
 
   const c = await run(groq, { op: 'tts', text: 'Xeha sot: 4 500 lekë', format: 'mp3' })
   if (c.status !== 200) throw new Error('TTS openai: ' + c.status)
@@ -6032,7 +6221,7 @@ await t('R2 ZË I JASHTËM: nina-voice i flet Groq-it dhe Gemini-të në dialekt
   if (wav.byteLength !== 44 + pcm.byteLength) throw new Error('WAV: ' + wav.byteLength + ' bait (prishej ' + (44 + pcm.byteLength) + ')')
   if (dv.getUint32(40, true) !== pcm.byteLength) throw new Error('WAV: gjatësia e `data` ' + dv.getUint32(40, true))
   if (String.fromCharCode.apply(null, Array.from(wav.slice(44, 48))) !== '\x07\x07\x07\x07') throw new Error('WAV: PCM-i s’u kopjua siç ishte')
-  return 'ok: 503+hint · multipart Groq (whisper-large-v3, sq) · /audio/speech për OpenAI · PCM→WAV 24 kHz për Gemini (44+96 bait)'
+  return 'ok: 503+hint · multipart Groq (whisper-large-v3, sq + prompt 224 kark) · /audio/speech për OpenAI · PCM→WAV 24 kHz për Gemini (44+96 bait)'
 })
 
 console.log(`\n=${'='.repeat(52)}=\n  Pikë testimi: ${pass + fail} · kaluan: ${pass} · dështuan: ${fail}\n=${'='.repeat(52)}=`);

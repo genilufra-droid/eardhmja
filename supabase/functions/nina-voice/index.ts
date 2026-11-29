@@ -102,7 +102,10 @@ Deno.serve((req: Request) => withCors(req, async (r) => {
       fd.append('file', new Blob([bytes.buffer as ArrayBuffer], { type: mime }), 'nina.' + extOf(mime));
       fd.append('model', get('STT_MODEL') || 'whisper-1');
       fd.append('language', String(body.lang || 'sq'));
-      fd.append('prompt', 'Shqip standard, numra dhe data; terminologji: TVSH, faturë, xehë, stok, BYR.');
+      // klienti i dërgueshëm (dok-u i bisedës) sjell fjalorin e plotë të biznesit;
+      // pa të mbetet lista bazë. Whisper e përdor `prompt` si anshmëri orthografie.
+      fd.append('prompt', (String(body.prompt || '').trim().slice(0, 224))
+        || 'Shqip standard, numra dhe data; terminologji: TVSH, faturë, xehë, stok, BYR.');
       const res = await fetch(base + '/audio/transcriptions', {
         method: 'POST', headers: { authorization: 'Bearer ' + key }, body: fd,
       });
