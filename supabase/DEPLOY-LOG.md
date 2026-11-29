@@ -2233,3 +2233,51 @@ rrënjën e FUNDIT të çelësit, prandaj nuk shpreh dot «fatura + i papaguar»
 dyfishtë; faqja e plotë e kësaj pyetjeje vjen nga `lateAnswer()` i vetë aplikacionin
 (me tabela reale), kështu që përdoruesi s'e sheh gabimin; (c) `cash_days` është bosh në
 demo — dega e re e thotë hapur, jo «s'e kuptova».
+
+## 67 · 2026-11-29 — ikona e panelit merr gjendjen e vërtetë të zërit
+### Pjesa e mbetur e ## 66: Diella 2.0 ka avatar që lëviz; ikona jonë ishte PNG statike
+
+Nuk e bëmë «gjest të rremë». Vendosa një **makineri gjendjeje** me një burim të vetëm:
+`ninaMood()` lexon `NINA.speaking` / `NINA.rec || NINA.live` / `NINA.busy` →
+`speak | listen | think | idle`; `ninaPaint()` e vendos si `data-nina` mbi `#ninaLayer`,
+dhe CSS e përkthen gjendjen në lëvizje (asnjë `setInterval`, asnjë animacion që punon
+për vete). `NINA.speaking` ndezet nga ngjarjet reale të `speechSynthesis`
+(`u.onend` / `u.onerror` → `beat()`), prandaj unaza fiket vetë kur mbaron leximi.
+
+| gjendje | çfarë bën fytyra | ngjyra e unazës |
+|---|---|---|
+| `idle` | asnjë lëvizje (rregulli bazë `.nina-face::after` s'ka `animation`) | — |
+| `think` | `ninaTilt` 2.4 s (kthim i lehtë kokë) | — |
+| `listen` | `ninaRing` 1.2 s | `rgba(20,184,166,.6)` (teal) |
+| `speak` | `ninaBreath` 1.5 s + `ninaRing` 0.82 s | `rgba(99,102,241,.55)` |
+
+`@media (prefers-reduced-motion:reduce)` i fik të gjitha — kritika e Qendrës për Gjuhën
+Shqipe ndaj Diellës («intonacion i shtrënguar») trajtohet edhe si respekt për përdoruesin.
+
+### Matjet (në URL-në e publikuar, jo lokalishte)
+
+`.build/patch/facecheck.py` hap faqen live, shkruan gjendjet me `ninaPaint()` dhe lexon
+`getComputedStyle()` (përfshirë `::after`) — katër gjendjet dalën të sakta në
+`https://genilufra-droid.github.io/eardhmja/`:
+
+```
+idle    → faceAnim none      · ringAnim none
+think   → faceAnim ninaTilt  · 2.4s
+listen  → ringAnim ninaRing  · rgba(20,184,166,.6)
+speak   → ninaBreath 1.5s + ninaRing · rgba(99,102,241,.55)
+reduced → faceAnim none (Media query po punon) · gabime faqeje 0
+```
+
+Prova: `.build/proof/66-face-states.png`. `index.html` publik = lokal (`568624f8c1e1`,
+konvergjuam në provën e 3-të). Testi i ri `NINA GJENDJIE E GJALLE E AVATARI` e bllokon
+regresionin: pret `data-nina` të dhënë nga paint, qetësinë pa animacion, prioritetin
+`speak > listen > think`, fikjen e flakës nga `ninaStopSpeak()`, dhe se `ninaSpeak` në
+mjedis pa motor zëri **nuk** e ndez dot flakën (s'ka gjest të shtirë). `proto-test`
+**637/637** · `.build/nina-probe.py` 21/21 mbi `nina-talk` v14 · `.build/live-probe.py`
+0 gabime · `.build/pages-export.py` pa rrjedhje.
+
+Të hapura (të matur, jo premtime): talk-to-talk i gjallë pret `LLM_API_KEY`/`STT_MODEL`/
+`TTS_*` te sekretet e projektit; zëri i vetëm i mundshme pa to është `speechSynthesis` i
+shfletuesit (që përdoret tani); Chromium i sandbox-it kthen 0 rezultate për `sq-AL` në
+`SpeechRecognition`, prandaj mikrofoni matet si `asr:'none'`.
+
