@@ -239,19 +239,19 @@ const SMALL_TALK = [
         // hepin shenjat (normalizimi bëhet vetëm te pyetja) — 'mirëdita' s’përputhej kurrë.
         k: ['pershendetje', 'pershendetes', 'miredita', 'miresia', 'hello', 'nina', 'si je', 'cemi', 'ckemi',
             'kaq', 'kalon', 'mire'],
-        say: 'Përshëndetje! Unë jam Nina. Pyet për TVSH, fatura të papaguara, stok, kasa, prodhim, klientë, BYR, fushata ose audit — përgjigjet vijnë nga baza jote, dhe unë s’i shoh dokumentet e kompanive ku s’je anëtar.',
+        say: 'Përshëndetje! Unë jam Nina, asistentja e AutoPilot. Më pyet për TVSH, fatura të papaguara, stok, kasa, prodhim, klientë, BYR, fushata ose audit — numrat i mbledh nga baza jote, dhe s’i shoh dokumentet e kompanive ku s’je anëtar.',
     },
     {
         k: ['kush je', 'cili je', 'cfare je', 'si te quaj', 'emri yt'],
-        say: 'Jam Nina, asistentja zanore e AutoPilot. Dëgjoj me zë, përgjigjem me numra nga baza dhe të tregoj hapin në sistem; asnjë dokument nuk del nga aplikacioni për përgjigje.',
+        say: 'Jam Nina, asistentja zanore e AutoPilot. Të dëgjoj me zë, të përgjigjem me numra që dalin nga baza jote dhe të tregoj hapin brenda programit. Asnjë dokument s’del nga aplikacioni kur më pyet.',
     },
     {
         k: ['faleminderit', 'nder', 'ta kisha'],
-        say: 'Ju lutem. Nëse do diçka me numra, mjapton të thuash pyetjen.',
+        say: 'Ju lutem. Kur të duhen numra, më thuaj thjesht pyetjen — unë e gjej vetë nga i shkon.',
     },
     {
         k: ['cfare di', 'ndihme', 'si funksionon', 'per shembull', 'shembuj', 'ndihmat'],
-        say: 'Di: TVSH mujore, vonesat e pageses, fitimi sipas aktiviteteve, gjendja e stokut, xeha e ditës, faturat e papaguara, artikujt më të shitur, anomalitë e çmimeve, gjurma e auditi, prodhimi në sera, fushatat e marketingut, dhe si të ftoj një punonjës. thuaj «tvsh qershor» ose «top 10 artikuj».',
+        say: 'Di t’i përgjigjem: TVSH-së mujore, vonesave të pagesës, fitimit sipas aktiviteteve, gjendjes së stokut, xehës së ditës, faturave të papaguara, artikujve më të shitur, anomalive të çmimeve, gjurmës së auditit, prodhimit në sera, fushatave, dhe të ftoj një punonjës në llogari. Thuaj p.sh. «tvsh qershor» ose «top 10 artikuj».',
     },
 ];
 /* Fjalët që e bëjnë pyetjen «për numra»: kur ka një të tillë, small-talk s'hap dot
@@ -379,14 +379,43 @@ const KEY_SQ = {
 };
 const LABEL_RE = /muaj|month|aktivitet|activity|emra?|name|pal[aë]|partner|artikull|article|kanal|channel|kompani|company|dokument|inv_num|nr/i;
 const VAL_RE = /vler|total|fitim|rezultat|tvsh|tatim|sasi|qty|qmim|price|spend|shitje|sales|pagesa|expense|budget|leads|count|diff|n_|^n$/i;
-/** rrëfim për TTS: emërtojmë fushat me shqipen e tyre, pa e lënë përgjigjen në „Rreshta: N” */
-function narrate(rows) {
+/* ── Rrëfim natyral për vesh (parimi i Diellës: gjuhë e thjeshtë dhe natyrale) ──────
+   Nuk ri-shkruhet rresht tabela: thuhet kush është entiteti, sa bën, me njësinë e
+   vet ('lekë', 'ditë'), data e lexueshme ('më 12 nëntor 2026'), dhe sa rreshta janë
+   gjithsej. `subject` merr etiketën e planit (`why`), që fjalia t'i përgjigjet
+   PYETJES, jo formatit të SELECT-it. */
+const MONEY_RE = /vler|total|fitim|rezultat|tvsh|tatim|qmim|cmim|price|spend|shitje|sales|pages|expense|budget|sum|amount|marzh/i;
+const DAYS_RE = /dit|day|vones|skadon|due|age/i;
+const MONTHS_SQ = ['janar', 'shkurt', 'mars', 'prill', 'maj', 'qershor', 'korrik', 'gusht', 'shtator', 'tetor', 'nëntor', 'dhjetor'];
+/** '2026-11-01' → 'më 1 nëntor 2026' (përndryshe TTS lexhon 'dy zero dy e gjashtë') */
+function dateSq(v) {
+    const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m)
+        return '';
+    const mo = Number(m[2]);
+    if (!(mo >= 1 && mo <= 12))
+        return '';
+    return 'më ' + Number(m[3]) + ' ' + (MONTHS_SQ[mo - 1] || '') + ' ' + m[1];
+}
+/** kokë e lexueshme për datat: '2026-11' → 'nëntor 2026' · '2026-11-01' → '1 nëntor 2026'
+    (pa këtë, flluska thoshte «2026-11-01 — TVSH hyrëse…», që është gjurma e robotit) */
+function headSq(v) {
+    const m2 = String(v || '').match(/^(\d{4})-(\d{2})$/);
+    if (m2)
+        return (MONTHS_SQ[Number(m2[2]) - 1] || m2[2]) + ' ' + m2[1];
+    const m3 = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (m3)
+        return Number(m3[3]) + ' ' + (MONTHS_SQ[Number(m3[2]) - 1] || m3[2]) + ' ' + m3[1];
+    return '';
+}
+const firstUp = (t) => t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+const firstLow = (t) => t ? t.charAt(0).toLowerCase() + t.slice(1) : t;
+function narrate(rows, subject = '') {
     if (!rows.length)
         return '';
     const first = rows[0];
     const ks = Object.keys(first);
-    // emri i entitetit (artikull/aktivitet/palë) vlen më shumë se data për vesh:
-    // «Transport mallrash → shitje 318 891» udhëxon, «2026-11-01 → …» jo
+    // emri i entitetit (artikull/aktivitet/palë) vlen më shumë se data për vesh
     const label = ks.find((k) => /aktivitet|activity|artikull|article|pal[aë]|partner|kompani|company|kanal|channel|emra?|name|nr$|inv_num/i.test(k))
         || ks.find((k) => LABEL_RE.test(k));
     const numv = ks.filter((k) => k !== label && typeof first[k] === 'number');
@@ -396,31 +425,41 @@ function narrate(rows) {
     const said = (x, k) => {
         const v = x[k];
         const nm = KEY_SQ[k] || k.replace(/_/g, ' ');
-        if (typeof v === 'number')
-            return nm + ' ' + fmt(v);
+        if (typeof v === 'number') {
+            const unit = MONEY_RE.test(k) ? ' lekë' : DAYS_RE.test(k) ? ' ditë' : '';
+            return nm + ' ' + fmt(v) + unit;
+        }
         if (v === null || v === undefined)
             return '';
         if (typeof v === 'boolean')
             return nm + ' ' + (v ? 'po' : 'jo');
+        const d = dateSq(v);
+        if (d)
+            return 'më ' + d.replace(/^më /, '');
         return nm + ' ' + String(v);
     };
     if (label || vals.length) {
         const max = rows.length === 1 ? 1 : 2;
         const lines = rows.slice(0, max).map((x) => {
             const parts = vals.map((k) => said(x, k)).filter(Boolean);
-            const head = label ? String(x[label]) : '';
-            return (head ? head + ' → ' : '') + parts.join(' · ');
+            const head = label ? (headSq(x[label]) || String(x[label])) : '';
+            return (head ? head + ' — ' : '') + parts.join(', ');
         }).filter((t) => t.length > 3);
         if (lines.length) {
-            const more = rows.length > max ? ' (të tjerët në ekran)' : '';
-            return lines.join(' | ') + more;
+            const lead = subject ? firstUp(firstLow(subject)) + ': ' : '';
+            const more = rows.length > max
+                ? ' Gjithsej ' + rows.length + ' rreshta — të tjerët i sheh në ekran.'
+                : '';
+            const joiner = lines.length > 1 ? '. Ndërsa ' : '';
+            return lead + lines[0] + joiner + (lines.length > 1 ? lines[1] : '') + '.' + more;
         }
     }
     const key = VAL_RE.test(ks[0] || '') ? ks[0] : ks.find((k) => VAL_RE.test(k));
     if (key)
-        return rows.slice(0, 3).map((x) => fmt(num(x[key]))).join(' · ') + ' (gjithsej ' + rows.length + ' rreshta)';
-    return rows.length === 1 ? 'Një rresht: ' + ks.slice(0, 4).map((k) => String(first[k])).join(', ')
-        : 'Rreshta: ' + rows.length + '.';
+        return rows.slice(0, 3).map((x) => fmt(num(x[key]))).join(', ') + ' — gjithsej ' + rows.length + ' rreshta.';
+    return rows.length === 1
+        ? 'Një rresht: ' + ks.slice(0, 4).map((k) => String(first[k])).join(', ')
+        : 'Gjithsej ' + rows.length + ' rreshta.';
 }
 // ── modeli (vetëm kur operatori e ka konfiguruar) ───────────────────────────────
 function llmCfg() {
@@ -618,18 +657,20 @@ async function handle(req) {
                    `cash_days` bosh (e matur në faqen live: 0 rreshta), ku klienti duhet të
                    dijë se mungon e dhëna, jo të dyshojë se programi s'e kap shqipen. */
                 const nd = s(local, 'note', '');
-                say = 'Pyetja u kuptua dhe plani u krye (' + String(local.why).slice(0, 70) + '), '
-                    + 'por 0 rreshta: të dhënat mungojnë për këtë periudhë'
+                say = 'E gjeta rrugën te ' + firstLow(String(local.why).slice(0, 70)).replace(/\.$/, '')
+                    + ', por për këtë periudhë nuk ka asnjë të dhënë'
                     + (nd ? ' — ' + nd.slice(0, 80) : '')
-                    + '. Hap pamjen përkatëse për t’i regjistruar, ose pyaj për fatura / stok / TVSH.';
+                    + '. Nëse i ke regjistruar në një program tjetër, ato këtu s\'kanë si të shfaqen — hap pamjen përkatëse.'
+                    + ' Ose më pyet për fatura, stok ose TVSH.';
                 via = 'lokal:0-rreshta';
             }
             else if (!(intent && intent.help)) {
                 const caps = Array.isArray(local && local.plans) ? local.plans : [];
                 const di = caps.map((x) => s(x, 'why', '')).filter(Boolean).slice(0, 4).join(' · ');
-                say = 'Këtë s\'e di pa model gjuhe. Provoma: «sa fatura kam këtë muaj», «gjendja e stokut», '
-                    + '«kush ka vonesa pagese», «xeha sot», «top 10 artikuj» — me muaj pas: «tvsh qershor».'
-                    + (di ? ' (lexoj: ' + di + '…)' : '');
+                say = 'Pa model gjuhe kjo pyetje mbetet jashtë njohurive të mia. Ma thuaj me një nga këto: '
+                    + '«sa fatura kam këtë muaj», «gjendja e stokut», «kush ka vonesa pagese», «xeha sot», '
+                    + '«top 10 artikuj» — dhe për TVSH me emrin e muajit: «tvsh qershor».'
+                    + (di ? ' Di gjithashtu: ' + di + '.' : '');
                 via = 'lokal:pa plan';
             }
             // Propozim, jo urdhër (si te Diella): kur pyetja u përgjigj me të dhëna, dera i
@@ -651,7 +692,7 @@ async function handle(req) {
         via = 'model+sql';
         if (r.ok) {
             const rows = r.rows || [];
-            const told = narrate(rows);
+            const told = narrate(rows, local ? (s(local, 'why', '') || s(local, 'plan', '')) : 'përgjigja nga baza');
             const fr = await llmChat(SYS_TALK(lang), [{ role: 'user', content: 'Pyetja: ' + last + '\nPërgjigja e bazës: ' + (told || 'asnjë rresht') }], cfg, false, 200);
             say = !fr.startsWith('ERR') && fr.trim() ? fr.trim() : told || 'Baza s\'ktheu rreshta.';
         }
@@ -662,7 +703,7 @@ async function handle(req) {
     if (!say) {
         say = cfg
             ? 'S\'u gjegj dot — ma përsërit shkurt.'
-            : 'Këtë s\'e përgjigja dot pa model gjuhe. Pyet për TVSH, stok, xehë, fatura të papaguara, '
+            : 'Këtë s\'e përgjigja dot pa model gjuhe. Më pyet për TVSH, stok, xehë, fatura të papaguara, '
                 + 'fitim sipas aktiviteteve, audit, prodhim, klientë, BYR, fushata ose çmime.';
         via = via === 'lokal' ? 'lokal:pa përgjigje' : via;
     }

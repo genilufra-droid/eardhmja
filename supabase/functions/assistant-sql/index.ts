@@ -131,7 +131,7 @@ function planRows(m: { ym: string; next: string } | null, L: number, D: 'asc' | 
               from v_supplier_aging a join counterparties p on p.id = a.counterparty_id
              where 1 = 1${scope(companyId, 'a.')}
              order by a.days_overdue ${D}, a.open_amount desc limit ${L}`,
-      why: 'Vonesat e pageses sipas furnitorit',
+      why: 'Vonesat e pagesës sipas furnitorit',
     },
     {
       k: ['tvsh', 'vat', 'dft', 'deklarata', 'moms', 'tatim'],
@@ -139,7 +139,7 @@ function planRows(m: { ym: string; next: string } | null, L: number, D: 'asc' | 
                    n_sales, n_purchases, n_without_fic
               from v_vat_month where 1 = 1${scope(companyId)}${filt(m, 'month')}
              order by month desc limit ${L}`,
-      why: 'TVSH mujore: dalje - hyreje, dhe dokumente pa FIC',
+      why: 'TVSH mujore: dalëse minus hyrëse, dhe dokumentet pa FIC',
     },
     {
       k: ['fitim', 'humor', 'pnl', 'rezultat', 'aktivitet', 'performanc', 'marzh', 'sa kemi fituar'],
@@ -147,14 +147,14 @@ function planRows(m: { ym: string; next: string } | null, L: number, D: 'asc' | 
                    round(sales - purchases - expenses, 0) as rezultati
               from v_activity_pnl_monthly where 1 = 1${scope(companyId)}${filt(m, 'month')}
              order by month desc, rezultati ${D} limit ${L}`,
-      why: 'Fitimi sipas aktiviteteve, mujore',
+      why: 'Fitimi sipas aktiviteteve, për muaj',
     },
     {
       k: ['magazin', 'stok', 'sasi', 'mbingark', 'artikuj', 'nevoj', 'leverx', 'inventa', 'gjendja e mallrave'],
       sql: `select article_name, move, sum(qty) as sasia, sum(qty * coalesce(unit_cost, 0)) as vlera
               from v_rpt_stock where 1 = 1${scope(companyId)}${filt(m, 'occurred_on')}
              group by 1, 2 order by vlera ${D} nulls last limit ${L}`,
-      why: 'Lëvizjet e stokut per artikull dhe lloj',
+      why: 'Lëvizjet e stokut për artikull dhe lloj dokumenti',
     },
     {
       k: ['fushe', 'marketing', 'klik', 'impresion', 'roas', 'agjensi', 'kanal', 'leads'],
@@ -162,21 +162,21 @@ function planRows(m: { ym: string; next: string } | null, L: number, D: 'asc' | 
                    round(revenue_attributed - spend, 0) as mbetje
               from campaigns where 1 = 1${scope(companyId)}${filt(m, 'start_date')}
              order by start_date desc limit ${L}`,
-      why: 'Fushatat: spend kunder te ardhurave te attributed',
+      why: 'Fushatat: shpenzimet kundrejt të ardhurave të atribuara',
     },
     {
       k: ['perjasht', 'problem', 'e hapur', 'risk', 'dyshim', 'pritje'],
       sql: `select kind, count(*) as numri, min(days_open) as me_i_rifreshit, max(days_open) me_i_vjeter
               from v_open_exceptions where 1 = 1${scope(companyId)}
              group by 1 order by numri desc limit ${L}`,
-      why: 'Perjashtimet e hapura (inventarizim i munguar, OCR besim i ulet)',
+      why: 'Përjashtimet e hapura (inventarizim i munguar, besim i ulët nga OCR)',
     },
     {
       k: ['cmim', 'anomali', 'shtrenjt', 'lir', 'konflikt'],
       sql: `select article, min_price, max_price, spread, suppliers
               from v_price_anomalies where 1 = 1${scope(companyId)}
              order by spread ${D} limit ${L}`,
-      why: 'Anomalite e cmimeve midis furnitoreve',
+      why: 'Anomalitë e çmimeve midis furnitorëve',
     },
     {
       // 'sa para ka' dhe 'xeha sot' u shtuan këtu (ishte në planin e dytë, që e kishte
@@ -187,14 +187,14 @@ function planRows(m: { ym: string; next: string } | null, L: number, D: 'asc' | 
                    round(coalesce(diff, 0), 2) as diferenca
               from cash_days where 1 = 1${scope(companyId, '')}${filt(m, 'day')}
              order by day desc limit ${L}`,
-      why: 'Xeha sipas dites: hapje + depozita - terheqje, diferenca ndaj numërimit',
+      why: 'Xeha sipas ditës: hapje + depozite − tërheqje, dhe diferenca ndaj numërimit',
     },
     {
       k: ['audit', 'kush e ndryshoi', 'kush e fshi', 'gjurm', 'ndryshim', 'veprim', 'kush e pagesoi'],
       sql: `select at, actor, action, left(payload::text, 140) as payload
               from audit_log where 1 = 1${scope(companyId, '')}${filt(m, 'at')}
              order by at desc limit ${L}`,
-      why: 'Gjurma e auditi: kush, kur, çfarë',
+      why: 'Gjurma e auditit: kush, kur, çfarë',
     },
     {
       k: ['prodhim', 'sera', 'rendiment', 'batch', 'urdheres prodhimi', 'kosove'],
@@ -248,7 +248,7 @@ function planRows(m: { ym: string; next: string } | null, L: number, D: 'asc' | 
               from documents d
              where 1 = 1${scope(companyId, 'd.')}${filt(m, 'd.issue_date')}
              group by 1, 2 order by numri desc limit ${L}`,
-      why: 'Sasia e dokumenteve sipas llojit dhe statusit (me data kufi)',
+      why: 'Numri i dokumenteve sipas llojit dhe statusit (me datat kufi)',
     },
     {
       // `cash_days` (0012) i ka kolonat day/state/opening/deposited/withdrawn/
@@ -261,7 +261,7 @@ function planRows(m: { ym: string; next: string } | null, L: number, D: 'asc' | 
               from cash_days
              where coalesce(diff, 0) <> 0${scope(companyId, '')}${filt(m, 'day')}
              order by abs(coalesce(diff, 0)) desc limit ${L}`,
-      why: 'Ditët ku numërimi i kasierit s’përputhet me pritjet (më e madhja në krye)',
+      why: 'Ditët ku numërimi i kasierit s’përputhet me ç’pritej (më e madhja në krye)',
     },
     {
       k: ['kushton', 'cmim', 'cmimet', 'per artikull', 'Lista e cmimeve', 'sa kushton'],
@@ -283,7 +283,7 @@ function planRows(m: { ym: string; next: string } | null, L: number, D: 'asc' | 
               from documents d
              where coalesce(d.fiscal_state, '') <> 'ok'${scope(companyId, 'd.')}${filt(m, 'd.issue_date')}
              order by d.issue_date desc nulls last limit ${L}`,
-      why: "Dokumentet që s'kanë kaluar te BYR (gjendja, ratëkëmbjet, gabimi)",
+      why: "Dokumentet që s'kanë kaluar te BYR (gjendja, ripërpunimet, gabimi)",
     },
   ];
 }
@@ -407,7 +407,7 @@ Deno.serve((req: Request) => withCors(req, async (r) => {
     return json({
       question,
       answer: null,
-      note: 'Pyetja s’mbulohet pa nje model gjuhe. Pa model di këto: '
+      note: 'Pa model gjuhe kjo pyetje s’mbulohet. Pa model di këto: '
         + planCapabilities().slice(0, 8).map((x) => x.why).join(' · '),
       plans: planCapabilities(),
       allowed: ALLOWED,

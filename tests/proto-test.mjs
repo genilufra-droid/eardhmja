@@ -28,7 +28,7 @@ fiskCfg, fiskSet, fiskBody, fiskEndpoint, fiskFetch, fiskBytes, b64ToU8, shareFi
 ninaCmdSay, ninaNum, ninaInt, fiskPrintHtml, fiskPrint, fiskQrSvg, FISK_PRINT_CSS, fiskPrintPages, ninaSpeak, ninaListen, ninaAfterReply, ninaCmd,
 ninaGl, ninaPivot, ninaLangOf, NINA_UI, NINA_ACTIONS_EN, ninaT, ninaRecLang, ninaSpeakBubble, ninaLangToggle, ninaLiveToggle, ninaEmpty,
 sbGateForgotHtml, sbGateResetHtml, sbGateSubmit, sbGateHelp, sbForgotCopy, sbAuthMsg, sbRecoverUrl, sbRecoverInfo, sbRecoverClean, sbPassScore,
-sbPassCheck, sbForgotSend, sbResetApply, SB_RECOVER_HASH, ninaHtml, ninaInner, NINA, NINA_CSS, NINA_ACTIONS, NINA_STARTERS, ninaKey, ninaThread,
+sbPassCheck, sbForgotSend, sbResetApply, SB_RECOVER_HASH, ninaHtml, ninaInner, NINA, NINA_CSS, NINA_ACTIONS, NINA_STARTERS, ninaOffers, ninaDayWord, ninaKey, ninaThread,
 ninaLate, ninaFocus, ninaContext, ninaNextCompany, ninaNextActivity, ninaPdf, ninaAsk, ninaAskNow, ninaSay, ninaGreet, ninaToggle, ninaStatus,
 ninaBub, ninaCopy, ninaRetry, ninaAct, ninaMic, ninaPaint, ninaSync, ninaMount, FISK_MODELS, FISK_MODEL_DEFAULT, FISK_E16931, FISK_DOC_TYPES,
 FISK_ID_LABELS, FISK_SET_CO, fiskVatCode, fiskNumSq, fiskNumDot, fiskQty, fiskModelOk, fiskModelLabel, fiskModelFor, fiskModelSet, fiskIds,
@@ -4209,25 +4209,78 @@ await t('NINA: koka ka avatar, emrin, statusin „online‟ dhe numrin e dokumen
   return 'ok: ' + c.scope + ' · ' + c.n + ' dokumente · fokusi ' + (c.doc || 'asnjë');
 });
 
-await t('NINA pa SUGJERIME: asnjë pullë pyetjesh; 🎙 live + SQ/EN te koka, fusha e vetme poshtë', () => {
+await t('NINA SJELL HYRJE (parimi Diella): përshëndetje sipas orës + 3 hyrje funksionale, një fushë e vetme', () => {
   S.chat = {}; NINA.open = true; NINA.lang = 'sq'; NINA.live = false;
   const h = f16view();
-  if (h.includes('nina-chips') || h.includes('ninaAskNow(&quot;')) throw new Error('paneli ruan pulla sugjerimesh');
-  if (h.includes('Sa fatura presin pagesë')) throw new Error('pyetja e sugjeruar është ende në panel');
-  if (M.NINA_STARTERS.length !== 0) throw new Error('NINA_STARTERS = ' + M.NINA_STARTERS.length);
+  /* Rikerdhje e qëllimshme nga ## 65: paneli nuk mban më «pulla» të dyta pyetjesh as
+     dy fusha shkrimi — por hyrjet e para jepen brenda flluskës së përshëndetjes, si te
+     Diella (e cila të fton me një frazë, jo me një formular tjetër). */
+  if (h.includes('nina-chips')) throw new Error('paneli ka sërish chips të dytë');
+  if ((h.match(/<form class="nina-bar"/g) || []).length !== 1) throw new Error('duhet një fushë e vetme shkrimi');
+  if (M.NINA_STARTERS.length !== 0) throw new Error('NINA_STARTERS duhet bosh (hyrjet vijnë nga ninaOffers)');
   f16need(h, ['onclick="ninaLiveToggle()"', 'onclick="ninaLangToggle()"', '>SQ</button>', 'onclick="ninaMic()"',
     'Pyet ose urdhëro Nina…', 'id="ninaInput"'], 'mjetet e bisedës');
-  if ((h.match(/<form class="nina-bar"/g) || []).length !== 1) throw new Error('duhet një fushë e vetme shkrimi');
   const g = M.ninaGreet();
-  if (!/^Përshëndetje! Unë jam <b>Nina<\/b>/.test(g)) throw new Error('përshëndetja shqip mungon: ' + g.slice(0, 40));
-  if (g.includes('nina-mini')) throw new Error('përshëndetja s’duehet të mbajë sugjerime');
+  if (!/^(Mirëmëngjes|Mirëdita|Mbrëmje e mirë|Mirëmbrëma)\. Unë jam <b>Nina<\/b>, asistentja jote/.test(g))
+    throw new Error('përshëndetja sipas orës mungon: ' + g.slice(0, 46));
+  if (!/s'ke nevojă t'i dish emrat e pamjeve|s\'ke nevoj/.test(g)) throw new Error('fraza që të fton nuk doli: ' + g.slice(0, 200));
+  const off = (g.match(/ninaAskNow\('/g) || []).length;
+  if (off < 3) throw new Error('hyrje: ' + off);
+  if (!/<div class="nina-off">/.test(g)) throw new Error('marka nina-off mungon');
+  if (g.includes('nina-mini')) throw new Error('përshëndetja s’duehet të mbajë butonat e vegjël të flluskës');
   NINA.lang = 'en';
   const ge = M.ninaGreet();
-  if (!/^Hello! I’m <b>Nina<\/b>/.test(ge)) throw new Error('përshëndetja anglisht mungon: ' + ge.slice(0, 40));
+  if (!/^(Good morning|Good afternoon|Good evening)\. I’m <b>Nina<\/b>/.test(ge)) throw new Error('përshëndetja anglisht: ' + ge.slice(0, 46));
   if (!M.ninaInner().includes('>EN</button>')) throw new Error('butoni i gjuhës s’tregon EN');
-  NINA.lang = 'sq'; f16restore();
-  return 'ok: 0 sugjerime · ' + g.length + ' + ' + ge.length + ' kark përshëndetje · live/gjuhë te koka';
+  NINA.lang = 'sq';
+  /* çdo hyrje duhet të zgjidhë VËRTET diçka — asnjë buton që çon te «S'e kuptova» */
+  const bad = M.ninaOffers().filter(o => /S'e kuptova ashtu|Nuk e kuptova/.test(String(M.answerEx(o[1]) || '')));
+  if (bad.length) throw new Error('hyrje që s\'zgjidhet: ' + bad.map(b => b[0]).join(', '));
+  if (M.ninaEmpty().indexOf('nina-off') < 0) throw new Error('gjendja bosh nuk i shfaq hyrjet');
+  if (M.NINA_CSS.indexOf('.nina-off button') < 0) throw new Error('CSS i hyrjeve mungon');
+  /* rregulli i printimit jeton në <style> e faqes, jo në NINA_CSS — prandaj matet tek HTML-ja */
+  if (!/body\.print-mode[^{]*\.nina-off/.test(html)) throw new Error('hyrjet s’fshihen në printim');
+  if (!/\.icob,\.nina-mini,\.nina-quick,\.nina-off/.test(html)) throw new Error('hyrjet s’fshihen kur printohet pa stil');
+  f16restore();
+  return 'ok: ' + M.ninaDayWord(9) + '/' + M.ninaDayWord(14) + '/' + M.ninaDayWord(21) + ' · ' + off + ' hyrje · '
+    + g.length + ' + ' + ge.length + ' kark · një fushë';
 });
+await t('KASA PA «NUK E KUPTOVA»: «xeha sot» / «sa para ka në arkë» përgjigjen vetë, me ditë të deklaruar japin tabelën', () => {
+  const cid = M.S.companyId === 'all' ? null : M.S.companyId;
+  const k = M.cashDayKey(cid, M.TODAY);
+  const cash0 = JSON.parse(JSON.stringify(M.S.cashDays || {}));
+  const docs0 = M.S.docs;
+  try {
+    /* 1) pa ditë të deklaruar: s'është «s'e kuptova», por shpjegon hapin e munguar */
+    M.S.cashDays = {};
+    const a = String(M.answerEx('xeha sot') || '');
+    if (/S'e kuptova|Nuk e kuptova/.test(a)) throw new Error('xeha sot bie te fallback-u: ' + a.slice(0, 70));
+    if (!/Deklaro ditën/.test(a)) throw new Error('s’ka hapin përkatës: ' + a.slice(0, 90));
+    const b = String(M.answerEx('sa para ka në arkë sot') || '');
+    if (/S'e kuptova/.test(b)) throw new Error('«sa para ka në arkë» s’kuptohet');
+    /* 2) me ditë të deklaruar + 2 fatura me para në dorë: tabela, pritja dhe diferencat */
+    M.S.cashDays = {}; M.S.cashDays[k] = { company_id: cid || 'c1', float: 5000, dep: 1000, ter: 500,
+      counted: 5300, expected: null, diff: null, opened_at: '2026-11-26T08:00', closed_at: null };
+    const extra = docs0.slice(0, 2).map(d => Object.assign({}, d, {
+      kind: 'sale', type_of_inv: 'CASH', status: 'posted', date: M.TODAY, total: 800, total_wo_vat: 700, vat: 100,
+      company_id: cid || (docs0[0] && docs0[0].company_id) || 'c1', merged_into: null, corr_of: null }));
+    M.S.docs = docs0.concat(extra);
+    const c = String(M.answerEx('xeha sot') || '');
+    if (!/Xeha \(fatura me para në dorë\)/.test(c)) throw new Error('tabela e xehës mungon: ' + c.slice(0, 110));
+    if (!/Pritet në arkë/.test(c)) throw new Error('pritja llogaritet: ' + c.slice(0, 110));
+    if (!/Numëruar nga kasieri/.test(c)) throw new Error('numërimi s’lexohet');
+    if (!/arka është e hapur/.test(c)) throw new Error('gjendja e ditës s’shihet');
+    const d = String(M.answerEx('ka diferencë në arkë') || '');
+    if (!/Pritet në arkë/.test(d)) throw new Error('pyetja për diferencë s’sjell tabelën');
+    M.S.cashDays[k].counted = 6300; M.S.cashDays[k].expected = 6300; M.S.cashDays[k].diff = -1000;
+    const e = String(M.answerEx('xeha sot') || '');
+    if (!/diferencë 1\.000 L|diferencë 1 000 L/.test(e)) throw new Error('diferenca nuk sinjalizohet: ' + e.slice(-160));
+    return 'ok: pa ditë → «Deklaro ditën» · me ditë → 5 rreshta tabelë + pritje ' + (6300 - 1000) + ' · diferencë e paralajmëruar';
+  } finally {
+    M.S.cashDays = cash0; M.S.docs = docs0;
+  }
+});
+
 
 await t('NINA dygjuhëshe: ninaLangOf + ninaPivot + ninaGl + urdhërat (ninaCmd)', () => {
   if (M.ninaLangOf('sa fatura janë të papaguara këtë muaj?') !== 'sq') throw new Error('shqip u lexot si anglisht');

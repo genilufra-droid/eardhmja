@@ -94,9 +94,9 @@
     body.print-mode .chips,body.print-mode .adv,body.print-mode .pill{display:none!important}
     body.print-mode main{margin:0;padding:0}
     body.print-mode .card{border:none;box-shadow:none;padding:0;margin:0 0 10px}
-    body.print-mode .icob,body.print-mode .btn,body.print-mode .nina-mini,body.print-mode .nina-quick,
+    body.print-mode .icob,body.print-mode .btn,body.print-mode .nina-mini,body.print-mode .nina-off,body.print-mode .nina-quick,
     body.print-mode .actions,body.print-mode .modal .noprint{display:none!important}
-    .icob,.nina-mini,.nina-quick,.nina-bar,.nina-fab,.nina-panel,.actions,.noprint,#sbGate{display:none!important}
+    .icob,.nina-mini,.nina-quick,.nina-off,.nina-bar,.nina-fab,.nina-panel,.actions,.noprint,#sbGate{display:none!important}
     button,select,input[type=file]{display:none!important} @page{margin:12mm}
     body.print-mode .grid{display:block}
     body.print-mode table{font-size:9.5pt}
@@ -2306,9 +2306,11 @@ const NINA = { name: 'Nina', open: false, busy: false, greeted: false, delay: 38
    të shfletuesit (sq-AL / en-US), pa rrjet të brendshëm, pa çelësa, pa CDN.               */
 const NINA_UI = {
   sq: {
-    greet: q => 'Përshëndetje! Unë jam <b>Nina</b>. Lexoj <b>' + q.n + '</b> dokumente për <b>' + esc(q.scope) + '</b>'
-      + (q.doc ? ', në fokus: fatura <b>' + esc(q.doc) + '</b>' + (q.who ? ' · ' + esc(q.who) : '') : '')
-      + '. Fol me 🎙 ose shkruaj — unë e ekzekutoj.',
+    greet: q => ninaDayWord() + '. Unë jam <b>Nina</b>, asistentja jote në AutoPilot.'
+      + ' Për <b>' + esc(q.scope) + '</b> lexoj <b>' + q.n + '</b> dokumente'
+      + (q.doc ? ', me faturën <b>' + esc(q.doc) + '</b> në fokus' + (q.who ? ' (' + esc(q.who) + ')' : '') : '') + '.'
+      + ' Më thuaj thjesht ç\'do — s\'ke nevojë t\'i dish emrat e pamjeve.'
+      + '<div class="nina-off">' + ninaOffers().map(o => '<button type="button" onclick="ninaAskNow(\'' + o[1] + '\')">' + esc(o[0]) + '</button>').join('') + '</div>',
     online: 'online', typing: 'po shkruan…', listening: 'dëgjoj…', docs: 'dokumente',
     send: 'Dërgo', ask: 'Pyet ose urdhëro Nina…', card: 'Si punon · 3 hapa',
     steps: [['Pyet', 'shtyp 🎙 dhe fol (ose shkruaj) — p.sh. „sa fatura presin pagesë‟.'],
@@ -2323,9 +2325,11 @@ const NINA_UI = {
     fallback: 'Numrat vijnë nga e njëjta të dhënë; raporti shfaqet në shqip.'
   },
   en: {
-    greet: q => 'Hello! I’m <b>Nina</b>. I read <b>' + q.n + '</b> documents for <b>' + esc(q.scope) + '</b>'
-      + (q.doc ? ', in focus: invoice <b>' + esc(q.doc) + '</b>' + (q.who ? ' · ' + esc(q.who) : '') : '')
-      + '. Speak with 🎙 or type — I run it in the app.',
+    greet: q => ninaDayWord(null, 'en') + '. I’m <b>Nina</b>, your assistant in AutoPilot.'
+      + ' I read <b>' + q.n + '</b> documents for <b>' + esc(q.scope) + '</b>'
+      + (q.doc ? ', invoice <b>' + esc(q.doc) + '</b> in focus' + (q.who ? ' (' + esc(q.who) + ')' : '') : '') + '.'
+      + ' Just tell me what you need — you don’t have to know the view names.'
+      + '<div class="nina-off">' + ninaOffers().map(o => '<button type="button" onclick="ninaAskNow(\'' + o[1] + '\')">' + esc(o[0]) + '</button>').join('') + '</div>',
     online: 'online', typing: 'typing…', listening: 'listening…', docs: 'documents',
     send: 'Send', ask: 'Ask or tell Nina…', card: 'How it works · 3 steps',
     steps: [['Ask', 'press 🎙 and speak (or type) — e.g. “how many invoices are waiting to be paid”.'],
@@ -2573,6 +2577,10 @@ body.sbGating .nina-panel{z-index:10001}
 .nina-hero{display:flex;align-items:center;gap:10px;margin-bottom:8px}
 .nina-hero i{flex:none;width:46px;height:46px;border-radius:50%;background-image:var(--nina-face);background-size:cover;background-position:center 24%;box-shadow:0 6px 16px rgba(15,118,110,.24)}
 .nina-hero p{margin:0;font-size:12px;color:var(--muted)}
+.nina-off{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.nina-off button{border:1px solid var(--line);background:#fff;color:var(--accent);border-radius:999px;
+  font-size:11.5px;font-weight:700;padding:4px 10px;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.nina-off button:hover{border-color:var(--accent2);background:#f0fdfa}
 .nina-typing{display:inline-flex;gap:4px;align-items:center}
 .nina-typing i{width:6px;height:6px;border-radius:50%;background:var(--accent2);display:inline-block;animation:ninaBlink 1.1s infinite}
 .nina-typing i:nth-child(2){animation-delay:.18s}
@@ -2614,6 +2622,28 @@ const NINA_ACTIONS = [
    të thërrasin të njëjtin simbol, por Nina nuk i shfaq më si pulla. */
 const NINA_STARTERS = [];
 
+/* Përshëndetje sipas orës (parimi i Diellës: fillon bisedën njerëzisht, jo me
+   'Përshëndetje!' të ftohtë). `h` merret nga ora e pajisjes; në test dërgohet
+   numër i fiksë që e njëjta të dhënë të japë të njëjtën fjalë. */
+function ninaDayWord(h, lang) {
+  const hh = (h == null || isNaN(h)) ? new Date().getHours() : Number(h);
+  const sq = (lang || NINA.lang) !== 'en';
+  if (hh < 5) return sq ? 'Mirëmbrëma' : 'Good evening';
+  if (hh < 12) return sq ? 'Mirëmëngjes' : 'Good morning';
+  if (hh < 18) return sq ? 'Mirëdita' : 'Good afternoon';
+  return sq ? 'Mbrëmje e mirë' : 'Good evening';
+}
+/* tri hyrjet e para: të njëjtat fjalë që funksioni i ka të mbështetura (plan-local),
+   të përzgjedhura sipas gjendjes reale të llogarisë — jo lista statike */
+function ninaOffers() {
+  const out = [];
+  /* e para është gjithmonë ajo që dhemb sot: nëse ka faturë pas afatit, ajo hyn e para */
+  if (typeof ninaLate === 'function' && ninaLate()) out.push(['Furat me vonesë', 'sa fatura presin pagesë']);
+  out.push(['Gjendja e stokut', 'gjendja e stokut']);
+  out.push(['Xeha e sotme', 'xeha sot']);
+  out.push(['TVSH e muajit', 'tvsh këtë muaj']);
+  return out.slice(0, 4);
+}
 function ninaKey() { return chatKey() }
 function ninaThread() { S.chat = S.chat || {}; return S.chat[ninaKey()] || [] }
 function ninaLate() {
@@ -2781,7 +2811,7 @@ function ninaAsk(q, now) {
           /* teksti i parë shkruhet në flluskë: kur lokalja dha vetëm «Nuk e kuptova…»,
              përgjigja e portës (që e dinte pyetjen) hyn në vend të saj. Kur lokalja
              doli me tabelë me të dhëna, tabela ruan vendin — `m.s` (e thëna) përmirësohet. */
-          if (!cmd && !res.html && res.say && /^Nuk e kuptova|^S'u gjegj dot/i.test(String(m.t).replace(/<[^>]*>/g, ' ').trim())) {
+          if (!cmd && !res.html && res.say && /^\s*(Nuk e kuptova|S'e kuptova|S'u gjegj dot|Këtë s'e di)/i.test(String(m.t).replace(/<[^>]*>/g, ' ').trim())) {
             m.t = '<div class="mini">' + esc(String(res.say).slice(0, 900)) + '</div>';
           }
           if (typeof save === 'function') save();
@@ -5435,7 +5465,7 @@ function vAssist(){
   const msgs=S.chat[key]||[];const vbar=voiceBar();
   const who=S.activityId!=='all'?'Asistenti i aktivitetit „'+act(S.activityId).name+'"':(S.companyId==='all'?'Asistenti i grupit (CFO virtual)':'Asistenti i '+co(S.companyId).name);
   return `<div class="grid g21"><div class="card chat"><h3>${esc(who)} <span class="sub">lexon vetëm SQL readonly mbi shtresën semantike · nuk llogarit vetë numra</span></h3>
-    <div class="msgs" id="msgs">${msgs.length?msgs.map((m,mi)=>`<div class="msg ${m.r}">${m.r==='u'?esc(m.t):docLinks(m.t)}${msgSpeak(m,mi)}</div>`).join(''):`<div class="msg a">Përshëndetje. Jam asistenti për <b>${esc(who.replace('Asistenti i ','').replace('Asistenti i aktivitetit ',''))}</b>. Pyetmë shqip për blerjet, shitjet, shpenzimet, fitimin, TVSH-në, furnitorët ose për mallin pa faturë. Çdo përgjigje vjen me SQL-in që u ekzekutua, që ta verifikosh.</div>`}</div>
+    <div class="msgs" id="msgs">${msgs.length?msgs.map((m,mi)=>`<div class="msg ${m.r}">${m.r==='u'?esc(m.t):docLinks(m.t)}${msgSpeak(m,mi)}</div>`).join(''):`<div class="msg a">${ninaGreet()}<div class="mini muted" style="margin-top:6px">Numrat lexohen nga e njëjta shtresë që ushqen tabelat; çdo përgjigje vjen me SQL-in që u ekzekutua, që ta verifikosh.</div></div>`}</div>
     <div class="mini muted" style="margin:2px 0 6px">Pyet me shkrim ose me zë — të njëjtat fjalë që kupton te flluska në cep.</div>
     <form class="ask" onsubmit="event.preventDefault();ask(this.q.value);this.q.value=''"><button class="btn sm ghost" title="Dikto me zë (sq-AL) — ose hap dritaren e zërit" onclick="micAsk(this.form)">🎤 Dikto</button><input name="q" placeholder="Shkruaj pyetjen shqip…" autocomplete="off"><button class="btn primary">Pyet</button></form>${vbar}</div>
   </div>
@@ -5518,7 +5548,26 @@ function answer(qRaw){
   if(q.includes('blerje')||q.includes('bleva')){const n=docs.filter(d=>d.kind==='purchase'&&d.status==='posted').length;return `Blerjet e mallit për <b>${esc(përLbl)}</b>, ${mName}: <b>${fmt(s.purchases)}</b> pa TVSH, ${n} fatura (${docs.filter(d=>d.kind==='purchase'&&d.source==='cis').length} nga CIS automatikisht).${sql(`select sum(total_wo_vat), count(*) from documents\nwhere kind='purchase' and status='posted' and ${where}\n  and date_trunc('month', issue_date) = '${month}-01';`)}`}
   if(q.includes('shpenzim')){return `Shpenzimet operative për <b>${esc(përLbl)}</b>, ${mName}: <b>${fmt(s.expenses)}</b> pa TVSH.${sql(`select sum(total_wo_vat) from documents\nwhere kind='expense' and status='posted' and ${where}\n  and date_trunc('month', issue_date) = '${month}-01';`)}`}
   if(q.includes('ndihm')||q.includes('çfarë di')||q.includes('cfare di'))return 'Mund të pyesësh për: fitimin/rezultatin, shitjet, blerjet, shpenzimet (karburant, energji, qira, telefon), TVSH-në, furnitorët kryesorë, mallin pa faturë, krahasim tetor–nëntor, marzhin më të ulët/lartë. Shto emrin e muajit (shtator/tetor/nëntor) ose të aktivitetit.';
-  return `Nuk e kuptova plotësisht pyetjen „${esc(qRaw)}". Fjalët që kuptohen: <i>fitim, shitje, blerje, shpenzime, tvsh, furnitor, pa faturë, krahaso, marzh</i>.`;
+  /* Kasa: «xeha sot», «sa para ka në arkë», «a është mbyllur arka» — përgjigje nga e
+     njëjta shtresë që ushqen pamjen Kasa (cashDays + faturat CASH), pa SQL dhe pa model
+     gjuhe. Më parë këto fjalë hidheshin te «S'e kuptova ashtu», që është pikërisht forma
+     që e bën asistentin të duket amator kur klienti flet si me njeriun. */
+  if(/(^|[^a-zë])(xeh[aë]?|ark[ëa]?|kas[ëa]|para n[ëe] ark)/i.test(q)){
+    const cid=S.companyId==='all'?null:S.companyId;
+    const day=/dje/.test(q)?(function(){const d=new Date(TODAY+'T00:00:00');d.setDate(d.getDate()-1);return d.toISOString().slice(0,10)})():TODAY;
+    const c=cashDayOf(day,cid), xeh=r2(cashXeh(day,cid)), exp=cashDayExpect(day,cid), open=cashDayOpenOk(day,cid);
+    const who=`<b>${esc(scopeLabel)}</b> · ${day===TODAY?'sot':day}`;
+    if(!c){
+      return `${who}: arkën s'e ke deklaruar për këtë ditë, prandaj xeha s'ka ku mblidhet. Te Kasa shtyp «Deklaro ditën» dhe shkruaj paratë e hapjes — xeha merret vetë nga faturat me para në dorë (për ${day} janë <b>${fmt(xeh)} L</b>).`;
+    }
+    const rows=[['Hapje',fmt(c.float||0)+' L'],['Depozita',fmt(c.dep||0)+' L'],['Tërheqje',fmt(c.ter||0)+' L'],['Xeha (fatura me para në dorë)',fmt(xeh)+' L'],['Pritet në arkë',fmt(exp||0)+' L']];
+    if(c.counted!=null){rows.push(['Numëruar nga kasieri',fmt(c.counted)+' L']);rows.push(['Diferenca',(Math.abs(+c.diff||0)<0.005?'asnjë':((+c.diff>0?'+':'−')+fmt(Math.abs(+c.diff||0))+' L'))])}
+    const warn=(c.counted!=null&&Math.abs(+c.diff||0)>=0.005)
+      ? `<span class="small neg">Ka diferencë ${fmt(Math.abs(+c.diff||0))} L ndaj ç'pritej — kontrollo numërimin te Kasa.</span>`
+      : (c.counted!=null?'<span class="small muted">Numërimi përputhet me pritjen ✓</span>':`<span class="small muted">${open?'Arka është ende e hapur — mbylle për ta regjistruar numërimin.':'Arka është mbyllur.'}</span>`);
+    return `${who}: ${open?'arka është e hapur':'arka është mbyllur'}.${tbl(rows)}${warn}${sql(`select day, float, dep, ter, counted, expected, diff from cash_days\nwhere day = '${day}'${cid?` and company_id = '${cid}'`:''};`)}`;
+  }
+  return `<b>S'e kuptova ashtu si duhet pyetjen „${esc(qRaw)}".</b> Ma thuaj me fjalë të tjera — për shembull «sa fatura presin pagesë», «gjendja e stokut», «xeha sot», «tvsh qershor».<div class="nina-off">${ninaOffers().map(o => `<button type="button" onclick="ninaAskNow('${o[1]}')">${esc(o[0])}</button>`).join('')}</div>`;
 }
 
 /* ---------- Raporte ---------- */
