@@ -410,6 +410,15 @@ function headSq(v) {
 }
 const firstUp = (t) => t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
 const firstLow = (t) => t ? t.charAt(0).toLowerCase() + t.slice(1) : t;
+/** pret gjatë tekstin në KUFIZH FJALE (jo `slice(0,70)`, që linte «…ndaj numë») dhe
+    heq shenjën e fundit, që të mos dyfishohet nga fjalia që e ndjek */
+function cutAt(t, max) {
+    const x0 = String(t || '').trim();
+    if (x0.length <= max)
+        return x0.replace(/[:;.\s]+$/, '');
+    const i = x0.lastIndexOf(' ', max);
+    return (i > 24 ? x0.slice(0, i) : x0.slice(0, max)).replace(/[:;.\s]+$/, '');
+}
 function narrate(rows, subject = '') {
     if (!rows.length)
         return '';
@@ -642,9 +651,10 @@ async function handle(req) {
                 via = 'lokal:' + q;
             }
             else if (preferData && told) {
-                // pa model gjuhe: `assistant-sql` kthen rreshtat por jo fjalinë — rrëfimin e bëjmë këtu
+                /* pa model gjuhe: `assistant-sql` kthen rreshtat por jo fjalinë — rrëfimin e bëjmë
+                   këtu. `narrate()` e thotë vetë sa rreshta janë, prandaj numri s'thet dy herë. */
                 const n = num(local && local.count);
-                say = told + (n > 3 ? ' — gjithsej ' + n + ' rreshta.' : '');
+                say = /gjithsej/i.test(told) ? told : told + (n > 3 ? ' Gjithsej ' + n + ' rreshta.' : '');
                 via = 'lokal+rrëfim:' + q;
             }
             else if (local && local.error) {
@@ -657,7 +667,7 @@ async function handle(req) {
                    `cash_days` bosh (e matur në faqen live: 0 rreshta), ku klienti duhet të
                    dijë se mungon e dhëna, jo të dyshojë se programi s'e kap shqipen. */
                 const nd = s(local, 'note', '');
-                say = 'E gjeta rrugën te ' + firstLow(String(local.why).slice(0, 70)).replace(/\.$/, '')
+                say = 'E gjeta rrugën te ' + firstLow(cutAt(String(local.why), 96)).replace(/\.$/, '')
                     + ', por për këtë periudhë nuk ka asnjë të dhënë'
                     + (nd ? ' — ' + nd.slice(0, 80) : '')
                     + '. Nëse i ke regjistruar në një program tjetër, ato këtu s\'kanë si të shfaqen — hap pamjen përkatëse.'
