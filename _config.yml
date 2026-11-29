@@ -19,6 +19,7 @@ exclude:
   - README.md
   - DEPLOY-LOG.md
   - EASYPOS-MODELET.md
+  - SEKRETET.md
   - .build
   - .gitignore
   - brand
