@@ -445,29 +445,6 @@ function stemWord(w) {
 function stems(t) {
     return normSq(t).split(' ').filter(Boolean).map(stemWord);
 }
-/** Pyetja (të stems) flet për një nga kyçat: përputhje e plotë ose me parashtesë ≥4 shkronja. */
-function about(qs, keys) {
-    for (const k of keys) {
-        const kk = stems(k);
-        if (!kk.length)
-            continue;
-        const key = kk[kk.length - 1];
-        if (key.length < 3)
-            continue;
-        for (const w of qs) {
-            if (w === key)
-                return true;
-            if (key.length < 4) {
-                if (w.length >= 3 && w.indexOf(key) >= 0)
-                    return true;
-                continue;
-            }
-            if (w.length >= 4 && (w.startsWith(key) || key.startsWith(w)))
-                return true;
-        }
-    }
-    return false;
-}
 const SQ_MONTHS = [
     ['janar', '01'], ['shkurt', '02'], ['mars', '03'], ['prill', '04'], ['maj', '05'], ['qershor', '06'],
     ['korrik', '07'], ['gusht', '08'], ['shtator', '09'], ['tetor', '10'], ['nendor', '11'], ['dhjetor', '12'],
@@ -557,7 +534,7 @@ function planRows(m, L, D, companyId) {
             why: 'Lëvizjet e stokut për artikull dhe lloj dokumenti',
         },
         {
-            k: ['fushe', 'marketing', 'klik', 'impresion', 'roas', 'agjensi', 'kanal', 'leads'],
+            k: ['fushe', 'marketing', 'klik', 'impresion', 'roas', 'agjensi', 'kanal', 'leads', 'fushata'],
             sql: `select name, channel, start_date, spend, impressions, clicks, leads, revenue_attributed,
                    round(revenue_attributed - spend, 0) as mbetje
               from campaigns where 1 = 1${scope(companyId)}${filt(m, 'start_date')}
@@ -572,7 +549,7 @@ function planRows(m, L, D, companyId) {
             why: 'Përjashtimet e hapura (inventarizim i munguar, besim i ulët nga OCR)',
         },
         {
-            k: ['cmim', 'anomali', 'shtrenjt', 'lir', 'konflikt'],
+            k: ['cmim', 'anomali', 'shtrenjt', 'lir', 'konflikt', 'rriti cmimet', 'ngriti cmimet', 'u rriten', 'mosperputhje cmimesh'],
             sql: `select article, min_price, max_price, spread, suppliers
               from v_price_anomalies where 1 = 1${scope(companyId)}
              order by spread ${D} limit ${L}`,
@@ -581,7 +558,7 @@ function planRows(m, L, D, companyId) {
         {
             // 'sa para ka' dhe 'xeha sot' u shtuan këtu (ishte në planin e dytë, që e kishte
             // `day_date` → 400): forma më e natyrshme shqipe për arka, dhe ky plan ekzekuton.
-            k: ['ark', 'xeha', 'para ne ark', 'depozite', 'terheqje', 'mbyllje', 'hapje', 'cila eshte xeha',
+            k: ['ark', 'xeha', 'xehja', 'arke', 'para ne ark', 'depozite', 'terheqje', 'mbyllje', 'hapje', 'cila eshte xeha',
                 'sa para ka', 'xeha sot', 'ka ne arke'],
             sql: `select day, state, opening, deposited, withdrawn, expected, declared, diff,
                    round(coalesce(diff, 0), 2) as diferenca
@@ -624,7 +601,7 @@ function planRows(m, L, D, companyId) {
             why: 'Artikujt sipas vlerës së shitjes',
         },
         {
-            k: ['klient', 'bleres', 'partner', 'kush blen', 'klientet me te medha'],
+            k: ['klient', 'bleres', 'partner', 'kush blen', 'klientet me te medha', 'kujt i kemi shitur'],
             sql: `select p.name as klienti, count(d.id) as fatura, round(sum(d.total), 2) as vlera,
                    max(d.issue_date) as fatura_e_fundit
               from documents d join counterparties p on p.id = d.counterparty_id
@@ -633,7 +610,8 @@ function planRows(m, L, D, companyId) {
             why: 'Klientët sipas vlerës së shitjeve',
         },
         {
-            k: ['fatura te papaguara', 'pa pagese', 'sa me ka mbetur', 'detytime te klienteve', 'jcime te hapura'],
+            k: ['fatura te papaguara', 'pa pagese', 'sa me ka mbetur', 'detytime te klienteve', 'jcime te hapura',
+                'fatura qe nuk jane paguar', 'nuk jane paguar', 'kush na ka borxh', 'detyrimet e klienteve'],
             sql: `select d.inv_num, p.name as klienti, d.issue_date, d.pay_deadline, round(d.total, 2) as totali,
                    (current_date - d.pay_deadline) as vonesa_dite
               from documents d left join counterparties p on p.id = d.counterparty_id
@@ -691,17 +669,62 @@ function planRows(m, L, D, companyId) {
 function planCapabilities() {
     return planRows(null, 5, 'desc', null).map((r) => ({ why: r.why, k: r.k.slice(0, 3) }));
 }
+/** Një rrënjë e kyçit është "e mbuluar" kur pyetja e përmban atë: fjalë-për-fjalë
+    (2 pikë) ose kur fjalja e pyetjes është një formë e zgjeruar e saj (1 pikë).
+    Drejtimi është i njëanshëm — fjalja e pyetjes mbin rrënjën, jo anasjelltas —
+    sepse në të kundërt «kush» e mbyllte «kushton» (dhe pyetja për çmimet e
+    rritura binte te lista e çmimeve). Leja e zgjerimit duhet: fleksioni dhe
+    njohja e zërit japin forma të ndryshme («arkë»/«arka»/«arkat»). */
+function coverPts(qs, k) {
+    if (qs.indexOf(k) >= 0)
+        return 2;
+    const min = k.length < 4 ? 3 : 4;
+    return qs.some((w) => w.length >= min && w.indexOf(k) === 0) ? 1 : 0;
+}
+/** Sa i fortë është mbulimi i një kyçi (pikë: fjalë të sakta > fjalë të pjesshme). */
+function coverCount(qs, keyStems) {
+    let n = 0;
+    for (const k of keyStems)
+        n += coverPts(qs, k);
+    return n;
+}
+/** Pyetja e mbulon KYÇIN PLOT: ç'do rrënjë e tij gjendet në pyetje. Kyçet ruhen si
+    fraze («fatura te papaguara» = fatura + papaguara), prandaj një përputhje e
+    vetme nuk mjafton — përndryshe «cilat fatura nuk janë paguar» merr planin e
+    numërimit, sepse të dy planet kanë fjalën «fatura». */
+function keyCovers(qs, keyStems) {
+    return keyStems.length > 0 && keyStems.every((k) => coverPts(qs, k) > 0);
+}
 /** Planet lokale: të njëjtat përgjigje që prototipi i jep, plus muaji, top-N
-    dhe 8 forma pyetjesh që deri tani kërkonin model gjuhe. */
+    dhe 8 forma pyetjesh që deri tani kërkonin model gjuhe.
+
+    Deri këtu mjaftonte «fjalën e fundit të një kyçi»: rendi i listës i shërngonte
+    pyetjet shumëfjalëshe («cilat fatura nuk janë paguar» bindet te numërimi, sepse
+    të dy planet kanë «fatura») dhe një përputhje e vetme mjaftonte për të dhënë një
+    tabelë tjetër («xehja e kasës» përfundonte te gjurma e auditit). Tani:
+      1) një plan konkurmon vetëm me kyçe të mbuluara PLOT;
+      2) fiton pikëzimi (sa fjalë dhe sa të sakta), jo rendi i listës;
+      3) pa asnjë përputhje të plotë kthehet `null` → përgjigja «pa plan» me
+         listën e aftësive. Hamendësimi ishte më i keq se mungesa. */
 function localPlan(qRaw, companyId) {
     const qs = stems(qRaw);
     const m = monthOf(qRaw);
     const w = want(qRaw);
+    let best = null;
     for (const c of planRows(m, w.limit, w.dir, companyId)) {
-        if (about(qs, c.k))
-            return { sql: c.sql, why: c.why, rejected: null };
+        let n = 0;
+        for (const k of c.k) {
+            const ks = stems(k);
+            if (!keyCovers(qs, ks))
+                continue;
+            n += 100 + coverCount(qs, ks);
+        }
+        if (!n)
+            continue;
+        if (!best || n > best.n)
+            best = { n, sql: c.sql, why: c.why };
     }
-    return null;
+    return best ? { sql: best.sql, why: best.why, rejected: null } : null;
 }
 function validate(sql) {
     const s = String(sql || '').trim().replace(/;+$/, '').replace(/--.*$/gm, ' ');

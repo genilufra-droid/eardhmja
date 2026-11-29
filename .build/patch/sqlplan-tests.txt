@@ -1,0 +1,53 @@
+/* Edge Function: lidhja pyetje → plan (pa model gjuhe: që «cilat fatura nuk janë
+   paguar» të mos bjerë te numërimi vetëm sepse të dy planet kanë fjalën «fatura»).
+   Riprodhim normSq/stemWord/SQ_SUFFIX/coverCount nga burimi (i njëjti test përdor
+   të njëjtën metodë për format e datës) dhe pastaj planin që zgjedh funksioni. */
+{
+  const src = sbRead('supabase/functions/assistant-sql/index.ts');
+  const grab = (open) => { const i = src.indexOf(open); if (i < 0) throw new Error('mungon: ' + open); return src.slice(i) };
+  const num = (name) => { const m = new RegExp('const ' + name + '\\s*=\\s*\\[([^\\]]*)\\]').exec(src); if (!m) throw new Error(name); return m[1].split(',').map(x => x.trim().replace(/^'|'$/g, '')).filter(Boolean) };
+  const SFX = num('SQ_SUFFIX');
+  const norm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const stem = (w) => { let y = w; if (y.length > 5) { for (const s of SFX) { if (y.length - s.length >= 4 && y.endsWith(s)) { y = y.slice(0, -s.length); break } } } return y };
+  const sts = (t) => norm(t).split(' ').filter(Boolean).map(stem);
+  const cov = (qs, ks) => { if (!ks.length) return 0; let n = 0; for (const k of ks) { for (const w of qs) { if (w === k) { n++; break } if (k.length >= 4 && w.length >= 4 && (w.startsWith(k) || k.startsWith(w))) { n++; break } } } return n };
+  const covers = (qs, ks) => ks.length > 0 && cov(qs, ks) === ks.length;
+  if (!/function coverCount/.test(src) || !/function keyCovers/.test(src)) throw new Error('coverCount/keyCovers nuk janë në burim');
+  if (/\babout\(/.test(src)) throw new Error('about() (vetëm rrënja e fundit) është ende në përdorim');
+
+  const i0 = src.indexOf('function planRows'), i1 = src.indexOf('function planCapabilities');
+  if (i0 < 0 || i1 <= i0) throw new Error('planRows/planCapabilities');
+  const block = src.slice(i0, i1);
+  const rows = [...block.matchAll(/\{\s*\n\s*k:\s*\[([^\]]*)\][\s\S]*?\n\s*why:\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")/g)]
+    .map(m => ({ k: m[1].split(',').map(x => x.trim().replace(/^'|'$/g, '')).filter(Boolean), why: (m[2] ?? m[3] ?? '').replace(/\\'/g, "'") }));
+  if (rows.length < 15) throw new Error('plane të lexuara: ' + rows.length);
+  const bind = (q) => {
+    const qs = sts(q);
+    let best = null;
+    for (const c of rows) {
+      let n = 0, full = 0;
+      for (const k of c.k) { const ks = sts(k); const g = cov(qs, ks); if (g > 0) n += g; if (covers(qs, ks)) full++ }
+      if (!full && !n) continue;
+      if (!best || full > best.full || (full === best.full && n > best.n)) best = { n, full, why: c.why }
+    }
+    return best ? best.why : null;
+  };
+  const NEED = {
+    'cilat fatura nuk janë paguar': 'papaguar',
+    'cilat fatura janë ende pa pagesë': 'papaguar',
+    'fatura të papaguara te Albmed': 'papaguar',
+    'kush na ka borxh': 'klient',
+    'sa fatura': 'numri',
+    'numri i faturave': 'numri',
+    'sa ka në arkë sot': 'xeha',
+    'cilat ditë xehja s\u2019përputhet': 'xeha',
+  };
+  const bad = [];
+  for (const q of Object.keys(NEED)) {
+    const w = bind(q) || '(pa plan)';
+    if (!new RegExp(NEED[q], 'i').test(w)) bad.push('[' + q + '] → ' + w);
+  }
+  if (bad.length) throw new Error('keq të lidhura: ' + bad.join(' · '));
+  if (bind('mira') !== null) throw new Error('rrëmuja "mira" duhet të refuzohet, jo të lidhet');
+  return 'ok: ' + rows.length + ' plane · ' + Object.keys(NEED).length + ' pyetje → plan i saktë (plot > pjesë)';
+}

@@ -2383,6 +2383,82 @@ await t('Edge Function: planet lokale — SQL parsues + kolona ekzistuese', () =
   }
   return 'ok: ' + plans.length + ' plane · LIMIT + SELECT + kolona reale';
 });
+/* Edge Function: lidhja pyetje → plan. Testi NUK e rishkruan logjikën: merr
+   segmentin e pastër (pa rrjet, pa Deno) të artefaktit të shpërndarë
+   `assets/fn/assistant-sql.js` — nga `function scope` te `function validate` —
+   dhe ekzekuton `localPlan`-in që Supabase ka në runtime. Defekti që mbyllet:
+   mjaftonte rrënja e FUNDIT e një kyçi dhe fitonte plani i parë në listë,
+   prandaj «cilat fatura nuk janë paguar» bindej te numërimi (të dy planet kanë
+   fjalën «fatura»), «xehja e kasës» te gjurma e auditit, «arkë» s'bindonte gjë. */
+await t('Edge Function: lidhja pyetje → plan — kyç i plotë + pikëzim (bundle i shpërndarë)', () => {
+  const src = sbRead('supabase/functions/assistant-sql/index.ts');
+  for (const f of ['coverPts', 'coverCount', 'keyCovers', 'localPlan']) {
+    if (src.indexOf('function ' + f + '(') < 0) throw new Error('mungon në burim: ' + f);
+  }
+  if (/\babout\(/.test(src)) throw new Error('about() (vetëm rrënja e fundit) është ende në përdorim');
+  if (/if \(about\(qs, c\.k\)\) return/.test(src)) throw new Error('localPlan ende merr planin e parë që plas');
+
+  const js = sbRead('assets/fn/assistant-sql.js');
+  const a = js.indexOf('function scope('), b = js.indexOf('function validate(');
+  if (a < 0 || b <= a) throw new Error("bundle: segmenti i localPlan s'gjendet");
+  const seg = js.slice(a, b);
+  if (/\bDeno\b|fetch\(|\bawait\b/.test(seg)) throw new Error('segmenti tërheq rrjet/Deno — s\'provohet këtu');
+  if (seg.indexOf('function coverPts(') < 0) throw new Error('bundle i vjetër: rigjenero (bundle-fn.py --emit assistant-sql)');
+  const cntK = (t) => (t.match(/k: \[/g) || []).length;
+  const srcPlans = src.slice(src.indexOf('function planRows'), src.indexOf('function planCapabilities'));
+  if (cntK(seg) !== cntK(srcPlans)) throw new Error('bundle ↔ burim: ' + cntK(seg) + ' ≠ ' + cntK(srcPlans) + ' plane');
+
+  const M = new Function(seg + '\nreturn { localPlan, planRows };')();
+  const rows = M.planRows(null, 5, 'desc', null);
+  if (rows.length < 15) throw new Error('plane: ' + rows.length);
+  const bind = (q) => M.localPlan(q, null);
+  const why = (q) => { const p = bind(q); return p ? p.why : '(pa plan)' };
+  const sql = (q) => { const p = bind(q); return p ? p.sql : '' };
+
+  /* [pyetja, plani i pritshëm, gjurma e SQL-së që e vërteton] */
+  const NEED = [
+    ['cilat fatura nuk janë paguar', /Faturat e shitjes/, /is_paid/],
+    ['cilat fatura janë ende pa pagesë', /Faturat e shitjes/, /pay_deadline/],
+    ['fatura të papaguara te Albmed', /Faturat e shitjes/, /kind = 'sale'/],
+    ['kush na ka borxh', /Faturat e shitjes/, /is_paid/],
+    ['detyrimet e hapura të klientëve', /Faturat e shitjes/, /is_paid/],
+    ['sa fatura ket muaj', /Numri i dokumenteve/, /group by 1, 2/],
+    ['sa fatura në shtator', /Numri i dokumenteve/, /09-01/],
+    ['sa ka në arkë sot', /Xeha sipas/, /from cash_days/],
+    ['arkë', /Xeha sipas/, /cash_days/],
+    ['xehja e kasës', /Xeha sipas/, /opening/],
+    ['mospërputhjet e numërimit', /numërimi i kasierit/, /diff/],
+    ['sa ka bërë fushata', /Fushatat/, /impressions/],
+    ['kush na rriti çmimet', /Anomalitë e çmimeve/, /spread/],
+    ['mospërputhje çmimesh', /Anomalitë e çmimeve/, /min_price/],
+    ['cilat magazina', /Magazat/, /warehouses/],
+    ['kujt i kemi shitur më shumë', /Klientët sipas/, /counterparties/],
+    ['dokumentet që s’kanë kaluar te byr', /te BYR/, /fiscal_state/],
+    ['tvsh e nëntorit', /TVSH/, /vat_out/],
+    ['top 5 artikujt me te mire', /Artikujt sipas/, /limit 5/],
+  ];
+  const bad = [];
+  for (const [q, re, re2] of NEED) {
+    const p = bind(q);
+    if (!p) { bad.push('[' + q + '] → pa plan'); continue }
+    if (!re.test(p.why)) bad.push('[' + q + '] → ' + p.why.slice(0, 40));
+    else if (!re2.test(p.sql)) bad.push('[' + q + '] → SQL pa ' + re2);
+  }
+  if (bad.length) throw new Error('keq të lidhura: ' + bad.join(' · '));
+
+  /* pa përputhje të plotë s'hamendësohet: më mirë "pa plan" se një tabelë tjetër */
+  const none = ['rrufa e mujeve', 'mira', 'x', '', 'a keni news'];
+  const guesses = none.filter((q) => bind(q) !== null).map((q) => '[' + q + '] → ' + why(q));
+  if (guesses.length) throw new Error('hamendësime: ' + guesses.join(' · '));
+
+  /* ç'do plan thërritet nga të paktën një nga kyçet e veta (pa dy të vërteta) */
+  const orphans = [];
+  for (const r of rows) {
+    if (!r.k.some((k) => { const p = bind(k); return p && p.why === r.why })) orphans.push(r.why.slice(0, 34))
+  }
+  if (orphans.length) throw new Error("kyçe që s'e thërrasin planin e vet: " + orphans.join(' · '));
+  return 'ok: ' + NEED.length + ' pyetje reale + ' + rows.length + ' plane vetëlidhëse · ' + none.length + ' refuzime · kodi nga bundle';
+});
 await t('Edge Function: asnjë sekret i hardkoduar, vetëm Deno.env', () => {
   const dir = path.join(root, 'supabase/functions');
   const files = [];
