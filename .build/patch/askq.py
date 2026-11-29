@@ -16,6 +16,10 @@ URL = 'https://genilufra-droid.github.io/eardhmja/?askq=' + str(time.time())[:13
 QS = ['sa kushton farë domate', 'cmimet e artikujve', 'gjendja e stokut',
       'cilat fatura nuk janë paguar', 'sa para ka në arkë sot', 'sa unë', 'kush je']
 N = "() => document.querySelectorAll('#msgs .msg.a').length"
+# rritja e numrit te flluskave NUK tregon perfundimin: porta e persërin te njejten
+# flluske (m.t/m.s/m.via). Kesaj presim `m.via` — deri 22 s — dhe matem kohen.
+VIA = """() => { const th = (M_ninaThread ? M_ninaThread() : []); const m = th[th.length-1] || {};
+  return { via: m.via || '', t: String(m.t || '').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,300) }; }"""
 LAST = """(n) => { const a=[...document.querySelectorAll('#msgs .msg.a')];
   const x = a[n] || a[a.length-1];
   return x ? x.textContent.replace(/\\s+/g,' ').trim().slice(0,260) : '—'; }"""
@@ -39,14 +43,16 @@ with sync_playwright() as p:
     pg.evaluate("() => { S.view='assist'; render() }")
     pg.wait_for_timeout(1200)
     for q in QS:
-        n0 = pg.evaluate(N)
         pg.evaluate("(t) => { try { ninaAsk(t, true) } catch (e) { return String(e) } }", q)
         t1 = time.time()
-        while time.time() - t1 < 14:
-            pg.wait_for_timeout(700)
-            if pg.evaluate(N) > n0:
+        d = None
+        while time.time() - t1 < 22:
+            pg.wait_for_timeout(500)
+            d = pg.evaluate("() => { const th = ninaThread(); const m = th[th.length-1] || {};"
+                            " return { via: m.via || '', t: String(m.t || '').replace(/<[^>]*>/g,' ').replace(/\\s+/g,' ').trim().slice(0,230), s: String(m.s || '').slice(0,120) }; }")
+            if d['via']:
                 break
-        print('«%s» → %s' % (q, pg.evaluate(LAST, n0)))
+        print('\n«%s»  [%.1f s · via=%s]\n   %s' % (q, time.time() - t1, d and d['via'] or '-', d and d['t'] or '—'))
     print('gjendja zërit:', json.dumps(pg.evaluate("()=>{const s=window.__ninaTalk||{};return {state:s.state,voice:s.voice,tts:s.tts,asr:s.asr}}"), ensure_ascii=False))
     print('gabime faqeje:', len(errs), errs[:2])
     pg.screenshot(path='.build/proof/64-answers.png')

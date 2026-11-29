@@ -2104,3 +2104,60 @@ të ofruesit (ç'tregon `nina-voice` me 503). Kufiri mbetet i njëjtë, tani i d
 në kod: pa `LLM_API_KEY`/`LLM_API_URL`/`STT_MODEL` + `TTS_API_KEY`/`TTS_MODEL`/`TTS_VOICE`
 talk-to-talk s'ka si të bisedohet; kodi i të dy dialekteve (Groq multipart + Gemini
 `generateContent`→WAV) është live që nga v2.
+
+## 65 · 2026-11-29 — «amator»-i kishte edhe një shkak tjetër: flluska e menjëhershme
+### (hyrja e zërit) nuk e pyeste kurrë portën
+
+Pas ## 64 faja e publikueshme jeje ende këtë (e matura me `.build/patch/askq.py`, që thërret
+`ninaAsk()` të vetë aplikacionit, jo portën direkt):
+
+```
+«sa kushton farë domate»  → Nuk e kuptova plotësisht pyetjen …
+«sa para ka në arkë sot»   → Nuk e kuptova plotësisht pyetjen …
+«kush je»                 → Nuk e kuptova plotësisht pyetjen …   ← SMALL-TALK, e dinte porta!
+```
+
+Dy shkaqe, të dy në `index.html`, jo në funksione:
+
+1. `ninaAsk(q, now)` e therrte `ninaThink()` (→ `nina-talk`) **vetëm kur `!now`** — dhe
+   mikrofoni + `ninaAskNow()` thërrasin me `now=true`. Pra e njëjta pyetje jepte përgjigje
+   tjetër sipas hyrjes: e shkruara = truri i vërtetë, e folura = teksti lokal.
+   Shto: `a.upgradeAt = now ? 0 : …` dhe roja `if (!m.upgradeAt) return;` e anullonin
+   përmirësimin edhe logjikisht. **Rregullimi:** markuesi vendoset gjithnjë, dhe
+   `if (typeof setTimeout === 'function' && typeof ninaThink === 'function' && typeof sbCfg === 'function')`
+   — një trur për të dy hyrjet. (Ky ishte edhe thelbi i ankesës «2 asistentë»: dy trura,
+   një flluskë.)
+2. Edhe kur porta përgjigjej, `m.t` (teksti i parë) gikeyshe vetëm kur vinte `res.html`;
+   `res.say` shkonte te `m.s` = i thëni. Prandaj «▶ Lexo» thoshte përgjigjen e saktë ndërsa
+   sytë lexonin fallback-un. **Rregullimi:** kur teksti lokal është vetëm «Nuk e kuptova…/
+   S'u gjegj dot», zëvendësohet nga e thëna e portës; kur lokalja ka tabelë me të dhëna,
+   tabela ruhet (përndryshe humbet struktura).
+
+Në `nina-talk` (v11 → v12) u rregullua rendi i hapave: plani lokal provohet **para**
+udhëzimit të katalogut, por vetëm për pyetje matëse (`isMeasureAsk`: «sa…», «cilat…»,
+«gjendja…», «xeha…»). Të dhëna → `lokal+rrëfim:report.price` (27 rreshta); pyetje si
+«si e mbyll arkën mbrëma» → ruan udhëzimin e katalogut (këtë e kap tests #2 i portës,
+i cili fillimisht dështoi — teksti VAT u ngop te arkë). U shtua edhe degra
+`lokal:0-rreshta`: plani u krye por tabela është bosh → thuhet ndryshe, jo «nuk të kuptova».
+
+### Matjet po mbi URL-në e publikuar (faqja `f34bd9c89286` == `index.html`)
+
+```
+«sa kushton farë domate»  [2.1 s · via=lokal+rrëfim:report.price] → Domate kg · sasia 257 ·
+                        fatura 20 · marzhi 12 297,09 … gjithsej 27 rreshta
+«gjendja e stokut»        [1.5 s · via=lokal+rrëfim:report.stock] → vlerë 2 214 372 L / 38 artikuj
+«cilat fatura …»           [1.6 s · via=lokal+rrëfim:report.debt]  → 26 të papaguara · 2 364 232 L
+«sa para ka në arkë sot»  [2.5 s · via=lokal:0-rreshta]           → «plani u krye, 0 rreshta»
+«kush je»                [0.5 s · via=lokal:small-talk]          → identiteti, shqip
+«sa unë»                   [1.5 s · via=lokal:pa plan]            → «s'e di» + shembuj (ndershme)
+gabime faqeje: 0 · nina-probe 21/21 (v12) · live_census: #ntkHost 1 · .nina-fab 1 · panele 0
+node tests/proto-test.mjs 635/635 (testi i RI «NJË TRUR PËR TË DY HYRJET» + 634)
+```
+
+Metoda e matjes u ndryshua: `askq.py` më parë priste **flluskë të re**, por porta e
+përmirëson të njëjtën flluskë — andaj mat `m.via` (deri 22 s) dhe raporton kohën. Pa këtë
+rregullim dy pyetje u lexuan si «të pamenduara» kur ishin thjesht të ngadalta për 700 ms.
+
+Shtytjet: `dd8a186` (heqja e `.build/.bodies.json` nga gjurma + .gitignore), `9043003`,
+`47d3509` (rendi i hapave), `adf3f8e` (degra 0-rreshta · artefakti 38 644 B · sha256
+`5e83785f5b49`, CDN == lokal) · `nina-talk` **v12 ACTIVE** me pin te `adf3f8e`.
