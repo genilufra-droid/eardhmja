@@ -1,30 +1,111 @@
-import json, urllib.request, urllib.error, pathlib
+# -*- coding: utf-8 -*-
+"""Kontrata e gjallë e `nina-voice` — dy modalitete, zbulohet vetë.
+
+  pa çelësa në panel  → 503 + `hint` (rruga e sigurisë: asnjë thirrje jashtë)
+  me çelësa           → TTS i vërtetë (RIFF/WAV) pastaj ASR i vërtetë mbi atë WAV
+                         (prindi i njëjtë: të folurën e Googles e dëgjon Whisper)
+
+Përdorimi:  python3 .build/patch/vcheck.py
+Ky skedar mban vetëm emrat e sekreteteve në tekst — asnjë çelës brenda.
+"""
+import base64
+import json
+import pathlib
+import re
+import urllib.error
+import urllib.request
+
 cfg = json.load(open('autopilot.supabase.json', encoding='utf-8'))
-url, key = cfg['url'], cfg['anonKey']
-tok = json.load(urllib.request.urlopen(urllib.request.Request(url + '/auth/v1/token?grant_type=password',
-      data=json.dumps({'email': 'arjan.lala@autopilot.al', 'password': pathlib.Path('.build/.secrets/demo_pw').read_text().strip()}).encode(),
-      headers={'apikey': key, 'content-type': 'application/json'}), timeout=30))['access_token']
-def go(method, path, body=None, bearer=None, expect=None):
-    h = {'apikey': key}
-    if bearer: h['authorization'] = 'Bearer ' + bearer; h['content-type'] = 'application/json'
+URL, ANON = cfg['url'], cfg['anonKey']
+SENT = 'Kasaja e sotme eshte njeqind mije lekë.'
+fails = []
+
+
+def check(label, cond, extra=''):
+    print(('  ✓ ' if cond else '  ✗ ') + label + (('   ' + extra) if extra else ''))
+    if not cond:
+        fails.append(label)
+
+
+def req(path, body=None, bearer=None, method='POST', binary=False, timeout=90):
+    h = {'apikey': ANON}
+    if bearer:
+        h['authorization'] = 'Bearer ' + bearer
+        h['content-type'] = 'application/json'
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url + '/functions/v1/' + path, data=data, headers=h, method=method)
+    r = urllib.request.Request(URL + '/functions/v1/' + path, data=data, headers=h, method=method)
     try:
-        r = urllib.request.urlopen(req, timeout=40); code, txt = r.status, r.read().decode('utf-8', 'replace')
+        with urllib.request.urlopen(r, timeout=timeout) as resp:
+            raw = resp.read()
+            return resp.status, (raw if binary else raw.decode('utf-8', 'replace')), dict(resp.headers)
     except urllib.error.HTTPError as e:
-        code, txt = e.code, e.read().decode('utf-8', 'replace')
-    ok = (expect is None or code == expect)
-    print('%s %s%s → %s %s  %s' % ('✓' if ok else '✗', method, ' ' + path, code,
-          (txt[:150].replace('\n', ' ') if not expect or ok else 'PRITEJ %s' % expect), ''))
-    return code, txt
-print('── nina-voice (kontrata e derës) ──')
-go('GET', 'nina-voice', None, None, 405)
-go('POST', 'nina-voice', {'op': 'asr', 'audio': 'AAAA'}, None, 401)
-go('POST', 'nina-voice', {'op': 'asr', 'audio': 'AAAA'}, tok, 503)
-code, txt = go('POST', 'nina-voice', {'op': 'pa-sens'}, tok, 503)
-# provingimi që artefakti i RI (nga repo-ja) është ai që u nis: hint-i emron
-# ofruesit DHE modelet aktuale (2.5 u shkëput 2026-11-17 → shih ## 70)
-ok_hint = ('Groq' in txt and 'Gemini' in txt and 'gemini-3.8-flash-tts' in txt
-           and 'console.groq.com/keys' in txt and 'aistudio.google.com/apikey' in txt)
-print('%s hint emron ofruesit + modelet aktuale (groq keys, AI Studio, 3.8 TTS)' % ('✓' if ok_hint else '✗'))
-code, txt = go('GET', 'nina-talk', None, None, 405)
+        raw = e.read()
+        return e.code, (raw if binary else raw.decode('utf-8', 'replace')), dict(e.headers or {})
+
+
+# hyrja e përdoruesit të vërtetë (vetëm për `authorization`, jo çelësa ofruesish)
+login = urllib.request.Request(
+    URL + '/auth/v1/token?grant_type=password',
+    data=json.dumps({'email': 'arjan.lala@autopilot.al',
+                     'password': pathlib.Path('.build/.secrets/demo_pw').read_text().strip()}).encode(),
+    headers={'apikey': ANON, 'content-type': 'application/json'})
+tok = json.loads(urllib.request.urlopen(login, timeout=30).read().decode())['access_token']
+
+print('── dera: ç\'ndodh para se të flasim me ofruesin ──')
+c, t, _ = req('nina-voice', None, None, 'GET')
+check('GET → 405 (vetëm POST)', c == 405, 'HTTP ' + str(c))
+c, t, _ = req('nina-voice', {'op': 'tts', 'text': SENT}, None)
+check('POST pa `authorization` → 401 (verify_jwt i ndezur)', c == 401, 'HTTP ' + str(c))
+c, t, _ = req('nina-voice', {'op': 'tts'}, tok)
+check('tekst bosh → 400 (s\'hapet thirrje jashtë)', c == 400, 'HTTP ' + str(c))
+c, t, _ = req('nina-voice', {'op': 'pa-sens'}, tok)
+check('`op` i panjohur → 400 me udhëzim (asr | tts)', c == 400 and 'asr | tts' in t, 'HTTP ' + str(c))
+c, t, _ = req('nina-voice', {'op': 'asr', 'audio': 'AAAA'}, tok)
+check('audio 4 bait → 400 "shkurtër" (para thirrjes)', c == 400, 'HTTP ' + str(c))
+
+print('\n── rruga e ofruesit ──')
+code, wav, hd = req('nina-voice', {'op': 'tts', 'text': SENT}, tok, binary=True)
+if code == 503:
+    print('  (sekretet s\'janë vendosur → kontrata 503 + hint, që është sjellja e saktë)')
+    o = json.loads(wav)
+    check('503 sjell `hint` me Groq + AI Studio', 'Groq' in o.get('hint', '') and 'aistudio' in o.get('hint', ''), '')
+    check('hint emron modelin aktual 3.8 (jo 2.5)', 'gemini-3.8-flash-tts' in o.get('hint', ''), '')
+    check('2.5-shënohet i shkëputur', '2026-11-17' in o.get('hint', ''), '')
+    check('rrëzimi ndershëm: zëri i pajisjes mbetet i vlefshëm', 'speechSynthesis' in o.get('fallback', ''), '')
+else:
+    n = len(wav) if isinstance(wav, bytes) else 0
+    check('TTS → 200', code == 200, 'HTTP ' + str(code))
+    check('`content-type: audio/wav`', str(hd.get('content-type', '')).startswith('audio/wav'), str(hd.get('content-type')))
+    check('fila fillon me `RIFF` (WAV i plotë, jo PCM i zhveshur)', wav[:4] == b'RIFF', repr(wav[:4]))
+    check('madhësi e bindshme ( > 20 000 bait)', n > 20000, str(n) + ' bait')
+    sig = str(hd.get('x-nina-tts', ''))
+    check('`x-nina-tts` tregon gemini 3.8 + zërin Kore', 'gemini:gemini-3.8-flash-tts:Kore' == sig, sig)
+    ms = str(hd.get('x-nina-ms', ''))
+    check('`x-nina-ms` u mbush (koha e ofruesit)', re.match(r'^\d+$', ms) is not None and int(ms) > 0, ms + ' ms')
+
+    print('\n── e njëjta filë kthehet me zë → tekst (Whisper) ──')
+    code2, t2, _ = req('nina-voice', {'op': 'asr', 'audio': base64.b64encode(wav).decode(),
+                                      'mime': 'audio/wav'}, tok)
+    o = json.loads(t2)
+    check('ASR → 200 `ok:true`', code2 == 200 and o.get('ok') is True, 'HTTP ' + str(code2))
+    txt = str(o.get('text') or '')
+    check('u dëgjua fjalë për fjalë: ' + repr(txt[:70]), len(txt) > 10 and 'lek' in txt.lower(),
+          str(o.get('model')))
+    check('modeli i njoftuar është ai i sekretit', str(o.get('model')) == 'whisper-large-v3', str(o.get('model')))
+    check('matet koha (ms)', isinstance(o.get('ms'), int) and o['ms'] > 0, str(o.get('ms')) + ' ms')
+
+print('\n── trupi i tekstit (nina-talk) me të njëjtët çelësa ──')
+# trupi i kontratës: { messages: [ { role, content } ] } — fjalën e fundit e merr vetë
+code3, t3, _ = req('nina-talk', {'messages': [{'role': 'user', 'content': 'sa e kemi kasajen sot?'}]}, tok)
+check('nina-talk → 200', code3 == 200, 'HTTP ' + str(code3))
+o3 = json.loads(t3) if code3 == 200 else {}
+m3 = o3.get('meta') or {}
+print('   thotë: ' + re.sub(r'\s+', ' ', str(o3.get('say') or t3))[:120])
+print('   meta: via=' + str(m3.get('via')) + ' · model=' + str(m3.get('model'))
+      + ' · rreshta=' + str(m3.get('rows')))
+check('lexon sekretin e ri (meta.model = qwen/qwen3.8-27b)', m3.get('model') == 'qwen/qwen3.8-27b', str(m3.get('model')))
+check("s'ka më rrëzim «pa model gjuhe»", 'pa model gjuhe' not in str(o3.get('say', '')), '')
+check('ka përgjigje (say jo bosh)', len(str(o3.get('say') or '')) > 12, '')
+
+print('\n' + ('KONTRATA E GJALLË: ' + str(len(fails)) + ' dështim(e)' + ('' if not fails else ' → ' + '; '.join(fails))))
+raise SystemExit(1 if fails else 0)

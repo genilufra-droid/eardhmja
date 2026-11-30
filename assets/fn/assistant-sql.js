@@ -810,7 +810,12 @@ Deno.serve((req) => withCors(req, async (r) => {
     if (body.capabilities)
         return json({ ok: true, plans: planCapabilities() }, 200);
     const question = String(body.question ?? new URL(r.url).searchParams.get('q') ?? '').slice(0, 500);
-    if (!question.trim())
+    /* Dy hyrje, një portë: `question` (planifikojmë ne) ose `sql` (plan i gatshëm nga
+       `nina-talk`, kur modeli e ka shkruar vetë SELECT-in). Të dyja kalojnë nën të
+       njëjtin validate() dhe ekzekutohen me `ai_query` nën RLS — SELECT-i i modelit
+       s'është përjashtim nga kontrolli, është thjesht hyrje tjetër. */
+    const givenSql = typeof body.sql === 'string' ? body.sql.trim().slice(0, 4000) : '';
+    if (!question.trim() && !givenSql)
         return json({ error: 'Pyetja mungon (fusca "question")' }, 400);
     const companyId = body.company_id ? String(body.company_id) : null;
     let caller;
@@ -824,7 +829,11 @@ Deno.serve((req) => withCors(req, async (r) => {
     const user = userClient(jwt);
     let plan = null;
     let via = 'lokal';
-    if (e.LLM_API_URL && e.LLM_API_KEY && e.LLM_MODEL) {
+    if (givenSql) {
+        plan = { sql: givenSql, why: 'plan i modelit, i verifikuar nga porta', rejected: null };
+        via = 'model:sql-i-gati';
+    }
+    else if (e.LLM_API_URL && e.LLM_API_KEY && e.LLM_MODEL) {
         try {
             plan = await askModel(question, companyId, user);
             via = e.LLM_MODEL || 'llm';

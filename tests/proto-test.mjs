@@ -6312,6 +6312,8 @@ await t('R2 ZË I JASHTËM: nina-voice i flet Groq-it dhe Gemini-të në dialekt
   if (f.status !== 200) throw new Error('TTS 3.8: ' + f.status + ' ' + (await f.text()).slice(0, 110))
   const i38 = calls.filter((x) => x.url.indexOf('/v1beta/interactions') >= 0).pop()
   if (!i38) throw new Error('TTS 3.8: s’u thirr /v1beta/interactions — ' + calls.slice(nBefore).map((x) => x.url).join(','))
+  if (i38.url !== 'https://generativelanguage.googleapis.com/v1beta/interactions')
+    throw new Error('TTS 3.8: thirrja u nis te ofruesi i dëgjimit, jo te Google: ' + i38.url)
   if (calls.slice(nBefore).some((x) => x.url.indexOf(':generateContent') >= 0)) throw new Error('TTS 3.8: u thirr edhe :generateContent (dialect i përzier)')
   const f38 = JSON.parse(i38.init.body)
   if (f38.model !== 'gemini-3.8-flash-tts') throw new Error('3.8: model = ' + f38.model)

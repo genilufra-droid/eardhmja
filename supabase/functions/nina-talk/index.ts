@@ -327,14 +327,17 @@ async function userFromJwt(raw: string, url: string, anon: string): Promise<stri
   return String(id);
 }
 
-async function runSql(url: string, key: string, sql: string, companyId: string): Promise<Json> {
+async function runSql(url: string, key: string, sql: string, companyId: string, q: string): Promise<Json> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), SQL_TIMEOUT_MS);
   try {
     const r = await fetch(url + '/functions/v1/assistant-sql', {
       method: 'POST',
       headers: { 'content-type': 'application/json', apikey: key, authorization: 'Bearer ' + key },
-      body: JSON.stringify({ sql, company_id: companyId || undefined, limit: 25 }),
+      body: JSON.stringify({
+        sql, question: String(q || '').slice(0, 500) || undefined,
+        company_id: companyId || undefined, limit: 25,
+      }),
       signal: ctrl.signal,
     });
     const o = (await r.json().catch(() => ({}))) as Json;
@@ -694,7 +697,7 @@ function isMeasureAsk(q: string): boolean {
 
   // 4) SQL i gjeneruar nga modeli → assistant-sql (nën RLS) → rrëfim
   if (cfg && sql && /^\s*(with|select)\b/i.test(sql)) {
-    const r = await runSql(url, key, sql, companyId);
+    const r = await runSql(url, key, sql, companyId, last);
     data = r;
     via = 'model+sql';
     if (r.ok) {
@@ -703,7 +706,13 @@ function isMeasureAsk(q: string): boolean {
       const fr = await llmChat(SYS_TALK(lang), [{ role: 'user', content: 'Pyetja: ' + last + '\nPërgjigja e bazës: ' + (told || 'asnjë rresht') }], cfg, false, 200);
       say = !fr.startsWith('ERR') && fr.trim() ? fr.trim() : told || 'Baza s\'ktheu rreshta.';
     } else {
-      say = 'Pyetja s\'u krye: ' + String(r.error).slice(0, 140);
+      /* SELECT-i i modelit u refuzua nga `validate()` ose dështoi te Postgres →
+         plani lokal provohas: rruga me çelësa s'duhet të jetë kurrë më e dobët se
+         rruga pa çelësa (që është e njëjta që funksiononte dje). */
+      local = await localAnswer(url, key, last, companyId);
+      const told = local ? s(local, 'say', '') : '';
+      if (told) { say = told; via = 'model:sql-i-refuzuar+lokal'; }
+      else say = 'Pyetja s\'u krye: ' + String(r.error).slice(0, 140);
     }
   }
 

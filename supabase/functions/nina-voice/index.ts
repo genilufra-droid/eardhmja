@@ -135,7 +135,8 @@ Deno.serve((req: Request) => withCors(req, async (r) => {
     const text = String(body.text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
     if (!text) return json({ ok: false, error: 'teksti bosh' }, 400);
     const model = get('TTS_MODEL') || 'tts-1';
-    const url = (get('TTS_API_URL') || base).replace(/\/+$/, '');
+    const ttsUrl = (get('TTS_API_URL') || '').replace(/\/+$/, '');
+    const url = ttsUrl || base;
     const kind = ttsKind(url, model);
     const t0 = Date.now();
     try {
@@ -143,7 +144,13 @@ Deno.serve((req: Request) => withCors(req, async (r) => {
         // `voice` nga faqja fiton mbi TTS_VOICE (klonimi/zoimi i zërit zgjidhet aty);
         // Gemini i pranon emrat e paracaktuar: Kore, Puck, Charon, Fenrir, Zephyr, …
         const voice = String(body.voice || get('TTS_VOICE') || 'Kore');
-        const vbeta = url ? (/\/v1beta\/?$/.test(url) ? url.replace(/\/+$/, '') : url + '/v1beta') : GEMINI_BASE;
+        /* Shtëpia e Gemini: `TTS_API_URL` vetëm kur operatori e vendosi vetë; përndryshe
+           Google. Baza e ASR-së (sot Groq) s'është Google — me çelësat e parë realë
+           (2026-11-30) kjo këtu dha: «Unknown request URL: POST /openai/v1/v1beta/
+           interactions». Pra adresa merret nga Google kur e tregon ajo vetë, ose merret
+           GEMINI_BASE — kurrë te ofruesi i dëgjimit. */
+        const gh = ttsUrl || (/generativelanguage\.googleapis\.com/i.test(url) ? url : '');
+        const vbeta = gh ? (/\/v1beta\/?$/.test(gh) ? gh : gh + '/v1beta') : GEMINI_BASE;
         const modern = geminiModern(model);
         const gkey = get('TTS_API_KEY') || key;
         const endpoint = modern ? vbeta + '/interactions'
