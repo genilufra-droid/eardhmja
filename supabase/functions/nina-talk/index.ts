@@ -448,6 +448,27 @@ function emptyAgg(rows: Json[]): boolean {
   });
 }
 
+/* SYS_TALK e ndalon emrin e tabelave, modeli e shkel (i matur: «… stock_movements
+   kind='sale')». Mbrojtja mekanike: emrat zëvendësohen me shqipen e tyre — s'është
+   fshehje e mungesës, por fjala e thënë me zë pa jargon. */
+const TABLE_SQ: Array<[RegExp, string]> = [
+  [/\bstock_movements\b/gi, 'lëvizjet e stokut'],
+  [/\bcash_days\b/gi, 'xehën e kasës'],
+  [/\baudit_log\b/gi, 'regjistrin e auditit'],
+  [/\bcounterparties\b/gi, 'palët'],
+  [/\bstock_batches\b/gi, 'lotët e stokut'],
+  [/\bgoods_receipts\b/gi, 'marrjet e mallit'],
+  [/\bdocuments\b/gi, 'dokumentet'],
+  [/\barticles\b/gi, 'artikujt'],
+  [/\bcampaigns\b/gi, 'fushatat'],
+  [/\bsync_runs\b/gi, 'sinkronizimet'],
+];
+function scrubTables(t: string): string {
+  let out = String(t || '');
+  for (const [re, sq] of TABLE_SQ) out = out.replace(re, sq);
+  return out;
+}
+
 function narrate(rows: Json[], subject = ''): string {
   if (!rows.length) return '';
   const first = rows[0];
@@ -699,11 +720,6 @@ function isMeasureAsk(q: string): boolean {
           + (di ? ' Di gjithashtu: ' + di + '.' : '');
         via = 'lokal:pa plan';
       }
-      // Propozim, jo urdhër (si te Diella): kur pyetja u përgjigj me të dhëna, dera i
-      // përmet klientit të ofrojë pamjen përkatëse — lëvizja bëhet vetëm me «shko» me zë.
-      if (!action && say && intent && intent.route && via !== 'lokal:pa plan' && via !== 'lokal:gabim') {
-        action = { intent: intent.id, needs: '—', route: intent.route, auto: false };
-      }
     }
   }
 
@@ -751,6 +767,37 @@ function isMeasureAsk(q: string): boolean {
     }
   }
 
+  // 4.5) kur pyetja kërkon NUMRA, e dhëna i paraprihet bisedës: modeli herë thotë
+  //      «nuk ka tabelë …» (madje emëron tabelat) ndërsa porta ka plan të matur me
+  //      rreshta. E matur 2026-11-26 me çelës real: «fitimi sipas aktiviteteve» kishte
+  //      26 rreshta që klienti s'i dëgjoi. Kosto: ~1 thirrje brenda projektit (mature
+  //      250 ms) — dhe vetëm kur hapi 4 s'koi me SELECT-in e modelit.
+  if (cfg && !data && isMeasureAsk(last)) {
+    local = await localAnswer(url, key, last, companyId);
+    const rowsL = local && Array.isArray(local.rows) ? (local.rows as Json[]) : [];
+    const told = rowsL.length && !emptyAgg(rowsL)
+      ? narrate(rowsL, local ? (s(local, 'why', '') || 'përgjigja nga porta') : 'përgjigja nga porta') : '';
+    if (told) {
+      say = told;
+      via = 'model+portë:rrëfim';
+      data = { ok: true, rows: rowsL, count: num(local && local.count) };
+    } else if (local && typeof local.say === 'string' && local.say) {
+      say = s(local, 'say', '');
+      via = 'model+portë';
+    } else if (local && local.why && (num(local.count) === 0 || emptyAgg(rowsL))) {
+      say = zeroRowsSay(local);
+      via = 'model+portë:pa-tehena';
+    }
+  }
+
+  // Propozim, jo urdhër (si te Diella): kur pyetja u përgjigj me të dhëna ose me
+  // udhëzim, dera i përmet klientit të ofrojë pamjen përkatëse — lëvizja bëhet vetëm
+  // me «shko» me zë. Prej ## 71e JASHTË hapit 3: me model të ndezur rrjedha s'kalon
+  // aty, dhe pa këtë propozimi humbte (e matur: 6 pyetje katalogu → action=null).
+  if (!action && say && intent && intent.route && via !== 'lokal:pa plan' && via !== 'lokal:gabim') {
+    action = { intent: intent.id, needs: '—', route: intent.route, auto: false };
+  }
+
   if (!say) {
     say = cfg
       ? 'S\'u gjegj dot — ma përsërit shkurt.'
@@ -758,7 +805,7 @@ function isMeasureAsk(q: string): boolean {
         + 'fitim sipas aktiviteteve, audit, prodhim, klientë, BYR, fushata ose çmime.';
     via = via === 'lokal' ? 'lokal:pa përgjigje' : via;
   }
-  say = String(say).replace(/\s+/g, ' ').trim().slice(0, 900);
+  say = scrubTables(String(say).replace(/\s+/g, ' ').trim().slice(0, 900));
 
   // kur klienti e kërkon dhe veprimi ka parametra të mjaftueshëm: udhëzimi përcillet,
   // por ekzekutimi bëhet nga faqja (me audit) — ky funksion s'shkruan.
