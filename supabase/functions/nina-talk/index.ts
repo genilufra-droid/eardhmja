@@ -436,6 +436,18 @@ function zeroRowsSay(local: Json | null): string {
     + ' Ose më pyet për fatura, stok ose TVSH.';
 }
 
+/** Rreshti i vetëm me VETËM vlera bosh = agregat mbi të dhëna që s'janë
+   regjistruar këtu (p.sh. `sum()` mbi `cash_days` pa rreshta). «0» për këtë
+   do të ishte përgjigje e shpikur, jo e munguar — prandaj numërohet si mungesë. */
+function emptyAgg(rows: Json[]): boolean {
+  if (rows.length !== 1) return false;
+  const ks = Object.keys(rows[0] || {});
+  return ks.length > 0 && ks.every((k) => {
+    const v = (rows[0] as Json)[k];
+    return v === null || v === undefined || v === '';
+  });
+}
+
 function narrate(rows: Json[], subject = ''): string {
   if (!rows.length) return '';
   const first = rows[0];
@@ -720,17 +732,18 @@ function isMeasureAsk(q: string): boolean {
       const told = local ? s(local, 'say', '') : '';
       const rowsL = local && Array.isArray(local.rows) ? (local.rows as Json[]) : [];
       if (told) { say = told; via = 'model:sql-i-refuzuar+porta'; }
-      else if (rowsL.length) {
+      else if (rowsL.length && !emptyAgg(rowsL)) {
         /* `assistant-sql` i kthen rreshtat pa fjali (fjalën e bën porta vetëm kur s'ka
            plan) → rrëfimi bëhet këtu, si te hapi 3, që numrat të mos mbeten pa zë. */
         say = narrate(rowsL, local ? (s(local, 'why', '') || 'përgjigja nga porta') : 'përgjigja nga porta');
         via = 'model:sql-i-refuzuar+rrëfim';
-      } else if (local && local.why && num(local.count) === 0) {
-        /* porta e ka planin, por të dhënat s'janë regjistruar këtu — e njëjta fjali
+      } else if (local && local.why && (num(local.count) === 0 || emptyAgg(rowsL))) {
+        /* porta e ka planin, por të dhënat s'janë regjistruar këtu (0 rreshta OSE
+           një agregat bosh) — e njëjta fjali
            si te hapi 3, që klienti të mos dëgjojë «ma përsërit me fjalë të tjera»
            kur gabimi është te baza, jo te pyetja. */
         say = zeroRowsSay(local);
-        via = 'model:sql-i-refuzuar:0-rreshta';
+        via = 'model:sql-i-refuzuar:pa-tehena';
       } else {
         say = 'Plani i modelit u refuzua: ' + String(r.error).slice(0, 90) + '. Ma përsërit me fjalë të thjeshta.';
         via = 'model:sql-i-refuzuar:pa-plan';

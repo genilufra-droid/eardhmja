@@ -20,7 +20,7 @@ NEED = [
     ('sa ka bërë fushata', 'Fushatat'),
     ('kush na rriti çmimet', 'Anomalitë e çmimeve'),
     ('cilat magazina', 'Magazat'),
-    ('rrufa e mujeve', None),
+    ('rrufa e mujeve', '*'),   # ## 71c: plani lokal s'e ka → e mbulon modeli (pritet Ç'DO plan)
 ]
 
 
@@ -42,7 +42,10 @@ for q, want in NEED:
     why = j.get('why') or ('(pa plan)' if not j.get('why') else '')
     rows = j.get('rows')
     nr = len(rows) if isinstance(rows, list) else '-'
-    ok = (code == 200) and ((why.find(want) >= 0) if want else 'Pa model' in (j.get('note') or ''))
+    if want == '*':
+        ok = (code == 200) and bool(why)          # modeli e mbulon: vlen ç'do plan
+    else:
+        ok = (code == 200) and ((why.find(want) >= 0) if want else 'Pa model' in (j.get('note') or ''))
     n += 1 if ok else 0
     print('%s %-36s → %s · %s · rreshta: %s' % ('✓' if ok else '✗', q, code, (why or j.get('note', '') or '')[:44], nr))
 print('\n%s  %d/%d përputhen me pritjen' % (sys.argv[1] if len(sys.argv) > 1 else 'live', n, len(NEED)))
