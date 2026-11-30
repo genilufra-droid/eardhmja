@@ -1,115 +1,152 @@
-# Tutoriali i sekreteve — 3 pjesë, ~10 minuta
+# Udhëzimi për sekrete — versioni «nuk kam bërë gjë në jetën time»
 
-Kjo bëhet **një herë**. Pas saj Nina dëgjon shqip me mikrofon (Groq Whisper) dhe
-përgjigjet me zë (Gemini TTS). Pa këto vlera, app-i punon njësoj — vetëm që
-zëri vjen nga pajisja juaj, jo nga serveri.
+Lexoje nga lart poshtë. Ç'do hap ka: **ku shkosh** → **ç'klikosh** → **ç'shfaqet** →
+**ç'bën nëse nuk shfaqet**. Nëse një hap nuk del, ndalo dhe shkruaj-mu ç'tregon ekrani;
+unë të them hapin tjetër. Asgjë s'koshton para dhe asgjë s'prish app-in: derisa këta
+dy çelësa të mos futen, Nina flet me zërin e telefonit/computerit tuaj dhe dëgjon
+me mikrofonin e browserit — funksionon, vetëm pa zërin e bukur serveri.
 
-Ç'do çelës ka formën `gsk_…` ose `AIza…` dhe ** lexohet një herë e vetme**:
-pas kopjimit e gjeni vetëm nëse krijoni një të ri.
+### Fjalorthi (3 minuta, pa to s'kuptohet asgjë)
 
----
-
-## PJESA 1 — çelësi i Groq-it (vesha + truri)
-
-1. Hap `https://console.groq.com` → butoni **Sign up** (email + Google).
-   Numëlloj karte bankare **s'kërkohet**.
-2. Hyr në email, konfirmo adresën, kthehu.
-3. Në menynë e majtë kliko **API Keys**.
-4. Kliko **Create API Key** → emri: `autopilot` → **Create**.
-5. Shfaqet rreshti `gsk_xxxxxxxxxxxx`. Kliko **Copy** dhe
-   **paste-oje menjëherë** në një skedar (p.sh. `celsat.txt` në desktop).
-   Mbyllni dritaren pa e ruajtur askund tjetër — Groq s'e tregon përsëri.
-6. (Opsionale, për kuptuar kufijtë) E njëjta faqe ka **Rates & Pricing**:
-   në shtresën falas Whisper lejon rreth 20 kërkesa/minut · 2 000/ditë.
-
-Vlerat që del nga kjo pjesë:
-
-```
-LLM_API_KEY = gsk_…            (çelësi i kopjuar te pika 5)
-LLM_API_URL = https://api.groq.com/openai/v1
-STT_MODEL   = whisper-large-v3
-LLM_MODEL   = llama-3.3-70b-versatile
-```
-
-> `LLM_MODEL`: hap `https://console.groq.com/models` dhe merr ç'do emër të listës
-> «Chat» — `llama-3.3-70b-versatile` është një zgjedhje e mirë. Është thjesht
-> tekst, s'ka rrezik: nëse e ndërroni, ndryshon cilësia e fjalisë, jo funksionimi.
-
----
-
-## PJESA 2 — çelësi i Google (goja)
-
-1. Hap `https://aistudio.google.com/apikey`.
-2. Hyr me një llogari Google (e jona personale mjafton).
-3. Kliko **Create API key** (Google propozon një *project* — prano/`Create a new
-   project` nëse nuk keni asnjë).
-4. Kopjo çelësin `AIza…` në të njëjtin skedar `celsat.txt`.
-5. Nëse Google thotë «enable Gemini API»: butoni **Enable** pranë çelësit tuaj
-   (në AI Studio, seksioni *API keys* → emri i çelësit → **Enable API**).
-
-Vlerat që del nga kjo pjesë:
-
-```
-TTS_API_KEY  = AIza…           (çelësi i kopjuar)
-TTS_PROVIDER = gemini
-TTS_MODEL    = gemini-3.8-flash-tts
-TTS_VOICE    = Kore
-```
-
-> `gemini-3.8-flash-tts` dhe jo `…flash-lite…`, sepse **shqipja është vetëm te
-> Flash**. Emrat e zërave: `Kore`, `Charon`, `Puck`, `Aoede`, `Zephyr`,
-> `Fenrir`, `Leda` — zgjidhni atë që ju tingëllon mirë (ndryshohet në një rresht).
-
----
-
-## PJESA 3 — i vendos në Supabase (një nga tri rrugët)
-
-### Rruga A — nga paneli (s'ka terminal)
-
-1. Hap `https://supabase.com/dashboard/project/uqwcccvhihwzegntoikj`
-2. Majtas poshtë → **Project Settings** (ikonën e ingranazhit).
-3. Kolona e mesme → **Edge Functions** → tabs **Secrets and keys** (nëse
-   paneli e ka ndryshe: kërkoni `secrets` në kutinë e kërkimit të panelit).
-4. Butoni **Add new secret** → `Name` = emri (saktësisht si lart, me shkronja
-   të mëdha) · `Value` = vlera → **Add secret**. Përsëriteni për secilin.
-   Sekreatet për të gjithë funksionet janë një listë e vetme.
-5. Thuaj «kontrollo» — e ripërsëris deploy-in (që të futen në memori)
-   dhe e mbi-mat: pritet `200 + audio/wav` në vend të `503`.
-
-### Rruga B — më dërgoni mua
-
-Paste-oni në bisedë dy rreshtat (`gsk_…` dhe `AIza…`) dhe i vendos vetë me
-connector-in (`create_secrets`), pastaj e mas. Kujdes: ç' shkruani në bisedë
-mbetet në historikun e bisedës — pas provës mund t'i aniulloni dhe t'i
-rikrijoni në Groq/AI Studio (2 klikime secila).
-
-### Rruga C — Supabase CLI (nëse e përdorni terminalin)
-
-```bash
-supabase login
-supabase link --project-ref uqwcccvhihwzegntoikj
-supabase secrets set \
-  LLM_API_KEY=gsk_… \
-  LLM_API_URL=https://api.groq.com/openai/v1 \
-  LLM_MODEL=llama-3.3-70b-versatile \
-  STT_MODEL=whisper-large-v3 \
-  TTS_PROVIDER=gemini \
-  TTS_API_KEY=AIza… \
-  TTS_MODEL=gemini-3.8-flash-tts \
-  TTS_VOICE=Kore
-```
-
----
-
-## Si e kuptoni që shkoi mirë
-
-| Test | Prisni |
+| Fjala | Do të thotë |
 | --- | --- |
-| Nina dëgjon mikrofonin (shqip, me `sq-AL` që Chrome e refuzon) | teksti yni shfaqet në flluskë |
-| Nina përgjigjet me zë | valë WAV nga serveri (jo zëri i Android/iPhone) |
-| Kontrolli yt im (`vcheck.py`) | `200` me `audio/wav`; nëse ke gabuar një emër: `502` me mesazhin e ofruesit, jo heshtje |
+| **çelës API** (API key) | një fjalëkalim i gjatë që i tregon njërës kompani (Groq, Google) «ky pagesa/kerkesat e mia». Vetë numra+letëra, p.sh. `gsk_Ab3…`. Kush e ka çelësin, ha kredinë tuaj → prandaj nuk dërgohet kurrë në screenshots, email, grupe |
+| **secret** te Supabase | një vlerë që ruhet te serveri yntë dhe lexohet nga kodi. S'shfaqet në faqe, s'shkruhet në kod. `supabase secrets set` = «ruaje këtë vlerë te serveri» |
+| **ASR** (speech-to-text) | të kthejnë të folurin në tekst |
+| **TTS** (text-to-speech) | të kthejnë tekstin në zë |
+| **model** | emri i trurit që përdoret, p.sh. `whisper-large-v3` (dëgjim), `gemini-3.8-flash-tts` (folje) |
+| **kopjo (copy)** | butoni që e vendos tekstin në «clip» → pastaj `Ctrl+V` (Windows) / `Cmd+V` (Mac) për ta hedhur njëherë |
 
-Dhe çfarë nuk ndodh kurrë: pa këto çelësa app-i **s'prishe** — Nina ka
-`speechSynthesis` të pajisjes dhe mikrofoni i browserit, thotë ndershëm
-«zëri i jashtëm s'është konfiguruar» (ky është 503-i që shihni sot), dhe
-asnjëherë nuk shpik numra: të dhënat vijnë vetëm nga regjistrat tuaj.
+---
+
+## PJESA 1 — Groq: që Nina të dëgjojë shqip
+
+### 1.1 Regjistrimi
+1. Hap browserin, tek rreshti i adresës shkruaj: `https://console.groq.com` → Enter.
+2. Kliko **Sign up** (djathtas lart).
+3. Zgjidh një nga dyja:
+   - **Continue with Google** → zgjidh llogarinë tënde Google → **Allow**. *(më e shpejta)*
+   - **Continue with email** → shkruaj emailin → **Send code** → hyr në email →
+     shkruaj kodin 6-shifror në dritaren që u hap.
+4. Nëse pyet për emër kompanie: shkruaj `AutoPilot` (është vetëm etiketë).
+5. Në pyet për kartë bankare: **atro** — s'nevojitet.
+
+**Si e kupton që hyre:** të shfaqet një faqe me menu majtas (*Playground · API Keys · …*).
+
+### 1.2 Krijimi i çelësit
+1. Menuja majtas → kliko **API Keys**.
+2. Butoni djathtas lart: **Create API Key** (ngjyrë vjollcë/e errët).
+3. Një dritare e vogël kërkon emër: shkruaj `autopilot` → **Create API Key** / **Save**.
+4. Tani shfaqet çelësi me një rresht të gjatë që fillon `gsk_` + **Copy**.
+5. Kliko **Copy**. Pastaj hap Notepad (Windows) / TextEdit (Mac), `Ctrl+V`, ruaje si
+   `celsat.txt` në Desktop. **Ky është hapi ku njerëzit e humbin çelësin:**
+   sapo ta mbyllni dritaren, Groq s'e tregon më kurrë.
+6. Mbyll dritaren me **Done** / **X**.
+
+Nëse e humbët, ose dyshoni që ka shkuar dikundi: *API Keys* → `…` te rreshti →
+**Delete** → krijo një tjetër. 30 sekonda, pa pagesë.
+
+### 1.3 Sa kushton
+`console.groq.com` → majtas **Settings** → **Billing / Rates**: shtresa falas
+(rralla 20 kërkesa/minut për dëgjim). Për një dyqan që flet me Ninën 50 herë në ditë
+mjaton me tepricë.
+
+---
+
+## PJESA 2 — Google: që Nina të flasë bukur
+
+### 2.1 Çelësi
+1. Hap `https://aistudio.google.com/apikey` → Enter.
+2. Kërkon llogari Google → zgjidh adresën tënde → **Continue**.
+3. Faqja quhet *API keys*. Kliko **Create API key** (buton i madh).
+4. Nëse thotë *Select a project*: zgjidh ç'do projekt, ose **Create a new project**
+   → emër `autopilot` → **Create**. (është thjesht një dosje në Google Cloud)
+5. Del `AIzaSy…` me **Copy** pranë → **Copy** → `Ctrl+V` në të njëjtin `celsat.txt`.
+
+### 2.2 Aktivizimi (shpesh hyn vetë)
+Në nën çelësin tënd lexon *Gemini API is not enabled* → kliko **Enable** / **Go to
+Google Cloud Console** → **Enable** → kthehu mbrapsht. Nëse nuk e sheh këtë mesazh:
+gjithçka është gati, ndjeto.
+
+### 2.3 Provë me sy (1 minutë, pa kod)
+1. `https://aistudio.google.com/generate-speech`
+2. Shkruaj: `Xeha e sotme është 4 500 lekë.`
+3. Model: **Gemini 3.8 Flash TTS** · Zëri: **Kore** → **Generate speech** → **Play**.
+4. Në e dëgjuat shqip: çelësi yntë punon dhe `TTS_MODEL`/`TTS_VOICE` që do të
+   fusim te Supabase janë të saktë. Në dëgjuat diçka të çuditshme,
+   ndrysho modelin në `…flash-tts` (jo `lite`) dhe provo përsëri.
+
+---
+
+## PJESA 3 — i fut te Supabase
+
+### 3.a Nga paneli (e përdorura)
+1. Hap `https://supabase.com/dashboard/project/uqwcccvhihwzegntoikj`
+   (nëse kërkon login: `supabase.com` → **Sign in** → e njëjta llogari që
+   përdorët kur u bë projekti).
+2. Majtas poshtë: ikona e ingranazhit **Project Settings**.
+3. Kolona e dytë/majtas, seksioni *Configuration* → **Edge Functions** (në disa
+   panele quhet *Functions & Edge Runtime* ose *Infrastructure*).
+4. Sipër listës: tabs **Secrets and keys** (ose thjesht **Secrets**).
+5. Butoni djathtas: **Add new secret** → dy fusha: `Name` dhe `Value`.
+6. Plotëso një nga një — **emrat shkruhen saktësisht kështu, me shkronja të mëdha**:
+
+```
+LLM_API_KEY    vlera: aq si ke në celsat.txt (fillon gsk_)
+LLM_API_URL    vlera: https://api.groq.com/openai/v1
+LLM_MODEL      vlera: llama-3.3-70b-versatile
+STT_MODEL      vlera: whisper-large-v3
+TTS_PROVIDER   vlera: gemini
+TTS_API_KEY    vlera: aq si ke në celsat.txt (fillon AIza)
+TTS_MODEL      vlera: gemini-3.8-flash-tts
+TTS_VOICE      vlera: Kore
+```
+
+7. Pas ç'do `Add secret` lista rritet. **8 rreshta gjithsej.**
+8. Rregulli: asnjë hapësirë para ose pas vlerës, as thonjza `"` — `gsk_Ab3…` pastër.
+   Në e futët me thonjza, Supabase i ruan si pjesë të vlerës → ofruesi kthen 401.
+
+### 3.b Nëse nuk e gjeni menu-në
+Shkruani në kutinë e kërkimit të panelit (sipër djathtas): `secrets` → zgjidh
+*Project Settings → Edge Functions → Secrets*. Emrat e menuve ndryshojnë pak sa
+përsa Supabase rinovon panelin; rreshtat dhe emrat e sekreteve janë gjithnjë të njëjtë.
+
+### 3.c Rruga e shkurtër (pa kolltikime fare)
+Më dërgoni këtu në bisedë dy rreshtat (`gsk_…` dhe `AIza…`). Unë:
+1. i fut me `create_secrets` në projektin `uqwcccvhihwzegntoikj`;
+2. rifreskoj funksionet (`update_edge_function`, që lexojnë mjedisin e ri);
+3. mas me `vcheck.py` + thirrje reale `tts`/`asr` dhe ju tregoj numrat.
+Kujdes: ç'paste-oni në bisedë mbetet në historikun e saj. Pas provës, nëse jeni të kënaqur, bëni
+një gjë: te Groq *Delete key* + *Create API key* të ri; njësoj te Google. Kështu çelësi
+që shkroi këtu pushon së vlerësuari.
+
+---
+
+## Pas 3.a: si provohet
+
+Thuaj «kontrollo». Unë bëj këto:
+
+| çfarë matet | ç'duhet të dalë |
+| --- | --- |
+| `nina-voice` pa çelësa → 503 | tani **200** me `audio/wav` |
+| `vcheck.py` | `405` (GET) · `401` (pa Bearer) · `200` (me sesion) |
+| në faqe: klik **Fol** → thuaj «sa fatura nuk janë paguar» | teksti + përgjigje e lexuar me zë |
+
+Në del **502 me "model not found"** → emri i modelit (`TTS_MODEL`) është shkruar
+keq. Në del **401** → çelësi u shkrua keq / me thonjza / me hapësirë.
+Në del **429** → mbaroi kuota e orës (falas ka kufij); prisni një orë, ose
+shtroni planet «Dev» te Groq.
+
+---
+
+## Si t'i fshini nëse shkoi keq
+Panel Supabase → e njëjta faqe *Secrets* → **Delete** te rreshti. Në Groq:
+*API Keys* → `…` → **Delete**. Në Google: *API keys* → **Delete key**.
+Asnjëra nuk e prek app-in: pa sekrete kthehemi te sjellja e sotme (zëri i pajisjes).
+
+## Rregullat e artë
+1. Çelësat nuk dërgohen kurrë në: email, WhatsApp, grupe, screenshots, `index.html`, GitHub.
+2. Për këtë punë s'ka nevojë të shkruani asnjë kod — vetëm 8 rreshta në një formular.
+3. Në një hap nuk e gjeni butonin: ndal, shkruaj-mu ç'lexoni në ekran.
+4. Ky dokument s'publikohet në faqe (`_config.yml → exclude: SEKRETET.md`), që
+   rrugët e panelit të mos lexohen nga kushdo.
