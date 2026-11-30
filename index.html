@@ -7450,6 +7450,9 @@ async function sbSignIn(email, pass) {
   try { window.__sbBootInfo.rows = (out && out.rows) ? Object.keys(out.rows).length : 0 } catch (e) { }
   try { sbGateHide(true) } catch (e) { }
   try { await sbRtStart() } catch (e) { }
+  /* ## 72b: hyrja ndryshon autorizimin → prova e zërit duhet bërë nga e para;
+     thirjet e ardhshme (ntkBegin/ntkListen) e ri-xhirojnë probe pa rrjet tani. */
+  try { if (typeof NTK !== 'undefined') { NTK.voiceProbed = false; NTK.serverAsr = null; NTK.tts = null; NTK.ttsSkipUntil = 0 } } catch (e) { }
   return { user: window.__sbMe, rows: (out && out.rows) || {} };
 }
 async function sbSignOut() {
@@ -7457,6 +7460,7 @@ async function sbSignOut() {
   try { const cli = await sbCli(); if (cli.auth && cli.auth.signOut) await cli.auth.signOut() } catch (e) {}
   window.__sbClient = null; window.__sbMe = null;
   try { sbRestoreScope() } catch (e) { }
+  try { if (typeof NTK !== 'undefined') { NTK.voiceProbed = false; NTK.serverAsr = null; NTK.tts = null } } catch (e) { }
   return null;
 }
 /** pas konfigurimit: ka sesion → S.* mbushet nga Postgres (nën RLS); s’ka → hesht, si prototip */
@@ -8686,6 +8690,11 @@ function ntkSay(text) {
     ntkArm(NTK.on ? (NTK.handsfree ? 'idle' : 'ready') : 'off');
     ntkUi('Ky pajisje s\u2019ka lexues zëri — teksti mbetet këtu');
     return { state: 'unsupported' }
+  }
+  if (NTK.ttsSkipUntil && NTK.tts !== 'server' && Date.now() > NTK.ttsSkipUntil) {
+    /* dritarja e kuotës u mbyll → e ardhmja rifillon portën (një provë, jo çdo fjalë) */
+    NTK.ttsSkipUntil = 0; NTK.voiceProbed = false;
+    try { ntkVoicesProbe() } catch (e) { }
   }
   if (NTK.tts === 'server' && typeof fetch === 'function' && Date.now() > (NTK.ttsSkipUntil | 0)) { ntkTtsServer(t); return { state: 'server', chars: t.length } }
   NTK.speaking = true; NTK.mode = 'speak'; NTK.gen++; NTK.sayNow = t; NTK.askedAt = Date.now();

@@ -2722,3 +2722,49 @@ diakritikë, sepse `why`-t e planifikimit shkruhen pa shkronja të shqipta për 
 të brendshme). Zgjidhja e kandidat: një hartë e vogël `why` → shqip e rregullt te
 `zeroRowsSay`, ose diakritika të futet në `why`-t e planit (s'ndikon përputhjen, sepse
 përputhja bëhet me rrënjë të pyetjes, jo me `why`).
+
+---
+
+## 72 · 2026-11-30 → «Nuk flet» — dy arsye, njëra jashtë nesh, njëra na e fiksuara
+
+Përdoruesi raportoi nga faqja e publikuar: Nina nuk flet. Dyshja u mat me Playwright në
+Chromium kundër `https://genilufra-droid.github.io/eardhmja/` (hyrje e vërtetë me
+`#sbgEmail/#sbgPass`, `window.__sbMe` i vërtetuar):
+
+1. **Jashtë nesh:** `gemini-3.8-flash-tts` (plani falas AI Studio) = **10 kërkesë/ditë**.
+   `curl` me JWT të vlefshëm + `Origin` → `HTTP 502` me trupin
+   `Gemini TTS 429 … Rate limit exceeded … retry in 13h35m`. Pra zëri i serverit ishte
+   i mbyllur deri nesër — dhe kjo nuk shihej kurrë në faqe, se…
+2. **Naja:** `json()` i `_shared/config.ts` (që e përdorin `nina-voice`, `assistant-sql`,
+   `sync-cis`, `ocr-extract` për **ç'do** 400/401/405/502/503) vinte vetëm
+   `content-type` + `cache-control`; `withCors` u jepte kokë CORS vetëm `OPTIONS`-it.
+   Browseri e shndërronte ç'do gabim në `TypeError: Failed to fetch`
+   (`net::ERR_FAILED`) → `ntkVoicesProbe` blinte `st.voice='gabim-0'`,
+   `NTK.tts='browser'`, dhe Android-i pa zë shqip = heshtje e pastër.
+   (Krahasimi me `nina-talk`, që ka `json()` vendase me kokat: `HTTP 401` **me**
+   `acao=*` — e njëjta kufosje, mesazhi i lexueshëm.)
+
+Ndreqjet (të gjitha me gjurmë të matura, shih commitet):
+· `config.ts`: `json()` splaton `...corsHeaders()`; `withCors` është `async` dhe u
+  bashkon kokat CORS **ç'do** përgjigjeje (edhe `audio/wav` ndërtuar me dorë) pa
+  mbivendosur kokat e funksionit; `access-control-expose-headers` + `x-nina-exec` te
+  `allow-headers`. Rojat: 3 në `proto-test` → **644/644**.
+· `nina-voice`: `quotaInfo()` e lexon 429-ën (minutat nga `13h35m`), kthen
+  `quota:true, retryAfterMin, hint` dhe **statusin 429** (ish-`502`), që faqja të
+  dallojë kuotën nga rrëmuja.
+· `index.html`: `st.ttsErr` merr arsye e vërtetë; `NTK.ttsSkipUntil` — brenda dritares
+  s'hapet asnjë thirrje TTS (zëri i pajisjes përdoret menjëherë, pa shpenzuar kuotën
+  për dështime të sigurt); kur dritarja kalon, prova ri-xhirohet vetë (**72b**).
+· `72b`: hyrja/dalja e përdoruesit ç'llogarit `NTK.voiceProbed` — flluska njëherëshe
+  nuk e mban më «gabim-401» pas një hyrjeje të suksesshme pa rifreskim faqeje.
+
+Artefakte: `nina-voice.js` 36 005 B `3cf78542f184` · `assistant-sql.js` 45 084 B
+`3963c0874d72` (të dy importojnë `config.ts` → rihedhje); `nina-talk.js` i pandryshuar
+`eedff91c908d` (dedukimi: `withCors` e tij ishte tashmë i mirë, vetëm `json()`).
+Mjet i ri testimi: `.build/patch/voicelive.py` — Chromium kundër faqes së publikuar:
+hyrje → `ntkVoicesProbe()` → `ntkTtsServer('…')` me `Audio.play()` reale dhe
+`currentTime` në lëvizje.
+
+Statusi i sfidës: **deri në rihedhje** faqja e publikuar sillet si para 72-ës (probe i
+flluskuar në `gabim-0`), por sjellja është e ndershme: zë i pajisjes. Pas rihedhjes
+dhe të 10 kërkesës së re ditore, `vcheck` + `voicelive` e mbyllin ciklin.
