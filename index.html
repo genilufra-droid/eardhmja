@@ -8687,7 +8687,7 @@ function ntkSay(text) {
     ntkUi('Ky pajisje s\u2019ka lexues zëri — teksti mbetet këtu');
     return { state: 'unsupported' }
   }
-  if (NTK.tts === 'server' && typeof fetch === 'function') { ntkTtsServer(t); return { state: 'server', chars: t.length } }
+  if (NTK.tts === 'server' && typeof fetch === 'function' && Date.now() > (NTK.ttsSkipUntil | 0)) { ntkTtsServer(t); return { state: 'server', chars: t.length } }
   NTK.speaking = true; NTK.mode = 'speak'; NTK.gen++; NTK.sayNow = t; NTK.askedAt = Date.now();
   try { NINA.speaking = true; ninaPaint() } catch (e) { }
   const g = NTK.gen;
@@ -8895,7 +8895,13 @@ async function ntkTtsServer(t) {
   ntkUi('Flet Nina… (fol për ta ndalur)', 'speak');
   const r = await ninaTalkFetch('nina-voice', { op: 'tts', text: t.slice(0, 900), format: 'mp3' }, 30000);
   if (!r.ok || !r.blob || typeof Audio !== 'function') {
-    NTK.tts = 'browser'; const st = ntkSt(); st.tts = 'browser'; ntkFoot();
+    NTK.tts = 'browser'; const st = ntkSt(); st.tts = 'browser';
+    st.ttsErr = String(r.error || ('HTTP ' + r.status)).slice(0, 160);
+    /* Kuota e ofruesit (429 + retryAfterMin): brenda dritares s'hapet asnjë thirrje
+       tjetër — zëri i pajisjes përdoret menjëherë, dhe kuota e pakufizuar s'shpenzohet
+       për gjëra që dihen që do dështojnë. */
+    if (r.j && r.j.quota && r.j.retryAfterMin) NTK.ttsSkipUntil = Date.now() + (+r.j.retryAfterMin || 60) * 60000;
+    ntkFoot();
     try { speechSynthesis.cancel() } catch (e) { }
     ntkSay(t);
     return { state: 'fallback' };

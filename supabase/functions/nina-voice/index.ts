@@ -64,6 +64,25 @@ function ttsKind(url: string, model: string): TtsKind {
   if (p === 'openai' || p === 'groq' || p === 'azure') return 'openai';
   return (/googleapis\.com|generativelanguage/i.test(url) || /^gemini[-.]/i.test(model)) ? 'gemini' : 'openai';
 }
+/* Kuota e ofruesit e kthyer në gjë të dobishme: «Rate limit exceeded … (limit: 10
+   requests per day on Free Tier). Please retry in 13h35m» lexohet këtu si minuta,
+   që faqja (a) t'ja thotë klientit dhe (b) të mos e rishpërthejë kuotën me thirrje
+   që s'mund të dalin dot gjatë dritares. */
+function quotaInfo(status: number, msg: string): Record<string, unknown> | null {
+  const m = String(msg || '');
+  if (status !== 429 && !/rate limit|per day on Free Tier/i.test(m)) return null;
+  const hh = /(\d+)\s*h(ours?)?\s*(\d+)?/i.exec(m);
+  const mm = /(\d+)\s*m(in)?/i.exec(m);
+  const mins = hh ? Number(hh[1]) * 60 + (hh[2] ? Number(hh[2]) : 0) : (mm ? Number(mm[1]) : 60);
+  return {
+    quota: true, retryAfterMin: mins,
+    hint: 'Kuota falas e ofruesit të zërit u mbarua për sot (Google AI Studio: 10 '
+      + 'kërkesë/ditë për gemini-3.8-flash-tts; Groq për dëgjim: 2 000/ditë). Deri atëherë '
+      + 'Nina flet me zërin e pajisjes — ose aktivizo pagesën te aistudio.google.com '
+      + '(shih https://ai.dev/rate-limit). Riprovo pas ' + mins + ' minutash.',
+  };
+}
+
 /** Kokë WAV 44-bajtëshe: Gemini kthen PCM 16-bit mono, shfletuesi lyp kontejner. */
 function pcmToWav(pcm: Uint8Array, rate: number, channels = 1): Uint8Array {
   const out = new Uint8Array(44 + pcm.byteLength);
@@ -185,11 +204,13 @@ Deno.serve((req: Request) => withCors(req, async (r) => {
         const o = (await res.json().catch(() => ({}))) as Record<string, unknown>;
         if (!res.ok) {
           const e = o.error as Record<string, unknown> | undefined;
+          const em = String((e && e.message) || '').slice(0, 200);
+          const q = quotaInfo(res.status, em);
           return json({
             ok: false,
-            error: 'Gemini TTS ' + res.status + (modern ? ' (interactions)' : '') + ': '
-              + String((e && e.message) || '').slice(0, 200),
-          }, 502);
+            error: 'Gemini TTS ' + res.status + (modern ? ' (interactions)' : '') + ': ' + em,
+            ...(q || {}),
+          }, q ? 429 : 502);
         }
         /* Audio-ja: te 3.x është `steps[].content[]` (item `audio` me `data` base64),
            te 2.5 `candidates[].content.parts[].inlineData`. */
@@ -243,7 +264,9 @@ Deno.serve((req: Request) => withCors(req, async (r) => {
       });
       if (!res.ok) {
         const o = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-        return json({ ok: false, error: 'ofruesi ' + res.status + ': ' + String(o.error || o.message || '').slice(0, 200) }, 502);
+        const em = String(o.error || o.message || '').slice(0, 200);
+        const q = quotaInfo(res.status, em);
+        return json({ ok: false, error: 'ofruesi ' + res.status + ': ' + em, ...(q || {}) }, q ? 429 : 502);
       }
       const buf = await res.arrayBuffer();
       const fmt = String(body.format || 'mp3');

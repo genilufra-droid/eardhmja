@@ -2475,6 +2475,9 @@ await t('Edge Function: asnjë sekret i hardkoduar, vetëm Deno.env', () => {
   const cfg = sbRead('supabase/functions/_shared/config.ts');
   if (!/Deno\.env\.get/.test(cfg)) throw new Error('config.ts pa Deno.env');
   if (!/CRON_SECRET/.test(cfg)) throw new Error('mungon CRON_SECRET për cron');
+  if (!/headers: { \.\.\.corsHeaders\(\)/.test(cfg)) throw new Error('json() pa CORS: çdo 400/401/502 do lexohej nga shfletuesi si «Failed to fetch»')
+  if (!/access-control-expose-headers/.test(cfg)) throw new Error("withCors s'ekspozoon kokat e veta (x-nina-tts etj.)")
+  if (!/x-nina-exec/.test(cfg)) throw new Error("corsHeaders() s'e liston x-nina-exec (header-i i faqes)")
   return 'ok: ' + files.length + ' skedarë .ts pa sekrete';
 });
 await t('Edge Function: tipet kontrollohen me mjetet e projektit (deno ose tsc)', () => {

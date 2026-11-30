@@ -36,20 +36,33 @@ function tokenFor(tokensRaw, key, fallback = '') {
 function json(body, status = 200) {
     return new Response(JSON.stringify(body), {
         status,
-        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+        // `corsHeaders()` KETU, jo vetëm te OPTIONS: pa to, ç'do 400/401/502/503 lexohet nga
+        // shfletuesi si «Failed to fetch» (net::ERR_FAILED) — faqja s'e sheh arsyen, dhe
+        // Nina hesht pa shpjegim. E matur 2026-11-26 me 429-ën e kuotës së Googles.
+        headers: { ...corsHeaders(), 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
     });
 }
 /** CORS i lehtë: funksionet thirren nga faqja (Vercel) dhe nga cron-i brenda baze. */
-function withCors(req, fn) {
-    if (req.method === 'OPTIONS') {
-        return Promise.resolve(new Response('ok', { headers: corsHeaders() }));
+async function withCors(req, fn) {
+    if (req.method === 'OPTIONS')
+        return new Response('ok', { headers: corsHeaders() });
+    const res = await fn(req);
+    // Kokat CORS u shtohen Ç'DO përgjigjeje (edhe ato që ndërtohen me dorë, si audio/WAV),
+    // pa i mbivendosur ato që funksioni vendosi vetë.
+    const h = new Headers(res.headers);
+    const cors = corsHeaders();
+    for (const k of Object.keys(cors))
+        if (!h.has(k))
+            h.set(k, cors[k]);
+    if (!h.has('access-control-expose-headers')) {
+        h.set('access-control-expose-headers', 'content-type, x-nina-tts, x-nina-ms, sb-error-code');
     }
-    return fn(req);
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
 }
 function corsHeaders() {
     return {
         'access-control-allow-origin': '*',
-        'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info',
+        'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info, x-nina-exec',
         'access-control-allow-methods': 'POST, GET, OPTIONS',
     };
 }
