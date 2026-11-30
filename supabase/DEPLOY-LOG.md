@@ -2699,3 +2699,26 @@ kur të mbarojë prova (Groq → *API Keys* → *Delete* + *Create*; AI Studio �
 (5 karkë, brenda 224-shit) që «kasaja» të dëgjohet si «kasaja». `ocr-extract` v17 tani
 gjithashtu ka çelësa (lexon të njëjtët LLM_*) — s'është provuar me dokument real në këtë
 raund.
+
+
+## 71g · 2026-11-26 — operatorit i u pyeti për rrotullim: i le çelësat ashtu si janë
+Vendim i ndërgjegjshëm, jo harresë: çelësi Groq `gsk_…` dhe ai i AI Studio-s `AQ.…`
+qëndrojnë si u dërguan në bisedë (sekretet në `uqwcccvhihwzegntoikj`). Rreziqja e
+mbetur: kush ka akses në këtë bisedë mund t'i përdorë — kufizohet nga kuotat falas të
+Groq-it (20 kërkesë/minutë, 2 000/ditë) dhe nga fakti që pagesa s'ka kartë. Rrotullimi
+mbetë buton i njëfishtë kur të duash (Groq → *API Keys* → *Delete*; AI Studio → *API
+keys* → *Delete key*), pa deploy: `create_secrets` me të njëjtat emra mjafton.
+Kujdes i brendshëm: të dyë çelësat s'janë shkruar kurrë në skedarë (skani mbi ç'do
+skedar të ndjekur nga git → 0 përputhje).
+
+**Rimatje pas vendimit (e njëjta ditë, pa ndryshuar gjë):** `vcheck.py` **15/15 · 0** —
+TTS 200 · 137 804 bait · `RIFF` · `gemini:gemini-3.8-flash-tts:Kore` · 3 461 ms; ASR 200
+me tekstin e plotë «Kasaja e sotme është 100.000 lek.» (309 ms); `nina-talk` 200 me
+`meta.model = qwen/qwen3.8-27b`. Pra: **punon**.
+
+E mitë kosmetike që mbetet (s'bllokon asgjë): fjalimi i mungesës merr emrin e planit si
+e ka shkruar në katalog — «E gjeta rrugën te *shuma e neto e kasas per dite*» (pa
+diakritikë, sepse `why`-t e planifikimit shkruhen pa shkronja të shqipta për përputhje
+të brendshme). Zgjidhja e kandidat: një hartë e vogël `why` → shqip e rregullt te
+`zeroRowsSay`, ose diakritika të futet në `why`-t e planit (s'ndikon përputhjen, sepse
+përputhja bëhet me rrënjë të pyetjes, jo me `why`).
