@@ -14,7 +14,9 @@ if command -v tsc >/dev/null 2>&1; then
 elif [ -x node_modules/.bin/tsc ]; then
   node_modules/.bin/tsc -p supabase/functions/tsconfig.json
 elif command -v npx >/dev/null 2>&1; then
-  npx --yes typescript@5 tsc -p supabase/functions/tsconfig.json
+  # `npx --yes typescript@5 tsc` dështon me "could not determine executable to run"
+  # (paketit `typescript` s'ka bin me emrin `tsc` për npx) → kërkohet paketa, pastaj ekzekutohon bin-i
+  npx --yes --package typescript@5 -- tsc -p supabase/functions/tsconfig.json
 else
   echo "PARALAJMËRIM: asaj deno as tsc — kontrolli i tipeve u kapërcye"
   exit 0

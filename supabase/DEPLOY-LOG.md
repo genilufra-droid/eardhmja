@@ -2514,6 +2514,16 @@ silencin, pikërisht defekti që qepja `ttsKind` u ndërtua të parandalonte.
 * Ndërfaqja me faqen s'preket: e njëjta derë `POST {op:'tts'|'asr',…}`, i njëjti
   `audio/wav`, `verify_jwt: true`, asnjë ruajtje audiou.
 
+### 70e · Mjeti i tipeve (u gjet duke xhiruar suitën)
+
+`supabase/tools/typecheck.sh` thërriste `npx --yes typescript@5 tsc` — forma e gabuar:
+`npx` e kërkon bin-in `tsc` brenda paketës dhe del `could not determine executable to
+run`, prandaj ç'do raund pa `node_modules` (snapshots i përjashton) e jepte
+**644 → 1 dështim** për shkak mjedisi, jo kodi. Rreshti u ndryshua në
+`npx --yes --package typescript@5 -- tsc …`; me të, `bash supabase/tools/typecheck.sh`
+→ `OK: tipet e Edge Function-ave kontrollohen` edhe në sandbox të pastër (i matur
+pas `npm i --no-save typescript@5` dhe pa të, të dyja degët).
+
 ### 70c · Ç'duhet nga operatori (vlerat, jo kodi)
 
 `LLM_API_KEY`/`LLM_API_URL`/`LLM_MODEL` (Groq) + `TTS_PROVIDER=gemini`/`TTS_API_KEY`/
