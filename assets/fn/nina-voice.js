@@ -557,7 +557,7 @@ Deno.serve((req) => withCors(req, async (r) => {
                 const voice = String(body.voice || get('TTS_VOICE') || 'Kore');
                 /* Shtëpia e Gemini: `TTS_API_URL` vetëm kur operatori e vendosi vetë; përndryshe
                    Google. Baza e ASR-së (sot Groq) s'është Google — me çelësat e parë realë
-                   (2026-11-30) kjo këtu dha: «Unknown request URL: POST /openai/v1/v1beta/
+                   (2026-11-26) kjo këtu dha: «Unknown request URL: POST /openai/v1/v1beta/
                    interactions». Pra adresa merret nga Google kur e tregon ajo vetë, ose merret
                    GEMINI_BASE — kurrë te ofruesi i dëgjimit. */
                 const gh = ttsUrl || (/generativelanguage\.googleapis\.com/i.test(url) ? url : '');

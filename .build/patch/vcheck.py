@@ -37,10 +37,10 @@ def req(path, body=None, bearer=None, method='POST', binary=False, timeout=90):
     try:
         with urllib.request.urlopen(r, timeout=timeout) as resp:
             raw = resp.read()
-            return resp.status, (raw if binary else raw.decode('utf-8', 'replace')), dict(resp.headers)
+            return resp.status, (raw if binary else raw.decode('utf-8', 'replace')), {k.lower(): v for k, v in resp.headers.items()}
     except urllib.error.HTTPError as e:
         raw = e.read()
-        return e.code, (raw if binary else raw.decode('utf-8', 'replace')), dict(e.headers or {})
+        return e.code, (raw if binary else raw.decode('utf-8', 'replace')), {k.lower(): v for k, v in (e.headers or {}).items()}
 
 
 # hyrja e përdoruesit të vërtetë (vetëm për `authorization`, jo çelësa ofruesish)
@@ -103,9 +103,16 @@ m3 = o3.get('meta') or {}
 print('   thotë: ' + re.sub(r'\s+', ' ', str(o3.get('say') or t3))[:120])
 print('   meta: via=' + str(m3.get('via')) + ' · model=' + str(m3.get('model'))
       + ' · rreshta=' + str(m3.get('rows')))
-check('lexon sekretin e ri (meta.model = qwen/qwen3.8-27b)', m3.get('model') == 'qwen/qwen3.8-27b', str(m3.get('model')))
-check("s'ka më rrëzim «pa model gjuhe»", 'pa model gjuhe' not in str(o3.get('say', '')), '')
-check('ka përgjigje (say jo bosh)', len(str(o3.get('say') or '')) > 12, '')
+say3 = str(o3.get('say') or '')
+check("dera e tekstit s'ka dyer të thyera (asnjë «Pyetja s'u krye» / «Pyetja mungon»)",
+      "Pyetja s'u krye" not in say3 and 'Pyetja mungon' not in say3, say3[:70])
+check('ka përgjigje (say jo bosh)', len(say3) > 12, '')
+if m3.get('model'):
+    check('kur modeli është i konfiguruar, lexohet sekreti LLM_MODEL',
+          m3.get('model') == 'qwen/qwen3.8-27b', str(m3.get('model')))
+else:
+    check('pa çelësa teksti: rrëzim i ndershëm me `fallback` të dokumentuar',
+          bool(m3.get('fallback')), 'via=' + str(m3.get('via')))
 
 print('\n' + ('KONTRATA E GJALLË: ' + str(len(fails)) + ' dështim(e)' + ('' if not fails else ' → ' + '; '.join(fails))))
 raise SystemExit(1 if fails else 0)

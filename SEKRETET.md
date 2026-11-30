@@ -94,15 +94,19 @@ gjithçka është gati, ndjeto.
 ```
 LLM_API_KEY    vlera: aq si ke në celsat.txt (fillon gsk_)
 LLM_API_URL    vlera: https://api.groq.com/openai/v1
-LLM_MODEL      vlera: llama-3.3-70b-versatile
+LLM_MODEL      vlera: qwen/qwen3.8-27b
 STT_MODEL      vlera: whisper-large-v3
 TTS_PROVIDER   vlera: gemini
-TTS_API_KEY    vlera: aq si ke në celsat.txt (fillon AIza)
+TTS_API_KEY    vlera: aq si ke në celsat.txt (fillon AIza… ose AQ.… —
+               të dyja formatet e AI Studio-s punojnë)
 TTS_MODEL      vlera: gemini-3.8-flash-tts
+TTS_API_URL    vlera: https://generativelanguage.googleapis.com/v1beta
 TTS_VOICE      vlera: Kore
 ```
 
-7. Pas ç'do `Add secret` lista rritet. **8 rreshta gjithsej.**
+7. Pas ç'do `Add secret` lista rritet. **9 rreshta gjithsej.**
+   (Në të eger `TTS_API_URL` është me shenjën e dytë: kur hyn në punë versioni i
+   ## 71, ai rresht bëhet i tepërt — por s'ben dëm ta lësh.)
 8. Rregulli: asnjë hapësirë para ose pas vlerës, as thonjza `"` — `gsk_Ab3…` pastër.
    Në e futët me thonjza, Supabase i ruan si pjesë të vlerës → ofruesi kthen 401.
 
@@ -124,16 +128,23 @@ që shkroi këtu pushon së vlerësuari.
 
 ## Pas 3.a: si provohet
 
-Thuaj «kontrollo». Unë bëj këto:
+Thuaj «kontrollo». Unë bëj këto (kur t'i kesh dhënë çelësat, s'ke nevojë të bësh
+gjë: i fut unë, i mas unë, të tregoj numrat):
 
 | çfarë matet | ç'duhet të dalë |
 | --- | --- |
-| `nina-voice` pa çelësa → 503 | tani **200** me `audio/wav` |
-| `vcheck.py` | `405` (GET) · `401` (pa Bearer) · `200` (me sesion) |
+| `nina-voice` pa çelësa → 503 | tani **200** me `audio/wav` (i matura: 149 324 bait,
+  `x-nina-tts: gemini:gemini-3.8-flash-tts:Kore`, 3.3 s) |
+| `vcheck.py` (15 matje) | `405` · `401` · `400` ×3 · **TTS 200** · **ASR 200** me
+  tekstin e plotë — rrjedha e plotë: Nina flet → Whisper dëgjon → kthehet tekst |
+| `sqlgate71.py` (7 matje) | `sql` i gatshëm pranohet, `DELETE` / `pg_shadow` /
+  dy pohime / `SELECT *` pa LIMIT refuzohen, pa `question` → e njëjta 400 si dje |
 | në faqe: klik **Fol** → thuaj «sa fatura nuk janë paguar» | teksti + përgjigje e lexuar me zë |
 
 Në del **502 me "model not found"** → emri i modelit (`TTS_MODEL`) është shkruar
-keq. Në del **401** → çelësi u shkrua keq / me thonjza / me hapësirë.
+keq, OSE çelësi yt s'e ka atë model (në Google: `v1beta/models` të liston 5 ç'kanë
+"tts"). Nëse teksti kthen **404** te Groq, është `LLM_MODEL` — ndryshoje me një emër
+nga lista e çelësit (p.sh. `qwen/qwen3.8-27b`). Në del **401** → çelësi u shkrua keq / me thonjza / me hapësirë.
 Në del **429** → mbaroi kuota e orës (falas ka kufij); prisni një orë, ose
 shtroni planet «Dev» te Groq.
 

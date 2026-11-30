@@ -35,7 +35,7 @@ sub('supabase/functions/nina-voice/index.ts',
     "        const vbeta = url ? (/\\/v1beta\\/?$/.test(url) ? url.replace(/\\/+$/, '') : url + '/v1beta') : GEMINI_BASE;",
     '        /* Shtëpia e Gemini: `TTS_API_URL` vetëm kur operatori e vendosi vetë; përndryshe\n'
     "           Google. Baza e ASR-së (sot Groq) s'është Google — me çelësat e parë realë\n"
-    "           (2026-11-30) kjo këtu dha: «Unknown request URL: POST /openai/v1/v1beta/\n"
+    "           (2026-11-26) kjo këtu dha: «Unknown request URL: POST /openai/v1/v1beta/\n"
     "           interactions». Pra adresa merret nga Google kur e tregon ajo vetë, ose merret\n"
     "           GEMINI_BASE — kurrë te ofruesi i dëgjimit. */\n"
     "        const gh = ttsUrl || (/generativelanguage\\.googleapis\\.com/i.test(url) ? url : '');\n"

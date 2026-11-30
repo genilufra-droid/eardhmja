@@ -2543,3 +2543,88 @@ dokumentuar, jo defekt.
   dhe `gemini-3.8-flash-tts` — pra artefakti që qarkullon është ky i fundit, jo v3.
 * Rojat: `proto-test` **644/644** · `sqlbind.py` **11/11** (assistant-sql v13) ·
   skani i rrjedhjeve 0 skedarë (`ghp_`, `github_pat_`, JWT literal).
+
+
+## 71 · 2026-11-26 — çelësat e parë realë: rrjedha TTS→ASR matet e gjallë, dhe dy dëmtime që dukeshin vetëm atëherë
+
+Çelësat erdhën në bisedë (Groq `gsk_…`, Google AI Studio `AQ.…`). Asnjë nuk u shkrua në
+projeksion: skani `gsk_ | AQ. | AIza | ghp_` në të gjithë depozitën (përfshirë `.build/`)
+→ 0 përputhje; të dyë u futën si sekrete me `create_secrets` dhe u provuan direkt te
+ofruesi para se t'i besoheshin.
+
+**Censusi i çelësit, para se të vendosej gjë.** `GET https://api.groq.com/openai/v1/models`
+→ 200 me 11 modele: `whisper-large-v3`, `whisper-large-v3-turbo`, `qwen/qwen3.8-27b`,
+`openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `allam-2-7b`, 2× `orpheus`, 2×
+`llama-prompt-guard`. **`llama-3.3-70b-versatile` nuk ka** — `POST /chat/completions` me
+të kthen **404**. `v1beta/models?pageSize=200` → 200 me 65 modele, 5 që përmbajnë «tts»,
+mes tyre `gemini-3.8-flash-tts` ✓ dhe `gemini-3.8-flash-lite-tts` (pa shqip). Pra
+udhëzimi i ## 70 (`LLM_MODEL=llama-3.3-70b-versatile`) është i pasaktë për çelësat falas
+ të kësaj jave; vlera e matur që punon: `qwen/qwen3.8-27b` — shqip rrjedhëse, dhe
+`response_format:{type:"json_object"}` jep `{"intent":"data","question":"…"}` në 200 me
+44 ms. Shënim: `gpt-oss-20b` kthen 200 me `content` bosh (mendimi shkon te
+`message.reasoning`) → i papërdorshëm për kontractën tonë.
+
+**Matja e zërit me ofrues të vërtetë (e para).** `POST /v1beta/interactions` me payload-in
+tonë → 200, `audio/l16; rate=24000; channels=1`, 228 000 bait PCM = 4.8 s për 64 karkë
+tekst; WAV-i e monton vetë koka (`RIFF`, `data` = 228 000). I njëjti WAV te
+`POST /audio/transcriptions` me `language=sq` → 200: «Për shëndetje, kasaria e sotme është
+420.000 lek.» kur ishte thënë «Kasaja e sotme është katërqind e njëzet mijë lekë» —
+kuptesa dhe numri kaluan; ortografia e «kasës» u tund. Kandidim i hapur: `kasë` te
+`prompt`-i i ASR-së (liste aktuale 224 karkë; shtohet me 5).
+
+**Dëmtimi A — adresa e Gemini ndërtohej mbi adresën e dëgjimit.** Te v4:
+`const url = (get('TTS_API_URL') || base)` ku `base = STT_API_URL || LLM_API_URL` (Groq),
+dhe `vbeta` binte te `GEMINI_BASE` vetëm kur `url` ishte bosh. Me Groq-in si bazë
+dilte `POST https://api.groq.com/openai/v1/v1beta/interactions` → 502
+«Gemini TTS 404 (interactions): Unknown request URL». Rregulli i ri: `TTS_API_URL`
+kur operatori e vendosi vetë → respekt; adresa e Google kur e tregon ajo → përdor;
+përndryshe `GEMINI_BASE`. Roja e re te `proto-test` (brenda R2): `i38.url` duhet të
+jetë pikërisht `https://generativelanguage.googleapis.com/v1beta/interactions`. Ndërkohë
+sekreti `TTS_API_URL` e mban funksionin e deployuar (v4) funksional — pa deploy asnjë
+minut pa zë.
+
+**Dëmtimi B — `nina-talk` thirrte një derë që `assistant-sql` nuk e njihte.** Me
+`LLM_API_KEY` + `LLM_API_URL` vendosur, `llmCfg()` i `nina-talk` ndizet dhe hapi 4 dërgon
+`{sql, company_id, limit}` te `assistant-sql`, që pranoi vetëm `{question}` → çdo pyetje
+numrash mbaronte me «Pyetja s'u krye: Pyetja mungon (fusca "question")». Pa çelësa kjo
+s'kapohej dot (porta e modelit mbahej e mbyllur) — prandaj ## 69e/## 70c thanë
+«vetëm me çelësa realë». Rregulli: `assistant-sql` pranon tani edhe `sql` të gatshëm, por
+nën të njëjtin rrip: `validate()` (një pohim, vetëm SELECT, fjalë kyçe të ndaluara, lista
+e relacioneve, `SELECT *` pa LIMIT) + `ai_query` me JWT-në e përdoruesit (RLS i njëjtë);
+`via = model:sql-i-gati`; kur SELECT-i i modelit refuzohet, `nina-talk` zbret te plani
+lokal (`via = model:sql-i-refuzuar+lokal`) që rruga me çelësa të mos jetë kurrë më e
+dobët se rruga pa to. `.build/patch/sqlgate71.py` i mat 7 rastet te funksioni i
+deployuar: pranimi i `SELECT 1`, refuzimi i `DELETE`/`pg_shadow`/dy pohimeve/`SELECT *`
+pa LIMIT, e njëjta 400 kur s'ka as `question` as `sql`, dhe dyera e vjetër `{question}`.
+
+**Gjendja e sekreteteve në fund të raundit** (`uqwcccvhihwzegntoikj`):
+`LLM_API_KEY` + `LLM_API_URL` u hoqën përkohësisht — truri i tekstit me model fiksohet
+vetëm me ## 71 të deployuar, përndryshe çdo pyetje numrash dështon; pa to aplikacioni
+qëndron te plani lokal (11/11, ## 69) dhe `nina-voice` lexon `STT_API_KEY`/`STT_API_URL`.
+Të pesë `TTS_*` mbeten: çelësi, ofruesi `gemini`, `gemini-3.8-flash-tts`, `Kore`, adresa.
+Rivendosja pas deploy-it: `create_secrets` me `LLM_API_KEY`, 
+`LLM_API_URL=https://api.groq.com/openai/v1`, `LLM_MODEL=qwen/qwen3.8-27b` — pastaj
+`nina-talk` duhet të njoftojë `meta.model = qwen/qwen3.8-27b` dhe `vcheck.py` të mbyllet
+15/15 pa `fallback`.
+
+**Provat e raundit.** `.build/patch/vcheck.py` u rishkrua si probe me dy modalitete
+(auto-zbulim: pa çelësa → 503+hint; me çelësa → TTS 200 + ASR 200 mbi të njëjtën filë)
+dhe kaloi **15/15 · 0** kundër artefaktit të deployuar v4 me `TTS_API_URL`;
+`proto-test` **644/644 · 0** (roja e re e adresës është brenda R2, numri i pikave s'ndryshon);
+`typecheck.sh` OK; `bundle-fn.py --emit` → `nina-voice` 33 794 B (`8410a44ebd23`),
+`assistant-sql` 43 641 B (`039dd0a9b1ce`), `nina-talk` 42 355 B (`0b9831469906`),
+0 importet e jashtme; `node --check` mbi tre artefaktet ✓.
+
+**Publikimi.** Kodi: **`2da04b2`** (pararendësi `e643727`). Shtytja mbetet për raundin
+tjetër: `.git/config` nuk ekziston në këtë sandbox (përjashtohet nga fotografitë),
+prandaj duhet `git remote add origin https://github.com/genilufra-droid/eardhmja` dhe
+token-i i përdoruesit (vetëm inline në URL, kurrë në disk). Pas shtytjes:
+`.build/deploy-fn.py <SHA>` për `nina-voice` (v5), `assistant-sql` (v14), `nina-talk`
+(v15); pritet që `vcheck.py` të mbajë 15/15 dhe `sqlgate71.py` 7/7, pastaj
+hapet ## 71b (e njëjta çelës mund të aktivizojë `ocr-extract`, që kërkon
+LLM_API_URL/LLM_API_KEY/LLM_MODEL — sot kthen «OCR i pa konfiguruar»).
+
+**Kujdes për operatorin:** të dyë çelësat u shkruan në bisedë. Kur puna të mbarojë,
+më i sigurt është t'i rrotulloni (Groq → *API Keys* → *Delete*, krijo tjetër; njësoj te
+AI Studio) — sekretet përditësohen me `create_secrets` në 30 sekonda. Në depozitë s'ka
+pasur asnjëherë çelës: 0 përputhje edhe me `.build/` brenda skanit.

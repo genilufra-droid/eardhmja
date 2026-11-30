@@ -596,14 +596,32 @@ të drejtë.
 | --- | --- |
 | `LLM_API_KEY` | **Groq** → `console.groq.com/keys` → *Create API key* (pa kartë bankare) |
 | `LLM_API_URL` | `https://api.groq.com/openai/v1` (porta OpenAI-compatible e Groq-it) |
-| `LLM_MODEL` | ç'do model bisede i Groq-it, p.sh. `llama-3.3-70b-versatile` — e përdorin `nina-talk` + `assistant-sql` |
+| `LLM_MODEL` | modeli i bisedes **nga lista e çelësit tuaj** (shih matjen më poshtë). Më 2026-11-26 një çelës falas Groq kishte 11 modele dhe `llama-3.3-70b-versatile` i kthente **404**; që punon: `qwen/qwen3.8-27b` (shqip të rrjedhshme + `response_format:json_object` OK). E përdorin `nina-talk` + `assistant-sql` + `ocr-extract` |
 | `STT_MODEL` | `whisper-large-v3` (i njëjti kyç Groq; `STT_API_KEY`/`STT_API_URL` janë alternative nëse NDASH kyçin e dëgjimit) |
 | `TTS_PROVIDER` | `gemini` — detyron qepjen e Google-it (përndryshe zbulohej nga emri i modelit) |
 | `TTS_API_KEY` | **Google AI Studio** → `aistudio.google.com/apikey` → *Create API key* |
 | `TTS_MODEL` | `gemini-3.8-flash-tts` · ⚠ `gemini-2.5-flash-preview-tts` **u shkëput më 2026-11-17** dhe `gemini-3.8-flash-lite-tts` s'e ka shqipen (tabla e gjuhëve: «Tosk Albanian» vetëm te Flash) |
 | `TTS_VOICE` | një nga 30 zërat e paracaktuar: `Kore`, `Charon`, `Puck`, `Aoede`, `Zephyr`, … |
+| `TTS_API_URL` | `https://generativelanguage.googleapis.com/v1beta` — **e nevojshme te ndërtimi i deployuar para ## 71** (ai e ndërtojë `/v1beta/…` mbi adresën e dëgjimit → 404); pas ## 71 bëhet opsionale, sepse merret `GEMINI_BASE` kur `TTS_API_URL` lihet bosh |
 | `TTS_STYLE` | opsionale — udhëzimi i tonit te `speech_metadata` (3.x e lexon tekstin si transkript të fjalëpërfjellë) |
 | `TTS_RAW` | opsionale — `wav` nëse dëshiron që ofruesi ta paketojë vetë WAV-in (përndryshe kthehet PCM `audio/l16` 24 kHz dhe koka WAV i vendoset këtu) |
+
+**Emrat e modeleve mos i kopfo — matini me çelësin tuaj.** Lista ndryshon midis llogarive (dhe me shtresën pagese), prandaj pyet direkt ofruesin:
+
+```bash
+# çfarë dëgjimi/teksti ka ky çelës Groq (11 për rastin tonë, pa llama-3.3)
+curl -s https://api.groq.com/openai/v1/models -H "Authorization: Bearer $GROQ" \
+  | python3 -c "import sys,json;print(*[m['id'] for m in json.load(sys.stdin)['data']],sep='\n')"
+# çfarë TTS ka ky çelës Google (65 model, 5 me «tts»)
+curl -s 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=200' \
+  -H "x-goog-api-key: $GOOGLE" \
+  | python3 -c "import sys,json;print(*[m['name'] for m in json.load(sys.stdin)['models'] if 'tts' in m['name']],sep='\n')"
+```
+
+Thirrjet e matura (2026-11-26): `POST /v1beta/interactions` me `gemini-3.8-flash-tts` +
+`Kore` → **200**, PCM 24 kHz që paketohet WAV; i njëjti WAV te `whisper-large-v3` →
+**200** me tekstin e dërguar («kasaja … 100 000 lekë» u dëgjua si «kaseta … 100.000 lek»).
+Qepja `nina-talk` për të njëjtin çelës: `via=model+sql`, `model=qwen/qwen3.8-27b`.
 
 Vendosjen e bën një nga tri rrugët (të njëjtat vlera):
 
@@ -611,8 +629,9 @@ Vendosjen e bën një nga tri rrugët (të njëjtat vlera):
 # 1) CLI, nga dosje ku ka `supabase/config.toml` (login + link një herë)
 supabase login && supabase link --project-ref uqwcccvhihwzegntoikj
 supabase secrets set LLM_API_KEY=gsk_xxx LLM_API_URL=https://api.groq.com/openai/v1 \
-  LLM_MODEL=llama-3.3-70b-versatile STT_MODEL=whisper-large-v3 \
-  TTS_PROVIDER=gemini TTS_API_KEY=AQABxxx TTS_MODEL=gemini-3.8-flash-tts TTS_VOICE=Kore
+  LLM_MODEL=qwen/qwen3.8-27b STT_MODEL=whisper-large-v3 \
+  TTS_PROVIDER=gemini TTS_API_KEY=xxx TTS_MODEL=gemini-3.8-flash-tts TTS_VOICE=Kore \
+  TTS_API_URL=https://generativelanguage.googleapis.com/v1beta
 ```
 
 2. **Paneli**: Project Settings → *Edge Functions* → *Secrets* → *Add new secret* (emri +
