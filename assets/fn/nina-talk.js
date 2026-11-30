@@ -803,7 +803,10 @@ async function handle(req) {
     // udhëzim, dera i përmet klientit të ofrojë pamjen përkatëse — lëvizja bëhet vetëm
     // me «shko» me zë. Prej ## 71e JASHTË hapit 3: me model të ndezur rrjedha s'kalon
     // aty, dhe pa këtë propozimi humbte (e matur: 6 pyetje katalogu → action=null).
-    if (!action && say && intent && intent.route && via !== 'lokal:pa plan' && via !== 'lokal:gabim') {
+    // `route` OSE `needs`: dy pyetjet e derës (auth.reset, auth.signup) s'kanë pamje për
+    // të hapësh — udhëzimi mjafton, dhe klienti e ka të dobishëm të dijë se ç'i duhet.
+    if (!action && say && intent && (intent.route || intent.needs)
+        && via !== 'lokal:pa plan' && via !== 'lokal:gabim') {
         action = { intent: intent.id, needs: '—', route: intent.route, auto: false };
     }
     if (!say) {
