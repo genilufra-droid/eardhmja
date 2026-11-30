@@ -341,7 +341,7 @@ async function runSql(url: string, key: string, sql: string, companyId: string, 
       signal: ctrl.signal,
     });
     const o = (await r.json().catch(() => ({}))) as Json;
-    if (!r.ok) return { ok: false, error: String(o.error || o.message || r.status) };
+    if (!r.ok) return { ok: false, error: String(o.error || o.rejected || o.message || r.status) };
     return { ok: true, rows: Array.isArray(o.rows) ? (o.rows as Json[]) : [], via: s(o, 'via', '') };
   } catch (e) {
     return { ok: false, error: 'SQL: ' + String((e as Error).message || e).slice(0, 90) };
@@ -707,12 +707,22 @@ function isMeasureAsk(q: string): boolean {
       say = !fr.startsWith('ERR') && fr.trim() ? fr.trim() : told || 'Baza s\'ktheu rreshta.';
     } else {
       /* SELECT-i i modelit u refuzua nga `validate()` ose dështoi te Postgres →
-         plani lokal provohas: rruga me çelësa s'duhet të jetë kurrë më e dobët se
-         rruga pa çelësa (që është e njëjta që funksiononte dje). */
+         hiqet nga qafa: pyetja dërgohet te porta (`assistant-sql`), që planifikon me
+         rregullat e veta nën të njëjtin rrip. Rruga me çelësa s'duhet të jetë kurrë
+         më e dobët se rruga pa to (e njëjta që funksiononte dje). */
       local = await localAnswer(url, key, last, companyId);
       const told = local ? s(local, 'say', '') : '';
-      if (told) { say = told; via = 'model:sql-i-refuzuar+lokal'; }
-      else say = 'Pyetja s\'u krye: ' + String(r.error).slice(0, 140);
+      const rowsL = local && Array.isArray(local.rows) ? (local.rows as Json[]) : [];
+      if (told) { say = told; via = 'model:sql-i-refuzuar+porta'; }
+      else if (rowsL.length) {
+        /* `assistant-sql` i kthen rreshtat pa fjali (fjalën e bën porta vetëm kur s'ka
+           plan) → rrëfimi bëhet këtu, si te hapi 3, që numrat të mos mbeten pa zë. */
+        say = narrate(rowsL, local ? (s(local, 'why', '') || 'përgjigja nga porta') : 'përgjigja nga porta');
+        via = 'model:sql-i-refuzuar+rrëfim';
+      } else {
+        say = 'Plani i modelit u refuzua: ' + String(r.error).slice(0, 90) + '. Ma përsërit me fjalë të thjeshta.';
+        via = 'model:sql-i-refuzuar:pa-plan';
+      }
     }
   }
 

@@ -335,7 +335,7 @@ async function runSql(url, key, sql, companyId, q) {
         });
         const o = (await r.json().catch(() => ({})));
         if (!r.ok)
-            return { ok: false, error: String(o.error || o.message || r.status) };
+            return { ok: false, error: String(o.error || o.rejected || o.message || r.status) };
         return { ok: true, rows: Array.isArray(o.rows) ? o.rows : [], via: s(o, 'via', '') };
     }
     catch (e) {
@@ -711,16 +711,26 @@ async function handle(req) {
         }
         else {
             /* SELECT-i i modelit u refuzua nga `validate()` ose dështoi te Postgres →
-               plani lokal provohas: rruga me çelësa s'duhet të jetë kurrë më e dobët se
-               rruga pa çelësa (që është e njëjta që funksiononte dje). */
+               hiqet nga qafa: pyetja dërgohet te porta (`assistant-sql`), që planifikon me
+               rregullat e veta nën të njëjtin rrip. Rruga me çelësa s'duhet të jetë kurrë
+               më e dobët se rruga pa to (e njëjta që funksiononte dje). */
             local = await localAnswer(url, key, last, companyId);
             const told = local ? s(local, 'say', '') : '';
+            const rowsL = local && Array.isArray(local.rows) ? local.rows : [];
             if (told) {
                 say = told;
-                via = 'model:sql-i-refuzuar+lokal';
+                via = 'model:sql-i-refuzuar+porta';
             }
-            else
-                say = 'Pyetja s\'u krye: ' + String(r.error).slice(0, 140);
+            else if (rowsL.length) {
+                /* `assistant-sql` i kthen rreshtat pa fjali (fjalën e bën porta vetëm kur s'ka
+                   plan) → rrëfimi bëhet këtu, si te hapi 3, që numrat të mos mbeten pa zë. */
+                say = narrate(rowsL, local ? (s(local, 'why', '') || 'përgjigja nga porta') : 'përgjigja nga porta');
+                via = 'model:sql-i-refuzuar+rrëfim';
+            }
+            else {
+                say = 'Plani i modelit u refuzua: ' + String(r.error).slice(0, 90) + '. Ma përsërit me fjalë të thjeshta.';
+                via = 'model:sql-i-refuzuar:pa-plan';
+            }
         }
     }
     if (!say) {
