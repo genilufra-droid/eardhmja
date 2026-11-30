@@ -2628,3 +2628,74 @@ LLM_API_URL/LLM_API_KEY/LLM_MODEL — sot kthen «OCR i pa konfiguruar»).
 më i sigurt është t'i rrotulloni (Groq → *API Keys* → *Delete*, krijo tjetër; njësoj te
 AI Studio) — sekretet përditësohen me `create_secrets` në 30 sekonda. Në depozitë s'ka
 pasur asnjëherë çelës: 0 përputhje edhe me `.build/` brenda skanit.
+
+
+## 71a–f · 2026-11-26 — deploy-i u bë, dhe katër ndreqje të tjera që i shtyi matjalive
+
+**Deploy (mbyll ## 69e dhe ## 70c).** `git remote` s'ekzistonte më në këtë sandbox
+(`.git/config` përjashtohet nga fotografitë) → u rri-bë me URL-në publike, dhe çdo
+shtytje u bë me token-in inline: `e643727 → 2da04b2 → a059806 → b58d683 → 99632a9 →
+b0fb1a8 → 4e62631 → f16467a → d0ecfbe`. `main` i GitHub-it = lokalisht = **`d0ecfbe`**.
+`grep -c ghp_ .git/config` → 0 (tokeni s'u ruajt kurrë). Skani `gsk_|AQ.|AIza|ghp_` në
+të gjithë depozitën (përfshirë `.build/`) → 0 përputhje.
+Artefaktet u verifikuan bajt-për-bajt me CDN-in përpara deploy-it:
+`nina-voice` 33 794 B `8410a44ebd23`, `assistant-sql` 44 206 B `22eba632f42e`,
+`nina-talk` 46 751 B `eedff91c908d` — të tria **==** me `cdn.jsdelivr.net/gh/…@<SHA>`.
+Funksionet (projekti `uqwcccvhihwzegntoikj`): **`nina-voice` v8 · `assistant-sql` v19 ·
+`nina-talk` v24**, të gjitha `ACTIVE`, `verify_jwt: true`; mbeten `ocr-extract` v17 dhe
+`sync-cis` v9. Pas deploy-it u rivendosën `LLM_API_KEY`/`LLM_API_URL` (hoqen përkohësisht
+gjatë ndërrimit) — tani 11 sekrete operative: `LLM_API_KEY` `LLM_API_URL` `LLM_MODEL`
+`STT_API_KEY` `STT_API_URL` `STT_MODEL` `TTS_PROVIDER` `TTS_API_KEY` `TTS_API_URL`
+`TTS_MODEL` `TTS_VOICE`.
+
+**71c — porta planifikon me planet e matura, modeli si shtesë.** Me modelin e vendosur
+PËRPARA planet lokale, `sqlbind.py` ra nga 11/11 në 4/11: 3 pyetje mbaronin me 400
+(«Një pohim në herë» — SELECT-i i modelit sillte dy pohime) dhe «arkë» të tërhiqte te
+«Lista e arkave» në vend të xhehes. Rendi u kthye: `localPlan` i pari; `askModel` thirret
+vetëm kur ai s'ka plan — aty shton vërtet («rrufa e mujeve» sot kthen P&L me 3 rreshta,
+para ### 71 nuk kishte plan fare). `via` për `sql` të gatshëm: `model:sql-i-gati`.
+
+**71d — «0» nuk është përgjigje kur e dhëna mungon.** `sum()` mbi `cash_days` pa
+rreshta kthen NJË rresht me `null` → klienti dëgjonte «0 — gjithsej 1 rreshta.».
+Shtohet `emptyAgg()` (rresht i vetëm, të gjitha vlerat bosh) dhe agregati bosh numërohet
+si mungesë → e njëjta fjali e ndershme: «E gjeta rrugën te …, por për këtë periudhë nuk
+ka asnjë të dhënë…». `via = model:sql-i-refuzuar:pa-tehena`.
+
+**71e — dy regresa që solli ndezja e modelit te `nina-talk`.**
+(i) Ofrimi i pamjes (`action.route`, «do të shkosh te X?») jetonte brenda degës
+`if (!say && !cfg)` → me çelësa nuk ekzekutohej kurrë: 6 pyetje katalogu
+(auth.reset, auth.signup, sync.realtime, security.audit, cash.open, invite.new)
+ndonin me `action = null`. Qepja u hoq nga hapi 3 dhe vuri pas hapave 3–4.5.
+(ii) Pyetjet matjeje u përgjigjeshin me bisedë: «Nuk ka tabelë për 'aktivitete' …
+stock_movements kind='sale'» — 26 rreshta të vërtetë nuk dëgjoheshin, dhe emri i
+tabelës shqehej me zë. Hapi i ri 4.5: `isMeasureAsk` → porta pyetet gjithnjë dhe
+rrëfimi i së dhënave fiton (`via = model+portë:rrëfim`, kosto ~1 thirrje brenda
+projektit); plus `scrubTables()` — 10 emra tabelash zëvendësohen me shqipen e tyre në
+fjalën e thënë (SYS_TALK e ndalon, modeli e shkel; mbrojtja bëhet mekanike).
+
+**71f — ofrimi kërkonte domosdoshmërisht `intent.route`.** `auth.reset` dhe
+`auth.signup` s'kanë pamje për të hapur (`route: ''`, vetëm `needs`) → mbeteshin pa
+ofrim. Kushti u butësua në `(intent.route || intent.needs)` → `nina-probe` **21/21**.
+Shënim: mesazhi i commit-it `f16467a` u gjymtua nga thonjëzat e pasme në
+`git commit -m` (backtick-et ekzekutohen nga guaska) — tekst i plotë është ky këtu.
+
+**Matjet pas deploy-it (të gjitha mbi të gjitha, me çelësa realë).**
+`vcheck.py` **15/15 · 0**: 5 provë dera (405/401/400×3) · TTS **200** `audio/wav`,
+`RIFF`, 124 364–149 324 bait, `x-nina-tts: gemini:gemini-3.8-flash-tts:Kore`,
+`x-nina-ms` 3 297–3 733 ms · ASR **200** mbi të njëjtën filë: «Kasaja e sotme është
+100.000 lek» (varianca orthografjike e Whisper-it: herë «Kaseta», herë «Nekasija»,
+herë «një qinë mileg») · nina-talk **200** me `meta.model = qwen/qwen3.8-27b`.
+`sqlgate71.py` **7/7** · `sqlbind.py` **11/11** · `nina-probe.py` **21/21** ·
+`live-probe.py` **15/15 · 0 gabime faqeje** (widget-i dëgjon → porta → rrëfim →
+propozim pamjeje, mbi faqen e publikuar) · `proto-test` **644/644 · 0** ·
+`typecheck.sh` OK · `pages-sim`/`pages-export` 23 skedarë, «✓ asnjë rrjedhje» ·
+`index.html` i pandryshuar: 756 320 bait, `123c95974f70`.
+Dy pritje të `live-probe` u rishkruan si parim (lidheshin me emrin e degës
+`lokal+rrëfim`, që vlen vetëm pa model) — sjellja e kërkuar s'u zbut.
+
+**Qëndron i hapur (me vullnet të lirë, jo si detym):** të rrotullohen të dyë çelësat
+kur të mbarojë prova (Groq → *API Keys* → *Delete* + *Create*; AI Studio → *API keys* →
+*Delete key*), sepse u shkruan në bisedë; dhe kandidimi `kasë` te `prompt`-i i ASR-së
+(5 karkë, brenda 224-shit) që «kasaja» të dëgjohet si «kasaja». `ocr-extract` v17 tani
+gjithashtu ka çelësa (lexon të njëjtët LLM_*) — s'është provuar me dokument real në këtë
+raund.

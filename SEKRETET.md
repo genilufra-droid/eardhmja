@@ -105,8 +105,9 @@ TTS_VOICE      vlera: Kore
 ```
 
 7. Pas ç'do `Add secret` lista rritet. **9 rreshta gjithsej.**
-   (Në të eger `TTS_API_URL` është me shenjën e dytë: kur hyn në punë versioni i
-   ## 71, ai rresht bëhet i tepërt — por s'ben dëm ta lësh.)
+   `TTS_API_URL` mund ta lësh bosh vetëm nëse funksioni është versioni i ## 71 e
+   tutaj (atëherë e di vetë adresën e Google). Kur ke dyshim, plotësoje: nuk ben
+   dëm ta lësh me vlerë.
 8. Rregulli: asnjë hapësirë para ose pas vlerës, as thonjza `"` — `gsk_Ab3…` pastër.
    Në e futët me thonjza, Supabase i ruan si pjesë të vlerës → ofruesi kthen 401.
 
