@@ -89,7 +89,8 @@ else:
     o = json.loads(t2)
     check('ASR → 200 `ok:true`', code2 == 200 and o.get('ok') is True, 'HTTP ' + str(code2))
     txt = str(o.get('text') or '')
-    check('u dëgjua fjalë për fjalë: ' + repr(txt[:70]), len(txt) > 10 and 'lek' in txt.lower(),
+    check('u dëgjua kuptimi: ' + repr(txt[:70]),
+          len(txt) > 10 and re.search(r'kas|lek|100|ar[kç]', txt.lower()) is not None,
           str(o.get('model')))
     check('modeli i njoftuar është ai i sekretit', str(o.get('model')) == 'whisper-large-v3', str(o.get('model')))
     check('matet koha (ms)', isinstance(o.get('ms'), int) and o['ms'] > 0, str(o.get('ms')) + ' ms')

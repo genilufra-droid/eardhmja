@@ -422,6 +422,21 @@ function cutAt(t, max) {
     const i = x0.lastIndexOf(' ', max);
     return (i > 24 ? x0.slice(0, i) : x0.slice(0, max)).replace(/[:;.\s]+$/, '');
 }
+/* Plani U GJET dhe U KRYE, por tabela s'është e mbushur — kjo thuhet, nuk kthehet
+   te «Nuk e kuptova». Rasti real: `sa para ka në arkë sot` me `cash_days` bosh (e
+   matur në faqen live: 0 rreshta). Qepë e vetme që prej ## 71c: e përdorin hapi 3
+   (pa model) dhe hapi 4 (kur SELECT-i i modelit refuzohet) — që e njëjta e dhënë
+   e munguar të mos thuhet me dy fjalime të ndryshme. */
+function zeroRowsSay(local) {
+    if (!local)
+        return '';
+    const nd = s(local, 'note', '');
+    return 'E gjeta rrugën te ' + firstLow(cutAt(s(local, 'why', ''), 96)).replace(/\.$/, '')
+        + ', por për këtë periudhë nuk ka asnjë të dhënë'
+        + (nd ? ' — ' + nd.slice(0, 80) : '')
+        + '. Nëse i ke regjistruar në një program tjetër, ato këtu s\'kanë si të shfaqen — hap pamjen përkatëse.'
+        + ' Ose më pyet për fatura, stok ose TVSH.';
+}
 function narrate(rows, subject = '') {
     if (!rows.length)
         return '';
@@ -665,16 +680,7 @@ async function handle(req) {
                 via = 'lokal:gabim';
             }
             else if (preferData && local && local.why && num(local.count) === 0) {
-                /* plani U GJET dhe U KRYE, por tabelën s'e ka të mbushur — kjo thuhet, nuk
-                   kthehet në «Nuk e kuptova». Rasti real: `sa para ka në arkë sot` me
-                   `cash_days` bosh (e matur në faqen live: 0 rreshta), ku klienti duhet të
-                   dijë se mungon e dhëna, jo të dyshojë se programi s'e kap shqipen. */
-                const nd = s(local, 'note', '');
-                say = 'E gjeta rrugën te ' + firstLow(cutAt(String(local.why), 96)).replace(/\.$/, '')
-                    + ', por për këtë periudhë nuk ka asnjë të dhënë'
-                    + (nd ? ' — ' + nd.slice(0, 80) : '')
-                    + '. Nëse i ke regjistruar në një program tjetër, ato këtu s\'kanë si të shfaqen — hap pamjen përkatëse.'
-                    + ' Ose më pyet për fatura, stok ose TVSH.';
+                say = zeroRowsSay(local);
                 via = 'lokal:0-rreshta';
             }
             else if (!(intent && intent.help)) {
@@ -726,6 +732,13 @@ async function handle(req) {
                    plan) → rrëfimi bëhet këtu, si te hapi 3, që numrat të mos mbeten pa zë. */
                 say = narrate(rowsL, local ? (s(local, 'why', '') || 'përgjigja nga porta') : 'përgjigja nga porta');
                 via = 'model:sql-i-refuzuar+rrëfim';
+            }
+            else if (local && local.why && num(local.count) === 0) {
+                /* porta e ka planin, por të dhënat s'janë regjistruar këtu — e njëjta fjali
+                   si te hapi 3, që klienti të mos dëgjojë «ma përsërit me fjalë të tjera»
+                   kur gabimi është te baza, jo te pyetja. */
+                say = zeroRowsSay(local);
+                via = 'model:sql-i-refuzuar:0-rreshta';
             }
             else {
                 say = 'Plani i modelit u refuzua: ' + String(r.error).slice(0, 90) + '. Ma përsërit me fjalë të thjeshta.';

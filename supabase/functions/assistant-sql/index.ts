@@ -432,16 +432,24 @@ Deno.serve((req: Request) => withCors(req, async (r) => {
   if (givenSql) {
     plan = { sql: givenSql, why: 'plan i modelit, i verifikuar nga porta', rejected: null };
     via = 'model:sql-i-gati';
-  } else if (e.LLM_API_URL && e.LLM_API_KEY && e.LLM_MODEL) {
-    try {
-      plan = await askModel(question, companyId, user);
-      via = e.LLM_MODEL || 'llm';
-    } catch (err) {
-      plan = null;
-      console.warn('LLM deshtoi, kalohet te planet lokale:', (err as Error).message);
+  } else {
+    /* Rendi (## 71c): i pari plani i MATUR lokal, modeli vetëm kur ai s'ka gjë.
+       Me çelësin e parë real (2026-11-26) modeli i vendosur përpara jepte 400
+       «Një pohim në herë» për 3 nga 11 pyetjet që plani lokal i mbulonte dot,
+       dhe te «arkë» merrte «Lista e arkave» në vend të xehes. SELECT-i i modelit
+       është i ndershëm, por nuk është i matur — andaj vjen si shtesë, jo si zëvendësim. */
+    plan = localPlan(question, companyId);
+    if (plan) via = 'lokal';
+    else if (e.LLM_API_URL && e.LLM_API_KEY && e.LLM_MODEL) {
+      try {
+        plan = await askModel(question, companyId, user);
+        via = e.LLM_MODEL || 'llm';
+      } catch (err) {
+        plan = null;
+        console.warn('LLM deshtoi, dhe s\'ka plan lokal për këtë pyetje:', (err as Error).message);
+      }
     }
   }
-  if (!plan) plan = localPlan(question, companyId);
   if (!plan) {
     return json({
       question,
