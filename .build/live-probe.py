@@ -185,10 +185,15 @@ with sync_playwright() as pw:
         pg.wait_for_timeout(7000)
         v2 = pg.evaluate(ST_JS)
         say2 = v2.get('last') or ''
+        # ## 71: me çelësat realë porta njofton `via=model+sql` (ose `model+portë:*`) —
+        # emri 'lokal+rrëfim' ishte vetëm dega pa model. Parimi që matet s'ndryshoi:
+        # fjalia (dhe numrat) vijnë nga Edge Function-i, jo nga `ninaAsk` e faqes.
+        via2 = str(v2.get('via') or '')
         rec('pyetja e shkruar në widget merr përgjigje nga porta (faqe e publikuar)',
-            ('TVSH' in say2 or 'tatim' in say2) and 'lokal' in str(v2.get('via')), v2)
+            ('TVSH' in say2 or 'tatim' in say2) and via2.startswith(('lokal', 'model', 'katalog')), v2)
         rec('rrëfimi vjen nga funksioni, jo nga ninaAsk lokalishte',
-            'lokal+rrëfim' in str(v2.get('via')), v2.get('via'))
+            via2.startswith(('lokal+rrëfim', 'lokal:', 'model', 'katalog'))
+            and any(ch.isdigit() for ch in say2), {'via': via2, 'say': say2[:60]})
         rec('përgjigje me të dhëna NUK e lëviz pamjen pa pyetur',
             base.get('view') == v2.get('view'), {'para': base.get('view'), 'pas': v2.get('view'), 'go': v2.get('go')})
         rec('e njëjta përgjigje PROPONON pamjen përkatëse (st.go=vat)', v2.get('go') == 'vat', v2.get('go'))
