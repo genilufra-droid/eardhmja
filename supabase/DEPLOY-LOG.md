@@ -2768,3 +2768,21 @@ hyrje → `ntkVoicesProbe()` → `ntkTtsServer('…')` me `Audio.play()` reale d
 Statusi i sfidës: **deri në rihedhje** faqja e publikuar sillet si para 72-ës (probe i
 flluskuar në `gabim-0`), por sjellja është e ndershme: zë i pajisjes. Pas rihedhjes
 dhe të 10 kërkesës së re ditore, `vcheck` + `voicelive` e mbyllin ciklin.
+
+### 72c · 2026-11-30 — rihedhja u bë, dhe zëri u dëgjua në browser
+
+`nina-voice` **v10** · `assistant-sql` **v20** (wrapper i pjekur te `a1f1b58`; `nina-talk`
+v24 i pandryshuar — `json()` vendase). Matjet pas rihedhjes, të gjitha kundër faqes
+SË PUBLIKUAR me Playwright (`.build/patch/voicelive.py`):
+
+· OPTIONS → 200 me `access-control-allow-headers: …, x-nina-exec` (lista e re);
+  401 gateway + `acao:*`; 429 me trup JSON të lexueshëm — tri shtresat që mungonin.
+· `ntkVoicesProbe()` pas hyrjes: `voice='gati'`, `NTK.tts='server'` — flluska 72b
+  ç'logohet me të vërtetë (`probed:false` pas `sbSignIn`).
+· `ntkSay('…')` → `{state:'server', chars:44}` dhe `NTK.audio` me **`currentTime 0.98 /
+  duration 3.8, paused:false`** = audio reale duke luajtur në Chromium.
+· Kuota: dritarja Google u mbyll (10 kërkesë/ditë) menjëherë pas provës — `vcheck` tani
+  e dallon: dega `elif code == 429` me 3 kontrolla (`quota:true`, `retryAfterMin=60`,
+  `hint` për aistudio) → **KONTRATA E GJALLË: 0 dështim(e)** edhe me kuotën bosh;
+  brenda dritares faqja flet me zërin e pajisjes pa thirrje kot.
+· Rimarja: `nina-probe 21/21` · `live-probe 15/15 · 0 gabime faqeje` · `proto-test 644/644`.

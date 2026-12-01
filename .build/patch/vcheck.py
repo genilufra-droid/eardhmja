@@ -72,6 +72,16 @@ if code == 503:
     check('hint emron modelin aktual 3.8 (jo 2.5)', 'gemini-3.8-flash-tts' in o.get('hint', ''), '')
     check('2.5-shënohet i shkëputur', '2026-11-17' in o.get('hint', ''), '')
     check('rrëzimi ndershëm: zëri i pajisjes mbetet i vlefshëm', 'speechSynthesis' in o.get('fallback', ''), '')
+elif code == 429:
+    # Kuota e ofruesit (10 kërkesë/ditë, plani falas) — kontrakta jonë është në rregull:
+    # kthehet 429 me trup të lexueshëm (jo 502 i errët). Nuk numërohet si dështim.
+    try: o = json.loads(wav)
+    except Exception: o = {}
+    print('  ⚠ KUOTA e ofruesit — ' + str(o.get('error', ''))[:110])
+    check('429 ka `quota:true` (faqja e ndan nga e keqja)', o.get('quota') is True, '')
+    check('429 sjell `retryAfterMin` (dritarja e rilogohet vetë)', isinstance(o.get('retryAfterMin'), int) and o['retryAfterMin'] > 0, str(o.get('retryAfterMin')) + ' min')
+    check('hint-i shpjegohet klientit (AI Studio / pagesa)', 'aistudio' in str(o.get('hint', '')), '')
+    print("  (ASR-ja për të njëjtën filë kapërcehet: s'ka filë)")
 else:
     n = len(wav) if isinstance(wav, bytes) else 0
     check('TTS → 200', code == 200, 'HTTP ' + str(code))
