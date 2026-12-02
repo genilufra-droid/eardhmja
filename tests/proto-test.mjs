@@ -2474,6 +2474,7 @@ await t('Edge Function: asnjë sekret i hardkoduar, vetëm Deno.env', () => {
   if (bad.length) throw new Error(bad.join(' | '));
   const cfg = sbRead('supabase/functions/_shared/config.ts');
   if (!/Deno\.env\.get/.test(cfg)) throw new Error('config.ts pa Deno.env');
+  if (!fs.readFileSync(path.join(root, 'supabase/functions/nina-talk/index.ts'), 'utf8').includes('port\u00eb-refrent')) throw new Error('hapi 4 pa refrentën e portës (## 73)')
   if (!/CRON_SECRET/.test(cfg)) throw new Error('mungon CRON_SECRET për cron');
   if (!/headers: { \.\.\.corsHeaders\(\)/.test(cfg)) throw new Error('json() pa CORS: çdo 400/401/502 do lexohej nga shfletuesi si «Failed to fetch»')
   if (!/access-control-expose-headers/.test(cfg)) throw new Error("withCors s'ekspozoon kokat e veta (x-nina-tts etj.)")

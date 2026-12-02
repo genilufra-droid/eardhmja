@@ -382,8 +382,10 @@ const KEY_SQ: Record<string, string> = {
   move: 'lëvizja', kind: 'lloji', channel: 'kanali', name: 'emri', article_name: 'artikulli',
   activity_name: 'aktiviteti', partner_name: 'palë', counterparty_name: 'palë', status: 'gjendja',
   count: 'numër', n: 'numër', diff: 'diferencë', vat: 'TVSH',
+  total_qty: 'sasia', avg_price: 'çmimi mesatar', total_cash: 'xeha', cash: 'xeha',
+  days_overdue: 'ditë vonesë', oldest_due: 'më i vjetri', open_amount: 'shuma e hapur', klienti: 'klienti',
 };
-const LABEL_RE = /muaj|month|aktivitet|activity|emra?|name|pal[aë]|partner|artikull|article|kanal|channel|kompani|company|dokument|inv_num|nr/i;
+const LABEL_RE = /muaj|month|aktivitet|activity|emra?|name|pal[aë]|partner|artikull|article|artikuj|klient|client|furnitor|prodhues|kanal|channel|kompani|company|dokument|inv_num|nr/i;
 const VAL_RE = /vler|total|fitim|rezultat|tvsh|tatim|sasi|qty|qmim|price|spend|shitje|sales|pagesa|expense|budget|leads|count|diff|n_|^n$/i;
 /* ── Rrëfim natyral për vesh (parimi i Diellës: gjuhë e thjeshtë dhe natyrale) ──────
    Nuk ri-shkruhet rresht tabela: thuhet kush është entiteti, sa bën, me njësinë e
@@ -447,6 +449,19 @@ function emptyAgg(rows: Json[]): boolean {
     return v === null || v === undefined || v === '';
   });
 }
+/* ## 73: agregat i vetëm me zero pa asnjë etiketë = provë e varfër, si null-i —
+   nuk thuhet kurrë «numri është zero» pa e përforcuar me portën (e matur: modeli
+   filtronte për muajin tjetër dhe kthente count 0 me tërë zërin). */
+function zeroAgg(rows: Json[]): boolean {
+  if (rows.length !== 1) return false;
+  const o = (rows[0] || {}) as Json;
+  const ks = Object.keys(o);
+  if (!ks.length || ks.length > 2) return false;
+  return ks.every((k) => {
+    const v = o[k];
+    return (typeof v === 'number' && v === 0) || (typeof v === 'string' && /^0(\.0+)?$/.test(v.trim()));
+  });
+}
 
 /* SYS_TALK e ndalon emrin e tabelave, modeli e shkel (i matur: «… stock_movements
    kind='sale')». Mbrojtja mekanike: emrat zëvendësohen me shqipen e tyre — s'është
@@ -484,7 +499,7 @@ function narrate(rows: Json[], subject = ''): string {
     const v = x[k];
     const nm = KEY_SQ[k] || k.replace(/_/g, ' ');
     if (typeof v === 'number') {
-      const unit = MONEY_RE.test(k) ? ' lekë' : DAYS_RE.test(k) ? ' ditë' : '';
+      const unit = /qty|sasi|count|numr|fatura|artikuj|linja/.test(k) ? '' : MONEY_RE.test(k) ? ' lekë' : DAYS_RE.test(k) ? ' ditë' : '';
       return nm + ' ' + fmt(v) + unit;
     }
     if (v === null || v === undefined) return '';
@@ -736,9 +751,32 @@ function isMeasureAsk(q: string): boolean {
     via = 'model+sql';
     if (r.ok) {
       const rows = (r.rows as Json[]) || [];
-      const told = narrate(rows, local ? (s(local, 'why', '') || s(local, 'plan', '')) : 'përgjigja nga baza');
-      const fr = await llmChat(SYS_TALK(lang), [{ role: 'user', content: 'Pyetja: ' + last + '\nPërgjigja e bazës: ' + (told || 'asnjë rresht') }], cfg, false, 200);
-      say = !fr.startsWith('ERR') && fr.trim() ? fr.trim() : told || 'Baza s\'ktheu rreshta.';
+      /* ## 73 — refrenta e portës: SELECT-i i modelit që kthehet bosh ose vetëm me
+         zero agregati është provë e varfër (shpesh datë e keq muaji, e matur
+         2026-11-30 me çelës: «sa fatura këtë muaj» → filtr dhjetori → 0 → «është
+         zero»). Pyetet porta; nëse ka rreshta, flet ajo; nëse jo, e thotë hapur. */
+      const thin = !rows.length || emptyAgg(rows) || zeroAgg(rows);
+      if (thin) {
+        const loc = local || (await localAnswer(url, key, last, companyId));
+        const rowsL = loc && Array.isArray(loc.rows) ? (loc.rows as Json[]) : [];
+        if (rowsL.length && !emptyAgg(rowsL) && !zeroAgg(rowsL)) {
+          say = narrate(rowsL, (s(loc, 'why', '') || s(loc, 'plan', '')) || 'përgjigja nga porta');
+          via = 'model+sql:portë-refrent';
+          data = { ok: true, rows: rowsL, count: num(loc && loc.count) };
+          local = loc;
+        } else if (loc && loc.why) {
+          say = zeroRowsSay(loc);
+          via = 'model+sql:pa-tehena';
+          local = loc;
+        } else {
+          say = 'Asgjë s\'u regjistrua për këtë kërkesë — s\'ka rreshta as në planin e portës.';
+          via = 'model+sql:bosh';
+        }
+      } else {
+        const told = narrate(rows, local ? (s(local, 'why', '') || s(local, 'plan', '')) : 'përgjigja nga baza');
+        const fr = await llmChat(SYS_TALK(lang), [{ role: 'user', content: 'Pyetja: ' + last + '\nPërgjigja e bazës: ' + told }], cfg, false, 200);
+        say = !fr.startsWith('ERR') && fr.trim() ? fr.trim() : told;
+      }
     } else {
       /* SELECT-i i modelit u refuzua nga `validate()` ose dështoi te Postgres →
          hiqet nga qafa: pyetja dërgohet te porta (`assistant-sql`), që planifikon me
