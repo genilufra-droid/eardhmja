@@ -8624,7 +8624,7 @@ async function ntkAsk(text) {
       const r = await fetch(c.url + '/functions/v1/' + SB_FN_TALK, {
         method: 'POST', signal: NTK.abort ? NTK.abort.signal : undefined,
         headers: { 'content-type': 'application/json', apikey: c.anonKey, authorization: 'Bearer ' + ((ss && ss.access_token) || c.anonKey) },
-        body: JSON.stringify({ lang: (typeof NINA !== 'undefined' && NINA.lang) || 'sq', company_id: (S && S.companyId !== 'all') ? S.companyId : undefined, messages: NTK.ctx }),
+        body: JSON.stringify({ lang: (typeof NINA !== 'undefined' && NINA.lang) || 'sq', today: (typeof TODAY !== 'undefined') ? TODAY : undefined, company_id: (S && S.companyId !== 'all') ? S.companyId : undefined, messages: NTK.ctx }),
       });
       const j = await r.json().catch(() => ({}));
       if (r.ok && j && j.say) {
@@ -8786,6 +8786,7 @@ async function ninaThink(q, opt) {
   if (!o.offline) {
     const res = await ninaTalkFetch(SB_FN_TALK, {
       lang: (typeof NINA !== 'undefined' && NINA.lang) || 'sq',
+      today: (typeof TODAY !== 'undefined') ? TODAY : undefined,
       company_id: (typeof S !== 'undefined' && S.companyId !== 'all') ? S.companyId : undefined,
       messages: [{ role: 'user', content: raw.slice(0, 900) }],
     }, 20000);

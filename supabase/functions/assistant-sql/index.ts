@@ -67,11 +67,29 @@ const SQ_MONTHS: [string, string][] = [
   ['korrik', '07'], ['gusht', '08'], ['shtator', '09'], ['tetor', '10'], ['nendor', '11'], ['dhjetor', '12'],
 ];
 
+/* Ora e Tiranës: runtime-i është UTC — në dy orët e para të muajit «këtë muaj»
+   do të thoshte ende muaji i kaluar. Një rresht, përgjithmonë. */
+function tiraneNow(): Date {
+  try {
+    return new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Tirane' }).format(new Date()) + 'T12:00:00Z')
+  } catch (e) { return new Date(Date.now() + 60 * 60 * 1000) }
+}
+
+/* Aktivitetet që klienti i thotë me emër — LISTË E MBYLLUR; fraza SQL ndërtohet
+   vetëm nga këto fjalë, prandaj s'ka tekstin e lirë të hyjë në LIKE. */
+const ACT_SQ: string[] = ['karburant', 'energj', 'qira', 'rrog', 'telefon', 'uj', 'marketing', 'transport', 'sigurim', 'mirmbajtje']
+function actOf(t: string): string | null {
+  const n = normSq(t)
+  for (const a of ACT_SQ) if (n.includes(a)) return a
+  return null
+}
+
 /** «tvsh qershor», «faturat muajin e kaluar», «xeha 05/2026» → { ym, next, label } */
-function monthOf(t: string): { ym: string; next: string; label: string } | null {
+function monthOf(t: string, anchor: string | null): { ym: string; next: string; label: string } | null {
   const n = normSq(t);
   if (!n) return null;
-  const now = new Date();
+  const now = /^20\d\d-\d\d-\d\d$/.test(String(anchor || ''))
+    ? new Date(String(anchor) + 'T12:00:00Z') : tiraneNow();
   const pad = (v: number) => String(v).padStart(2, '0');
   let y = (n.match(/\b(20\d\d)\b/) || [])[1] || String(now.getFullYear());
   let m = '';
@@ -107,7 +125,10 @@ function filt(m: { ym: string; next: string } | null, col: string): string {
 
 /** Rreshtat e planet: NJË burim i vetëm — ushqen si planet lokale ashtu edhe
     `capabilities`, që klienti të mos mbajë listë tjetër aftësish (pa dy të vërteta). */
-function planRows(m: { ym: string; next: string } | null, L: number, D: 'asc' | 'desc', companyId: string | null): { k: string[]; sql: string; why: string }[] {
+function planRows(m: { ym: string; next: string } | null, L: number, D: 'asc' | 'desc', companyId: string | null, act: string | null = null): { k: string[]; sql: string; why: string }[] {
+  /* filtra aktiviteti si ndryshore, jo template i folur me backticks — testi i planeve
+     i lethon template-t e thjeshta (nested `shkruan` do t'i çonte ndarjen). */
+  const actF = act ? " and lower(activity_name) like '%" + act + "%'" : ''
   return [
     {
       k: ['vones', 'manges', 'detyrim', 'hulur', 'aging', 'mbshtetje', 'sa kemi hulur', 'kush nuk ka pagesuar'],
@@ -132,6 +153,16 @@ function planRows(m: { ym: string; next: string } | null, L: number, D: 'asc' | 
               from v_activity_pnl_monthly where 1 = 1${scope(companyId)}${filt(m, 'month')}
              order by month desc, rezultati ${D} limit ${L}`,
       why: 'Fitimi sipas aktiviteteve, për muaj',
+    },
+    {
+      /* ## 74: «sa ka kushtuar karburanti muajin e kaluar» deri dje binte te
+         çmimet mesatare të artikujve — afër, por jo e pyetja. */
+      k: ['shpenzim', 'karburant', 'energj', 'qira', 'rrog', 'telefon', 'uj', 'kosto', 'kushtoi', 'kushtuar', 'operativ', 'hajnie'],
+      sql: `select month, activity_name as aktiviteti, expenses as shpenzime
+              from v_activity_pnl_monthly
+             where 1 = 1${scope(companyId)}${filt(m, 'month')}${actF}
+             order by month desc, expenses ${D} limit ${L}`,
+      why: act ? 'Shpenzimet sipas aktiviteteve — ' + act : 'Shpenzimet sipas aktiviteteve',
     },
     {
       k: ['magazin', 'stok', 'sasi', 'mbingark', 'artikuj', 'nevoj', 'leverx', 'inventa', 'gjendja e mallrave'],
@@ -276,7 +307,7 @@ function planRows(m: { ym: string; next: string } | null, L: number, D: 'asc' | 
 
 /** Etiketat e aftësive, nga e njëjta listë (që UI të mos mbajë version tjetër). */
 function planCapabilities(): { why: string; k: string[] }[] {
-  return planRows(null, 5, 'desc', null).map((r) => ({ why: r.why, k: r.k.slice(0, 3) }));
+  return planRows(null, 5, 'desc', null, null).map((r) => ({ why: r.why, k: r.k.slice(0, 3) }));
 }
 
 /** Një rrënjë e kyçit është "e mbuluar" kur pyetja e përmban atë: fjalë-për-fjalë
@@ -317,12 +348,13 @@ function keyCovers(qs: string[], keyStems: string[]): boolean {
       2) fiton pikëzimi (sa fjalë dhe sa të sakta), jo rendi i listës;
       3) pa asnjë përputhje të plotë kthehet `null` → përgjigja «pa plan» me
          listën e aftësive. Hamendësimi ishte më i keq se mungesa. */
-function localPlan(qRaw: string, companyId: string | null): SqlPlan | null {
+function localPlan(qRaw: string, companyId: string | null, anchor: string | null): SqlPlan | null {
   const qs = stems(qRaw);
-  const m = monthOf(qRaw);
+  const m = monthOf(qRaw, anchor);
   const w = want(qRaw);
   let best: { n: number; sql: string; why: string } | null = null;
-  for (const c of planRows(m, w.limit, w.dir, companyId)) {
+  const act = actOf(qRaw)
+  for (const c of planRows(m, w.limit, w.dir, companyId, act)) {
     let n = 0;
     for (const k of c.k) {
       const ks = stems(k);
@@ -416,6 +448,9 @@ Deno.serve((req: Request) => withCors(req, async (r) => {
      njëjtin validate() dhe ekzekutohen me `ai_query` nën RLS — SELECT-i i modelit
      s'është përjashtim nga kontrolli, është thjesht hyrje tjetër. */
   const givenSql = typeof body.sql === 'string' ? body.sql.trim().slice(0, 4000) : '';
+  /* «today» nga faqja: të dhënat ankorohen te një ditë e njohur, ndërsa ora e
+     serverit ecur përpara — pa spirancë, «këtë muaj» ndjek orën, jo dokumentet. */
+  const anchor = /^20\d\d-\d\d-\d\d$/.test(String(body.today ?? '')) ? String(body.today) : null;
   if (!question.trim() && !givenSql) return json({ error: 'Pyetja mungon (fusca "question")' }, 400);
   const companyId = body.company_id ? String(body.company_id) : null;
 
@@ -439,7 +474,7 @@ Deno.serve((req: Request) => withCors(req, async (r) => {
        «Një pohim në herë» për 3 nga 11 pyetjet që plani lokal i mbulonte dot,
        dhe te «arkë» merrte «Lista e arkave» në vend të xehes. SELECT-i i modelit
        është i ndershëm, por nuk është i matur — andaj vjen si shtesë, jo si zëvendësim. */
-    plan = localPlan(question, companyId);
+    plan = localPlan(question, companyId, anchor);
     if (plan) via = 'lokal';
     else if (e.LLM_API_URL && e.LLM_API_KEY && e.LLM_MODEL) {
       try {

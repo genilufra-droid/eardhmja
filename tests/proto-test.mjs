@@ -2474,6 +2474,9 @@ await t('Edge Function: asnjë sekret i hardkoduar, vetëm Deno.env', () => {
   if (bad.length) throw new Error(bad.join(' | '));
   const cfg = sbRead('supabase/functions/_shared/config.ts');
   if (!/Deno\.env\.get/.test(cfg)) throw new Error('config.ts pa Deno.env');
+  if (!/Shpenzimet sipas aktiviteteve/.test(sbRead('supabase/functions/assistant-sql/index.ts'))) throw new Error('plani i shpenzimeve (#19) u hoq nga porta')
+  if (!/(?=.*tiraneNow)(?=.*Europe.Tirane)/s.test(sbRead('supabase/functions/assistant-sql/index.ts'))) throw new Error('monthOf pa orën e Tiranës — muaji rrëshqet në mesnatë')
+  if (!/function planRoute/.test(sbRead('supabase/functions/nina-talk/index.ts'))) throw new Error('oferta e pamjes sipas planit (## 74) u hoq')
   if (!fs.readFileSync(path.join(root, 'supabase/functions/nina-talk/index.ts'), 'utf8').includes('port\u00eb-refrent')) throw new Error('hapi 4 pa refrentën e portës (## 73)')
   if (!/CRON_SECRET/.test(cfg)) throw new Error('mungon CRON_SECRET për cron');
   if (!/headers: { \.\.\.corsHeaders\(\)/.test(cfg)) throw new Error('json() pa CORS: çdo 400/401/502 do lexohej nga shfletuesi si «Failed to fetch»')

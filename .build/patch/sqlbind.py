@@ -20,6 +20,8 @@ NEED = [
     ('sa ka bërë fushata', 'Fushatat'),
     ('kush na rriti çmimet', 'Anomalitë e çmimeve'),
     ('cilat magazina', 'Magazat'),
+    ('sa ka kushtuar karburanti muajin e kaluar', 'Shpenzimet sipas aktiviteteve'),
+    ('shpenzimet operative këtë muaj', 'Shpenzimet sipas aktiviteteve'),
     ('rrufa e mujeve', '*'),   # ## 71c: plani lokal s'e ka → e mbulon modeli (pritet Ç'DO plan)
 ]
 

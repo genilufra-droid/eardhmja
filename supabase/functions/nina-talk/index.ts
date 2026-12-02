@@ -351,14 +351,14 @@ async function runSql(url: string, key: string, sql: string, companyId: string, 
 }
 
 // pyetjet që plani lokal i assistant-sql i përgjigje pa model
-async function localAnswer(url: string, key: string, q: string, companyId: string): Promise<Json> {
+async function localAnswer(url: string, key: string, q: string, companyId: string, today?: string | null): Promise<Json> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), SQL_TIMEOUT_MS);
   try {
     const r = await fetch(url + '/functions/v1/assistant-sql', {
       method: 'POST',
       headers: { 'content-type': 'application/json', apikey: key, authorization: 'Bearer ' + key },
-      body: JSON.stringify({ question: q, company_id: companyId || undefined }),
+      body: JSON.stringify({ question: q, company_id: companyId || undefined, today: today || undefined }),
       signal: ctrl.signal,
     });
     const o = (await r.json().catch(() => ({}))) as Json;
@@ -428,10 +428,23 @@ function cutAt(t: string, max: number): string {
    matur në faqen live: 0 rreshta). Qepë e vetme që prej ## 71c: e përdorin hapi 3
    (pa model) dhe hapi 4 (kur SELECT-i i modelit refuzohet) — që e njëjta e dhënë
    e munguar të mos thuhet me dy fjalime të ndryshme. */
+/* Emri i planit si fjalë e klientit: pa bishta teknikë, me diakritikë të plotë. */
+const WHY_FIX: [RegExp, string][] = [
+  [/\s*\(me datat kufi\)/g, ''], [/\(më e madhja në krye\)/g, ''],
+  [/\bper\b/g, 'për'], [/\bdites\b/g, 'ditës'], [/\bkasas\b/g, 'kasës'],
+  [/\bte shitura\b/g, 'të shitura'], [/\bte shiturat\b/g, 'të shiturat'], [/\bbesim\b/g, 'besim'],
+];
+function prettyWhy(w: string, up = true): string {
+  let x = String(w || '').trim();
+  for (const [re, r] of WHY_FIX) x = x.replace(re, r)
+  x = x.replace(/\s+/g, ' ').replace(/\.+$/, '')
+  return x ? (up ? firstUp(x) : firstLow(x)) : x
+}
+
 function zeroRowsSay(local: Json | null): string {
   if (!local) return '';
   const nd = s(local, 'note', '');
-  return 'E gjeta rrugën te ' + firstLow(cutAt(s(local, 'why', ''), 96)).replace(/\.$/, '')
+  return 'E gjeta rrugën te ' + prettyWhy(cutAt(s(local, 'why', ''), 96), false)
     + ', por për këtë periudhë nuk ka asnjë të dhënë'
     + (nd ? ' — ' + nd.slice(0, 80) : '')
     + '. Nëse i ke regjistruar në një program tjetër, ato këtu s\'kanë si të shfaqen — hap pamjen përkatëse.'
@@ -484,6 +497,17 @@ function scrubTables(t: string): string {
   return out;
 }
 
+/* Plani → pamja e faqes (vat/cash/stock/reports/inbox — të njëjtat që njeh skela). */
+function planRoute(why: string): string {
+  const w = normQ(String(why || ''))
+  if (/tvsh|vat|tatim|deklarat/.test(w)) return 'vat'
+  if (/xeh|kas[ea]|arka/.test(w)) return 'cash'
+  if (/stok|magaz|levizje|artikull|prodhim|inventa/.test(w)) return 'stock'
+  if (/shpenz|fitim|aktivitet|rezultat|fushat|raport|klient|furnitor|vones|artikuj|cmim|anomali|pnl/.test(w)) return 'reports'
+  if (/dokument|fatura|numri|audit|perjasht/.test(w)) return 'inbox'
+  return ''
+}
+
 function narrate(rows: Json[], subject = ''): string {
   if (!rows.length) return '';
   const first = rows[0];
@@ -516,7 +540,7 @@ function narrate(rows: Json[], subject = ''): string {
       return (head ? head + ' — ' : '') + parts.join(', ');
     }).filter((t) => t.length > 3);
     if (lines.length) {
-      const lead = subject ? firstUp(firstLow(subject)) + ': ' : '';
+      const lead = subject ? prettyWhy(firstLow(subject)) + ': ' : '';
       const more = rows.length > max
         ? ' Gjithsej ' + rows.length + ' rreshta — të tjerët i sheh në ekran.'
         : '';
@@ -575,7 +599,8 @@ async function llmChat(sys: string, msgs: Json[], cfg: { url: string; key: strin
 const SYS_TALK = (lang: string) =>
   'Ti je Nina, asistentja zanore e AutoPilot (ERP shqiptar: TVSH, stok, kasë, fushata, fiskalizim BYR). ' +
   'Përgjigju në ' + lang + '. 1 deri në 3 fjali, për gojë: pa lista, pa emra tabelash, numra të shkruar si 1 240 000 lekë. ' +
-  'Mos shpik: nëse s\'ke numra, thuaj ç\'ke nevojë. Nuk jep këshillim juridik — përshkruaj hapin në sistem.';
+  'Mos shpik: nëse s\'ke numra, thuaj ç\'ke nevojë. Nuk jep këshillim juridik — përshkruaj hapin në sistem. ' +
+  'Përdor VETËM numrat dhe emrat që gjenden te «Përgjigja e bazës»: mos përmend muaj, periudha apo baza që s\'përmenden aty; nëse thotë «asnjë rresht», do të thotë që s\'ka të dhënë — nuk e kthen në «është zero».';
 
 const SYS_PLAN = (today: string) =>
   'Ti je planifikuesi i AutoPilot. Sot: ' + today + '. Ktheh VETM JSON: {"mode":"answer|sql|action","sql":"…","intent":"…","say":"…"}.\n' +
@@ -638,7 +663,7 @@ async function handle(req: Request): Promise<Response> {
   const companyId = s(p, 'company_id', '');
   const wantExec = (req.headers.get('x-nina-exec') || '') === '1';
   const cfg = llmCfg();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = /^20\d\d-\d\d-\d\d$/.test(String(p.today || '')) ? String(p.today) : new Date().toISOString().slice(0, 10);
   const intent = detectIntent(last);
 
   let say = '';
@@ -709,7 +734,7 @@ function isMeasureAsk(q: string): boolean {
       /* kur klienti kërkon numër (ose kur katalogu nuk ka asgjë për të thënë), e dhëna
          e planit lokal i paraprihet udhëzimit; përndryshe udhëzimi është përgjigja */
       const preferData = isMeasureAsk(last) || !(intent && intent.help);
-      local = await localAnswer(url, key, last, companyId);
+      local = await localAnswer(url, key, last, companyId, today);
       const told = local && Array.isArray(local.rows) ? narrate(local.rows as Json[]) : '';
       if (preferData && local && typeof local.say === 'string' && local.say) {
         say = local.say;
@@ -757,7 +782,7 @@ function isMeasureAsk(q: string): boolean {
          zero»). Pyetet porta; nëse ka rreshta, flet ajo; nëse jo, e thotë hapur. */
       const thin = !rows.length || emptyAgg(rows) || zeroAgg(rows);
       if (thin) {
-        const loc = local || (await localAnswer(url, key, last, companyId));
+        const loc = local || (await localAnswer(url, key, last, companyId, today));
         const rowsL = loc && Array.isArray(loc.rows) ? (loc.rows as Json[]) : [];
         if (rowsL.length && !emptyAgg(rowsL) && !zeroAgg(rowsL)) {
           say = narrate(rowsL, (s(loc, 'why', '') || s(loc, 'plan', '')) || 'përgjigja nga porta');
@@ -782,7 +807,7 @@ function isMeasureAsk(q: string): boolean {
          hiqet nga qafa: pyetja dërgohet te porta (`assistant-sql`), që planifikon me
          rregullat e veta nën të njëjtin rrip. Rruga me çelësa s'duhet të jetë kurrë
          më e dobët se rruga pa to (e njëjta që funksiononte dje). */
-      local = await localAnswer(url, key, last, companyId);
+      local = await localAnswer(url, key, last, companyId, today);
       const told = local ? s(local, 'say', '') : '';
       const rowsL = local && Array.isArray(local.rows) ? (local.rows as Json[]) : [];
       if (told) { say = told; via = 'model:sql-i-refuzuar+porta'; }
@@ -811,7 +836,7 @@ function isMeasureAsk(q: string): boolean {
   //      26 rreshta që klienti s'i dëgjoi. Kosto: ~1 thirrje brenda projektit (mature
   //      250 ms) — dhe vetëm kur hapi 4 s'koi me SELECT-in e modelit.
   if (cfg && !data && isMeasureAsk(last)) {
-    local = await localAnswer(url, key, last, companyId);
+    local = await localAnswer(url, key, last, companyId, today);
     const rowsL = local && Array.isArray(local.rows) ? (local.rows as Json[]) : [];
     const told = rowsL.length && !emptyAgg(rowsL)
       ? narrate(rowsL, local ? (s(local, 'why', '') || 'përgjigja nga porta') : 'përgjigja nga porta') : '';
@@ -837,6 +862,11 @@ function isMeasureAsk(q: string): boolean {
   if (!action && say && intent && (intent.route || intent.needs)
     && via !== 'lokal:pa plan' && via !== 'lokal:gabim') {
     action = { intent: intent.id, needs: '—', route: intent.route, auto: false };
+  } else if (!action && say && local && s(local, 'why', '') && (data || via.indexOf('rrëfim') >= 0)) {
+    /* ## 74: edhe përgjigjet e planit (jo vetëm katalogut) e kanë pamjen —
+       propozim i njëjtë: «shko» e bën urdhër, klikimi mbeti zgjedhje. */
+    const rt = planRoute(s(local, 'why', ''))
+    if (rt) action = { intent: 'plan:' + prettyWhy(s(local, 'why', ''), false).slice(0, 46), needs: '—', route: rt, auto: false }
   }
 
   if (!say) {
