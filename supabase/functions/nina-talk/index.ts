@@ -508,6 +508,14 @@ function planRoute(why: string): string {
   return ''
 }
 
+/* Vlerat standarde të SKOK/autocentrës që klienti s'i lexon dot të pa-përkthyera. */
+const DOC_SQ: Record<string, string> = {
+  sale: 'shitje', purchase: 'blerje', expense: 'shpenzim', payment: 'pagesë', refund: 'ripagesë',
+  posted: 'e postuar', review: 'në rishikim', rejected: 'e refuzuar', draft: 'vijëzime', void: 'e anulluar',
+  receipt: 'marrje', adjust: 'rregullim', transfer: 'transferim', open: 'e hapur', closed: 'e mbyllur',
+}
+function sqVal(v: string): string { return DOC_SQ[v.toLowerCase()] || v }
+
 function narrate(rows: Json[], subject = ''): string {
   if (!rows.length) return '';
   const first = rows[0];
@@ -515,7 +523,11 @@ function narrate(rows: Json[], subject = ''): string {
   // emri i entitetit (artikull/aktivitet/palë) vlen më shumë se data për vesh
   const label = ks.find((k) => /aktivitet|activity|artikull|article|pal[aë]|partner|kompani|company|kanal|channel|emra?|name|nr$|inv_num/i.test(k))
     || ks.find((k) => LABEL_RE.test(k));
-  const numv = ks.filter((k) => k !== label && typeof first[k] === 'number');
+  /* kur s'ka kolonë-emër (group-by me kodet `kind`/`status`), tekstet bëhen kokë:
+     pa to, «numri 40, vlera …» nuk thotë asgjë se Ç' lloj dokumentesh janë */
+  const txtHead = label ? [] : ks.filter((k) => typeof first[k] === 'string' && !/(_at|date|muaj|month)$/i.test(k)
+    && !(first[k] == null)).slice(0, 2)
+  const numv = ks.filter((k) => k !== label && txtHead.indexOf(k) < 0 && typeof first[k] === 'number');
   const vals = (numv.length ? numv : ks.filter((k) => k !== label && first[k] !== null && first[k] !== undefined))
     .filter((k) => !label || k !== label)
     .slice(0, 3);
@@ -528,6 +540,7 @@ function narrate(rows: Json[], subject = ''): string {
     }
     if (v === null || v === undefined) return '';
     if (typeof v === 'boolean') return nm + ' ' + (v ? 'po' : 'jo');
+    if (typeof v === 'string' && DOC_SQ[v.toLowerCase()]) return sqVal(v)
     const d = dateSq(v);
     if (d) return 'më ' + d.replace(/^më /, '');
     return nm + ' ' + String(v);
@@ -536,7 +549,8 @@ function narrate(rows: Json[], subject = ''): string {
     const max = rows.length === 1 ? 1 : 2;
     const lines = rows.slice(0, max).map((x) => {
       const parts = vals.map((k) => said(x, k)).filter(Boolean);
-      const head = label ? (headSq(x[label]) || String(x[label])) : '';
+      const heads = txtHead.map((k) => said(x, k)).filter(Boolean);
+      const head = label ? (headSq(x[label]) || String(x[label])) : heads.join(' · ');
       return (head ? head + ' — ' : '') + parts.join(', ');
     }).filter((t) => t.length > 3);
     if (lines.length) {
@@ -862,7 +876,7 @@ function isMeasureAsk(q: string): boolean {
   if (!action && say && intent && (intent.route || intent.needs)
     && via !== 'lokal:pa plan' && via !== 'lokal:gabim') {
     action = { intent: intent.id, needs: '—', route: intent.route, auto: false };
-  } else if (!action && say && local && s(local, 'why', '') && (data || via.indexOf('rrëfim') >= 0)) {
+  } else if (!action && say && local && s(local, 'why', '') && (data || via.indexOf('rrëfim') >= 0 || via.indexOf('pa-tehena') >= 0)) {
     /* ## 74: edhe përgjigjet e planit (jo vetëm katalogut) e kanë pamjen —
        propozim i njëjtë: «shko» e bën urdhër, klikimi mbeti zgjedhje. */
     const rt = planRoute(s(local, 'why', ''))
