@@ -157,7 +157,8 @@ function planRows(m: { ym: string; next: string } | null, L: number, D: 'asc' | 
     {
       /* ## 74: «sa ka kushtuar karburanti muajin e kaluar» deri dje binte te
          çmimet mesatare të artikujve — afër, por jo e pyetja. */
-      k: ['shpenzim', 'karburant', 'energj', 'qira', 'rrog', 'telefon', 'uj', 'kosto', 'kushtoi', 'kushtuar', 'operativ', 'hajnie'],
+      k: ['shpenzim', 'karburant', 'energj', 'qira', 'rrog', 'telefon', 'uj', 'kosto', 'kushtoi', 'kushtuar', 'operativ', 'hajnie',
+          'sa ka kushtuar', 'ka kushtuar', 'sa kushton', 'sa me kushtoi'],
       sql: `select month, activity_name as aktiviteti, expenses as shpenzime
               from v_activity_pnl_monthly
              where 1 = 1${scope(companyId)}${filt(m, 'month')}${actF}

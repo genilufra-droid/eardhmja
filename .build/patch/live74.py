@@ -66,7 +66,7 @@ sub(AS,
     "    {\n"
     "      /* ## 74: «sa ka kushtuar karburanti muajin e kaluar» deri dje binte te\n"
     "         çmimet mesatare të artikujve — afër, por jo e pyetja. */\n"
-    "      k: ['shpenzim', 'karburant', 'energj', 'qira', 'rrog', 'telefon', 'uj', 'kosto', 'kushtoi', 'kushtuar', 'operativ', 'hajnie'],\n"
+    "      k: ['shpenzim', 'karburant', 'energj', 'qira', 'rrog', 'telefon', 'uj', 'kosto', 'kushtoi', 'kushtuar', 'operativ', 'hajnie',\n          'sa ka kushtuar', 'ka kushtuar', 'sa kushton', 'sa me kushtoi'],\n"
     "      sql: `select month, activity_name as aktiviteti, expenses as shpenzime\n"
     "              from v_activity_pnl_monthly\n"
     "             where 1 = 1${scope(companyId)}${filt(m, 'month')}${act ? ` and lower(activity_name) like '%${act}%'` : ''}\n"
