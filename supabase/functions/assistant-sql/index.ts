@@ -199,7 +199,8 @@ function planRows(m: { ym: string; next: string } | null, L: number, D: 'asc' | 
       why: 'Magazat: lëvizjet dhe vlera e qarkullimit',
     },
     {
-      k: ['artikull me i mire', 'top artikuj', 'me i shituri', 'shitjet per artikull', 'cilat artikuj'],
+      k: ['artikull me i mire', 'top artikuj', 'me i shituri', 'shitjet per artikull', 'cilat artikuj',
+          'cilat mallra', 'mallra shiten', 'mallrat me te shitura', 'prodhimi me i mire', 'qe shiten me shume'],
       sql: `select i.name as artikulli, sum(i.qty) as sasia, round(sum(i.line_total), 2) as shitje,
                    count(distinct d.id) as fatura
               from document_items i join documents d on d.id = i.document_id
