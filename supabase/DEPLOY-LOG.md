@@ -2827,3 +2827,35 @@ Shënim kronologjik: kalendari i infrastrukturës (ora reale e serverëve) shkoi
 ditës së simuluar 2026-11-26 të seancës — prandaj «këtë muaj» u kthye në dhjetor mes
 turneve. Sjellja e saktë e portës (0 rreshta = «nuk ka të dhënë», jo «zero») pikërisht
 atëherë pati rastin real të parë.
+
+## 74 · 2026-12-02 — «mundohu»: plani #19, spiranca e ditës, rrëfimi me kokë
+
+Vazhdim i ankesa «është amator» — pesë ndreqje cilësie, të gjitha të matura para/pas:
+
+· **Plani #19 «Shpenzimet sipas aktiviteteve»** (`v_activity_pnl_monthly`, filtra me
+  listë të mbyllur `ACT_SQ` me përputhje fillim-fjale — «karburanti» pikon, «kujdes»
+  jo; SQL e ndërtuar pa tekstin e lirë). Para: «sa ka kushtuar karburanti muajin e
+  kaluar» niste 24 rreshta çmimesh domatesh. Pas: «…për këtë periudhë nuk ka asnjë
+  të dhënë» (demoja është dritare & alumin — karburant s'ka, dhe kjo thuhet me emër).
+  Pikëzimi u matur me `node` mbi bundle-in: 203↔204 humbje me një pikë nga rrënja
+  `sa kushton` te planet e çmimeve → +4 rrënjë shumëfjalëshe → 306, fitore (## 74b).
+· **Spiranca e ditës**: faqja dërgon `today: TODAY` (anchor i të dhënave 2026-11-26);
+  `assistant-sql.monthOf` e përdor atë, jo orën e infrastrukturës (e matur: serverët
+  kishin hyrë në DHJETOR mes turneve → «këtë muaj» = 0). Pa anchor, tani llogaritet
+  me orën e Tiranës (`tiraneNow()`, Intl) — jo UTC. Rezultati live: «Numri i
+  dokumenteve sipas llojit…: numri 40…» (ishte «nuk ka të dhënë»).
+· **Rrëfimi me kokë** (`narrate`): kur rreshti është grupim pa kolonë-emër,
+  tekstet bëhen kokë + `DOC_SQ` i përkthen kodet: tani
+  «**shitje · e postuar** — numri 40, vlera 4 556 376,75 lekë». Para: «numri 40, vlera…».
+· **`prettyWhy()`**: '(me datat kufi)' hiqet, diakritika (per→për, dites→ditës,
+  kasas→kasës) — emri i planit në ekran nuk merr më veshjen e brendshme.
+· **Oferta e pamjes** shtron edhe për rrugët `+rrëfim`/`pa-tehena` (`planRoute()`:
+  vat/cash/stock/reports/inbox) — fjalia «hap pamjen përkatëse» tani ka buton.
+· SYS_TALK: modeli ndalon përmendjen e muajve/bazave që s'jegin te përgjigja e bazës.
+
+Deploy: `assistant-sql` **v24** (pin `c8366c586130095662e0b1f1ffab7342319ce929`,
+artefakt 47 520 B `a123f38e5c17`) · `nina-talk` **v28** (pin
+`a1d060b895a252c1e46b4b8070325b7d2384f05c`, artefakt 52 214 B `98d89952d41a`) — wrapper-i me `?v=23` tregoi se instance-t e ftohta
+rikusin artefaktin sipas URL-së (pin i ri = refresh i garantuar).
+Pas matjes live: sqlbind **13/13** (dy pyetje të reja), nina-probe 21/21, vcheck 0,
+live-probe 15/15 · 0 gabime, proto-test 644/644 (+3 roje: plani #19, tiraneNow, planRoute).
