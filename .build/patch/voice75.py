@@ -178,8 +178,11 @@ def main():
     t05 = 'Jo, ndrysho: totali duhet 90 mijë.'
     st, p5 = parse(t05, base=dict(d2, total=144000.0, total_wo_vat=120000.0, vat=24000.0), extra={'answer': 'ndrysho totalin 90 mijë'})
     d5 = p5.get('draft') or {}
-    rec('05 ndryshim i pjesshëm → pjesa tjetër ruhet', st == 200 and abs(float(d5.get('total') or 0) - 90000) < 1
-        and d5.get('inv_num') == d2.get('inv_num') and abs(float(d5.get('total') or 0) - float(d5.get('total_wo_vat') or 0) - float(d5.get('vat') or 0)) < 1,
+    rec('05 ndryshim i pjesshëm → pjesa tjetër ruhet', st == 200
+        and abs(float(d5.get('total_wo_vat') or 0) - 90000) < 1          /* shuma e thënë = baza */
+        and abs(float(d5.get('total') or 0) - float(d5.get('total_wo_vat') or 0) - float(d5.get('vat') or 0)) < 1
+        and d5.get('inv_num') == d2.get('inv_num') and d5.get('date') == d2.get('date')
+        and d5.get('counterparty_name') == d2.get('counterparty_name'),
         'total=%s · pa TVSH=%s · TVSH=%s · pala=%s · inv=%s · fixed=%s' % (d5.get('total'), d5.get('total_wo_vat'), d5.get('vat'), str(getv(d5, 'counterparty_name') or '?')[:20], d5.get('inv_num'), p5.get('fixed')))
 
     t13 = 'Dua të regjistroj diçka.'
@@ -246,13 +249,15 @@ def main():
     # refuzim: pa `ack` kërkon konfirmim të DYTË; me `ack` → status `rejected` + `corr_type: nk`
     dref = dict(dsub)
     dref.update(status='rejected', corr_type='nk', description=TAG + ' refuzuar me zë — korrigjim nk')
-    st, jR1 = port({'op': 'execute', 'draft': dref, 'token': 'z' * 16, 'confirm': True, 'answer': 'jo, refuso',
+    st, pR = parse('Fatura ' + str(did), base=dref)
+    tokR = pR.get('token') or 'z' * 16
+    st, jR1 = port({'op': 'execute', 'draft': dref, 'token': tokR, 'confirm': True, 'answer': 'jo, refuso',
                     'doc_id': did, 'transcript': 'refuso faturën e asistentës ' + TAG, 'via': 'lokal'})
     st, chk = sql(tok, 'documents?select=status&' + q)
     before = (chk[0].get('status') if isinstance(chk, list) and chk else None)
     rec('12 refuzim → kërkon konfirmim të dytë, pa shkruar', jR1.get('need_second') is True and before == 'posted',
         'HTTP %d · need_second=%s · status=%s' % (st, jR1.get('need_second'), before))
-    st, jR2 = port({'op': 'execute', 'draft': dref, 'token': 'z' * 16, 'confirm': True, 'ack': True,
+    st, jR2 = port({'op': 'execute', 'draft': dref, 'token': tokR, 'confirm': True, 'ack': True,
                     'answer': 'po, një herë', 'doc_id': did, 'transcript': 'refuso faturën, një herë ' + TAG, 'via': 'lokal'})
     st2, chk2 = sql(tok, 'documents?select=status,description,corr_type&' + q)
     cr = (chk2[0] if isinstance(chk2, list) and chk2 else {})
@@ -282,6 +287,9 @@ def main():
 
 
     rec('14 op i panjohur pa token → 401/400 (jo 500)', st in (400, 401), 'HTTP %d · %s' % (st, msg(jh)))
+    st, cr0 = sql(tok, 'documents?select=status&' + q)
+    rec("14a rreshti i testit s'u fshi kurrë (vetëm status)", (cr0[0].get('status') if isinstance(cr0, list) and cr0 else None) == 'rejected',
+        json.dumps(cr0, ensure_ascii=False)[:90])
     st, jh2 = port({'op': 'kerko', 'sql': 'drop table documents'})
     rec('15 `sql` si fushë e lirë nuk ekzekutohet', st in (400, 404) or 'op' in json.dumps(jh2).lower(),
         'HTTP %d · %s' % (st, json.dumps(jh2, ensure_ascii=False)[:110]))

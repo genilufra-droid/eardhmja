@@ -1347,6 +1347,10 @@ async function handle(req) {
         const san = sanitize(obj(body, "draft"));
         if (san.missing.length)
             return json({ ok: false, rejected: "mungon: " + san.missing.join(", ") + " — drafti s'u dërgua" }, 400);
+        /* Rreshti i rrezikut VETËM: kërkesa për konfirmim të dytë s'shkruan asgjë, prandaj
+           e paraprinë kontrollin e tokenit — një garë redaktimi në UI s'duhet ta zbehë
+           paralajmërimin (i matur live 2026-11-26: draft `status:rejected` me token të vjetër
+           dinte 409 pa kërkuar kurrë konfirmimin e dytë). */
         if (san.danger && body.ack !== true)
             return json({ ok: false, need_second: true, rejected: san.danger }, 200);
         if (!san.d.id)
