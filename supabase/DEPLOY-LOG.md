@@ -2786,3 +2786,44 @@ SË PUBLIKUAR me Playwright (`.build/patch/voicelive.py`):
   `hint` për aistudio) → **KONTRATA E GJALLË: 0 dështim(e)** edhe me kuotën bosh;
   brenda dritares faqja flet me zërin e pajisjes pa thirrje kot.
 · Rimarja: `nina-probe 21/21` · `live-probe 15/15 · 0 gabime faqeje` · `proto-test 644/644`.
+
+## 73 · 2026-12-01/02 — «asistenti është amator»: modelit iu vu refrenta, rrëfimit iu rregullua fjalori
+
+Ankesa u mat me 12 pyetje të gjalla kundër `nina-talk` v24 (hyrje reale). Katër shenja amatorësh,
+të gjitha reale:
+
+1. «sa fatura këtë muaj» → SELECT-i i modelit (ose kthesa e kalendarit: ora e infrastrukturës
+   kaloi në DHETOR, demoja s'ka rreshta dhjetori) kthente 0 rreshta — dhe hapi 4 e besonte:
+   «numri i faturave është zero» + sajesa «në bazën e AutoPilotit». Porta kishte planin, por
+   `data` (edhe bosh) e bllokonte hapin 4.5 (`!data`).
+2. «kush është klienti më i mirë» → 11 rreshta pa emra: `LABEL_RE` nuk njihte aliasin `klienti`
+   (kishte vetëm `name|emra?|palë|…`), prandaj rrëfimi hidhte poshtë kolonën tekst.
+3. «Domate kg — total qty 257 LEKË» → `MONEY_RE` përmban `total`, dhe `total_qty` ishte numërim,
+   jo para; KEY_SQ s'kish `total_qty/avg_price/total_cash`.
+4. «cilat mallra shiten më shumë» → porta kishte planin por jo rrënjën: katalogu merte
+   «cilat artikuj», forma e përditshme shqipe «mallra/mallrat» nuk përkonte → «ma përsërit me
+   fjalë të thjeshta».
+
+Ndreqjet (commitet `7a433b1` + `4154f2b`):
+· `nina-talk`: `zeroAgg()` (një rresht pa etiketë, vetëm zero = provë e varfër, si null-i);
+  hapi 4 në `r.ok`: `thin = !rows || emptyAgg || zeroAgg` → pyetet `localAnswer` — nëse porta
+  ka rreshta flet ajo (`via=model+sql:portë-refrent`), nëse jo fjalia `zeroRowsSay`
+  (`…:pa-tehena`) ose «asgjë s'u regjistrua» (`…:bosh`). Modeli s'mund të thotë «zero» pa e
+  përforcuar porta — e njëjta parim nga ## 71d, tani edhe për agregatet zero.
+· Rrëfimi: LABEL_RE + `klient|client|furnitor|prodhues|artikuj`; njësitë — çelësat
+  `qty|sasi|count|numr|fatura|artikuj|linja` s'veshen me «lekë» kurrë; KEY_SQ +8.
+· `assistant-sql`: +4 rrënjë te «Artikujt sipas vlerës së shitjes».
+· `proto-test`: rojo (hapi 4 pa `portë-refrent` → dështon). 644/644 ( një flake ADV
+  u riprovua: kalon — testi ndan `S.docs` me radhë).
+
+Rihedhja: `nina-talk` **v26** (pin `7a433b1`, artefakt 49 085 B `5c100426f20c`),
+`assistant-sql` **v21** (pin `4154f2b`, `8d070b35f0d0`). Gjuha e re e matur live:
+«Artikujt sipas vlerës së shitjes: Farë domate hibride (1000 kokrra) — sasia 97, fatura 4,
+shitje 1 455 681,34 lekë…» · «Klientët sipas vlerës së shitjeve: Konsumator fundor (kesh) —
+vlera 2 497 756,40 lekë, fatura 60…» · pyetja e muajit bosh → fjalia e ndershme + `action`
+(pamja ofrohet). Suksesi: vcheck 0 · nina-probe 21/21 · sqlbind live 11/11 · live-probe 15/15.
+
+Shënim kronologjik: kalendari i infrastrukturës (ora reale e serverëve) shkoi përpara
+ditës së simuluar 2026-11-26 të seancës — prandaj «këtë muaj» u kthye në dhjetor mes
+turneve. Sjellja e saktë e portës (0 rreshta = «nuk ka të dhënë», jo «zero») pikërisht
+atëherë pati rastin real të parë.
