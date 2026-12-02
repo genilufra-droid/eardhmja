@@ -149,6 +149,16 @@ def check_types(slugs):
 OUTJS = os.path.join(ROOT, 'assets', 'fn')
 
 
+def dup_names(js):
+    """Në modul, dy `function`/`const` me të njëjtin emër = SyntaxError (dedatimi i
+       funksionit të vetë `env()` të `_shared/config.ts` na dha 500 boot). Kjo rojë e
+       kap paraprakisht ç'do përplasje emrash midis burimit dhe modulave të bashkuar."""
+    import collections
+    nm = re.findall(r'^(?:async )?function ([A-Za-z_$][\w$]*)', js, re.M)
+    nm += re.findall(r'^(?:const|let|class) ([A-Za-z_$][\w$]*)', js, re.M)
+    return sorted(k for k, v in collections.Counter(nm).items() if v > 1)
+
+
 def emit_js(slugs):
     """Bundle → JS i pastër në `assets/fn/` (Supabase e importon nga jsdelivr me SHA).
 
@@ -175,6 +185,9 @@ def emit_js(slugs):
             sys.exit("SPËRMA: tsc s'prodhoi " + dst)
         js = open(dst, encoding='utf-8').read()
         head = "// ⚠ FILE I GJENERUAR · mos e edito. Burimi: supabase/functions/%s/index.ts + _shared/*.ts\n"                "//   riprodho: python3 .build/bundle-fn.py && python3 .build/bundle-fn.py --emit\n" % slug
+        d = dup_names(js)
+        if d:
+            sys.exit("SPËRMA: emra të përsëritur në nivelin kryesor të %s.js: %s (në modul = SyntaxError → 500 boot). Ridëgjoji." % (slug, ', '.join(d)))
         open(dst, 'w', encoding='utf-8').write(head + js)
         bad = [w for w in ('interface ', ' implements ', ' as unknown ') if w in js]
         ext = re.findall(r"^(?:import|export)\s[^\n]*?from\s*['\"]https?://[^\n]*$", js, re.M)

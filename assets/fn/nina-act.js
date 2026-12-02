@@ -559,12 +559,12 @@ const NOT_IN_SCHEMA = {
 };
 const MONTHS = ["janar", "shkurt", "mars", "prill", "maj", "qershor", "korrik", "gusht", "shtator", "tetor", "nëntor", "dhjetor"];
 // ── vegla minimale ───────────────────────────────────────────────────────────
-function env(k) { try {
+function envGet(k) { try {
     return Deno.env.get(k) || "";
 }
 catch {
     return "";
-} }
+} } /* jo `env`: `_shared/config.ts` e ka të tijin, dhe dy `function` me të njëjtin emër = SyntaxError në modul (e matur 2026-12-02: 500 boot) */
 function s(p, k, d = "") {
     const v = p[k];
     return typeof v === "string" ? v : typeof v === "number" ? String(v) : d;
@@ -901,7 +901,7 @@ async function llmAsk(sys, user) {
             method: "POST", signal: ctrl ? ctrl.signal : undefined,
             headers: { "content-type": "application/json", authorization: "Bearer " + key },
             body: JSON.stringify({
-                model: env("LLM_MODEL") || "gpt-4o-mini", temperature: 0, max_tokens: 700,
+                model: envGet("LLM_MODEL") || "gpt-4o-mini", temperature: 0, max_tokens: 700,
                 messages: [{ role: "system", content: sys }, { role: "user", content: user }],
             }),
         });
@@ -1203,7 +1203,7 @@ async function handle(req) {
         const loc = parseLocal(transcript, today);
         const draft = { ...mergeBase(obj(body, "base"), loc.draft, loc.filled), company_id: cid };
         let via = "lokal";
-        if (env("LLM_API_KEY")) {
+        if (envGet("LLM_API_KEY")) {
             const base = obj(body, "base");
             const j = await llmAsk(SYS_ACT, "Sot: " + today + "\nTranskripti: " + transcript
                 + (Object.keys(base).length ? "\nDrafti ekzistues (bazë: ndrysho VETËM ç'thongjolla fjalimi): " + JSON.stringify(base) : ""));
