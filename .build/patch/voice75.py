@@ -221,7 +221,7 @@ def main():
     if not did:
         print('\nPA id → të tjerat s mund te maten. Ndalo.')
         return 1
-    st, live = sql(tok, 'documents?select=kind,status,inv_num,total_wo_vat,vat,total,note,audit_source,id&eq.id=' + str(did))
+    st, live = sql(tok, 'documents?select=kind,status,inv_num,total_wo_vat,vat,total,description,id&eq.id=' + str(did))
     lr = (live[0] if isinstance(live, list) and live else {})
     rec('10a rreshti ka pikërisht vlerat e paraqitura', lr.get('status') == 'posted'
         and abs(float(lr.get('total') or 0) - float(dsub.get('total') or 0)) < 0.5 and str(lr.get('inv_num')) == str(dsub.get('inv_num')),
