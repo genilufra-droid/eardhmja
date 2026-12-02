@@ -9244,7 +9244,9 @@ function nvBadge() {
 function nvDraftCard() {
   if (!NV.draft) return '';
   const f = NV.fields || [];
-  return '<div class="nv-card"><h4>' + esc(nvT().draft) + (NV.meta && NV.meta.action ? ' · ' + esc(NV.meta.action === 'edit_document' ? 'ndryshim' : 'krijim') : '') + '</h4>'
+  const co = NV.meta && NV.meta.company ? esc(String(NV.meta.company)) : '';
+  return '<div class="nv-card"><h4>' + esc(nvT().draft) + (NV.meta && NV.meta.action ? ' · ' + esc(NV.meta.action === 'edit_document' ? 'ndryshim' : 'krijim') : '')
+    + (co ? '</h4><h4 class="nv-co">kompania: <b>' + co + '</b>' : '</h4>')
     + (f.length ? '<table>' + f.map((x) => '<tr><th>' + esc(x.label) + '</th><td>' + esc(String(x.value)) + (NV.meta && NV.meta.filled && NV.meta.filled[x.k] === 'model' ? ' <i>(model)</i>' : '') + '</td></tr>').join('') + '</table>' : '<p class=nv-neg>Asnjë fushë nuk u plotësua me siguri.</p>')
     + ((NV.miss || []).length ? '<p class="nv-neg">Mungon: ' + NV.miss.map((x) => esc(x)).join(' · ') + '</p>' : '')
     + ((NV.meta && NV.meta.unclear || []).length ? '<p class="nv-warn">Jam i pasigurt për këtë pjesë: ' + NV.meta.unclear.map((x) => esc(x)).join(' · ') + '</p>' : '')
@@ -9318,7 +9320,7 @@ function nvClose() {
 }
 function nvToggleMute() { NV.muted = !NV.muted; nvPaint(); if (NV.muted) nvHush(); return NV.muted }
 async function nvWho() {
-  const r = await ninaTalkFetch('nina-act', { op: 'whoami', company_id: (typeof S !== 'undefined' && S.companyId !== 'all') ? S.companyId : undefined }, 12000);
+  const r = await ninaTalkFetch('nina-act', { op: 'whoami', company_id: nvCo() }, 12000);
   if (r.ok && r.j) {
     NV.role = String(r.j.role || ''); NV.owner = !!r.j.owner; NV.canAct = !!r.j.can_act;
     NV.gate = String(r.j.gated_by || '');
@@ -9459,8 +9461,15 @@ async function nvSendText(t) {
   NV.heard = txt.slice(0, 600); NV.awaiting = 'none';
   return nvDraft();
 }
+function nvCo() {
+  /* Kompania e veprimit = e njëjta që po shikon në ekran: `defCo()` e faqes (në
+     «Grupi (konsoliduar)」merr të parën — sjellja e ndryshueshme e kornizës, jo e
+     asistentës). Emra i sjell porta dhe e shfaq/e thotë para konfirmimit. */
+  if (typeof defCo === 'function') { try { return defCo() } catch (e) { } }
+  return (typeof S !== 'undefined' && S.companyId && S.companyId !== 'all') ? S.companyId : undefined;
+}
 function nvBody(op, extra) {
-  const b = { op, company_id: (typeof S !== 'undefined' && S.companyId !== 'all') ? S.companyId : undefined,
+  const b = { op, company_id: nvCo(),
     today: (typeof TODAY !== 'undefined') ? TODAY : undefined };
   return Object.assign(b, extra || {});
 }

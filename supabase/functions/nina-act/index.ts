@@ -200,7 +200,9 @@ const STOP_RE = new RegExp("^(?:" + STOP_WORDS.join("|") + ")$", "i");
 const KEYWORD_CAPS = /^(?:NIPT|TVSH|AL|BYR|LLK|USD|EUR|ALL|PK|PKA|KES|OK|DPT|FIC|IIC)$/;
 function cleanName(c: string): string {
   const out: string[] = [];
-  for (const w of String(c || "").replace(/\s+/g, " ").split(" ")) {
+  /* apostrofit s'i mbërrehet goja: «Ç'Ben» lexohet «Ç Ben» — pa këtë hapi do të
+     jepte «C’Ben» (shkronja e parë + shenja e murrëzimit që ka ngelur në mes). */
+  for (const w of String(c || "").replace(/[’‘`'\u02BC\u02B9]/g, "").replace(/\s+/g, " ").split(" ")) {
     const x = w.replace(/[^\p{L}\p{N}.'’-]/gu, "");
     if (!x) continue;
     const f = x.normalize("NFC").replace(/ë/g, "e").replace(/ç/g, "c").toLowerCase();
@@ -526,21 +528,46 @@ async function handle(req: Request): Promise<Response> {
   let body: Json = {};
   try { body = (await req.json()) as Json } catch { body = {} }
   const op = s(body, "op", "whoami");
+  /* `whoami` është lexim identiteti: nuk shkruan asgjë, prandaj s'kërkon kompani të
+     zgjedhur — përndryshe përdoruesi me 2+ anësi nuk merr dot as rolin vetë.
+     `parse`/`execute` mbeten të rrepta: pa `company_id` kur ka shumë, refuzohet. */
   const pc = pickCompany(caller, s(body, "company_id"));
-  if (pc.err) return json({ ok: false, rejected: pc.err }, 400);
-  const cid = String(pc.cid);
-  const role = caller.roles[cid] || "";
   const sb = userClient(raw);
-
   if (op === "whoami") {
+    const ids = Object.keys(caller.roles);
+    let names: Record<string, string> = {};
+    if (ids.length) {
+      try {
+        const { data } = await sb.from("companies").select("id,name").in("id", ids) as { data: Json[] | null };
+        for (const r of (data || [])) names[String(r.id)] = String(r.name || "").slice(0, 80);
+      } catch { names = {} }
+    }
+    const cid = pc.cid ? String(pc.cid) : "";
+    const role = cid ? (caller.roles[cid] || "") : "";
+    const ownerSomewhere = ids.some((id) => caller.roles[id] === "owner");
     return json({
-      ok: true, role, owner: role === "owner", can_act: role === "owner",
+      ok: true, role: role || (ownerSomewhere ? "owner (në një kompani)" : ""),
+      owner: cid ? role === "owner" : ownerSomewhere,
+      can_act: cid ? role === "owner" : ownerSomewhere,
+      need_company: pc.err ? true : false,
       gated_by: "roli owner në portë + writable_roles()/RLS në bazë",
-      companies: Object.keys(caller.roles).map((id) => ({ id, role: caller.roles[id] })),
+      company_id: cid || null, company: names[cid] || null,
+      companies: ids.map((id) => ({ id, role: caller.roles[id], name: names[id] || null })),
       writes: ["krijo dokument", "ndrysho dokument", "ndrysho statusin", "shëno pagesë"],
       never: ["fshirje", "SQL i lirë", "shkrim pa konfirmim të shprehur"],
     });
   }
+  if (pc.err) return json({ ok: false, rejected: pc.err }, 400);
+  const cid = String(pc.cid);
+  const role = caller.roles[cid] || "";
+  /* Cilën kompani prek veprimi? Përdoruesi s'e shkruan kurrë vetë (në konsoliduar vlen
+     parrezolucioni i faqes), prandaj emri lexohet nga baza dhe THUHET + SHFAQET — që
+     konfirmimi të jetë gjithmonë për kompaninë e saktë, jo për hamendësinë tonë. */
+  let coName = "";
+  try {
+    const { data } = await sb.from("companies").select("name").eq("id", cid).limit(1) as { data: Json[] | null };
+    coName = String((data || [])[0]?.name || "").slice(0, 80);
+  } catch { coName = "" }
   const today = todayOf(s(body, "today"));
 
   if (op === "parse") {
@@ -549,7 +576,7 @@ async function handle(req: Request): Promise<Response> {
     const loc = parseLocal(transcript, today);
     const draft: Json = { ...mergeBase(obj(body, "base"), loc.draft, loc.filled), company_id: cid };
     let via = "lokal";
-    if (envGet("LLM_API_KEY")) {
+    if (envGet("LLM_API_KEY") && envGet("NINA_ACT_LLM") !== "off") {   /* NINA_ACT_LLM=off → vetëm rregullat */
       const base = obj(body, "base");
       const j = await llmAsk(SYS_ACT, "Sot: " + today + "\nTranskripti: " + transcript
         + (Object.keys(base).length ? "\nDrafti ekzistues (bazë: ndrysho VETËM ç'thongjolla fjalimi): " + JSON.stringify(base) : ""));
@@ -576,8 +603,10 @@ async function handle(req: Request): Promise<Response> {
       missing: san.missing, unclear: loc.unclear, skipped: loc.skipped,
       fixed: san.fixed, danger: san.danger, confirm_required: true,
       token: await tokenOf(uid, san.d), doc_id: san.d.id || null, transcript,
+      company_id: cid, company: coName || null,
       summary: summaryOf(san.d),
-      say: (isEdit ? "Do ta ndryshoja këtë:" : "Do të regjistroja këtë:") + " " + summaryOf(san.d) + ". A dëshiron ta konfirmosh?",
+      say: (coName ? coName + " · " : "") + (isEdit ? "Do ta ndryshoja këtë:" : "Do të regjistroja këtë:")
+        + " " + summaryOf(san.d) + ". A dëshiron ta konfirmosh?",
       question: "A dëshiron ta konfirmosh?",
     };
     return json(res);

@@ -81,7 +81,9 @@ const STOP_RE = new RegExp("^(?:" + STOP_WORDS.join("|") + ")$", "i");
 const KEYWORD_CAPS = /^(?:NIPT|TVSH|AL|BYR|LLK|USD|EUR|ALL|PK|PKA|PRJ|KES|OK|DPT|IN)|^[A-Z]{2,3}\d*$/;
 function cleanName(c: string): string {
   const out: string[] = [];
-  for (const w of String(c || "").replace(/\s+/g, " ").split(" ")) {
+  /* apostrofit s'i mbërrehet goja: «Ç'Ben» lexohet «Ç Ben» — pa këtë hapi do të
+     jepte «C’Ben» (shkronja e parë + shenja e murrëzimit që ka ngelur në mes). */
+  for (const w of String(c || "").replace(/[’‘`'\u02BC\u02B9]/g, "").replace(/\s+/g, " ").split(" ")) {
     const x = w.replace(/[^\p{L}\p{N}.'’-]/gu, "");
     if (!x) continue;
     const f = x.normalize("NFC").replace(/ë/g, "e").replace(/ç/g, "c").toLowerCase();
