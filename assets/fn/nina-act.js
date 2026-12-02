@@ -759,10 +759,15 @@ function partyOf(raw) {
             return { name: c.slice(0, 88), nipt };
     }
     /* 2) «për [klientin] Emri», «nga Emri», «në emër të Emrit» — emëruesi i rolit dhe
-       fjalët lidhëse të gjinisë («e», «s») përjashtohen para emrit, se goja i thotë. */
-    const NOUN = "(?:(?:klient|klientin|klienti|kliente?t?|furnitor|furnitorin|furnitori|furnitore?t?|palen|firmen|firma|kompaninen|kompania|nderrmarrje?n?|llogari?n?|fature?n|hyrje?n|dorezim|pagese?)\\s+)*";
-    const LIG = "(?:(?:e|s|se|te|nse)\\s+)?";
-    const re = new RegExp("\\b(?:per|nga|ne emer te|per firmen|per kompaninen|pale)\\s+" + NOUN + LIG + "(" + SEG + "(?:\\s+" + SEG + "){0,4})", "gu");
+       fjalët lidhëse të gjinisë («e», «s») përjashtohen para emrit, se goja i thotë.
+       ROJA e dytë (e matur live 2026-11-26): forma vepruese «regjistro/krijo/shëno
+       faturën e Ndërmarrjes X» nuk ka ndjelmë «për», prandaj vepra + emëruesi + gjinësia
+       lejohen si parashtesë — pa të, emri i palë humbte dhe drafti mbetej «pa palë». */
+    const NOUN = "(?:(?:klient|klientin|klienti|kliente?t?|furnitor|furnitorin|furnitori|furnitore?t?|palen|firmen|firma|kompaninen|kompania|nderrmarrje?n?|llogari?n?|fature?n?|fatures|hyrje?n?|hyrjes|dalje?n?|daljes|shpenzim[i]?|shpenzimit|dorezim|pagese?|pageses|klienti?|klientit|furnitorit|nderrmarrjes|kompanise|firmes)\\s+)*";
+    const LIG = "(?:(?:e|s|se|te|sajte)\\s+)?";
+    const VERB = "(?:(?:regjistro|regjistroni|krijo|krijoni|sheno|shenoni|vendos|vendose|fut|futni|dergo|ndrysho|ndryshoni|harto)\\s+)?";
+    const re = new RegExp("\\b(?:per|nga|ne emer te|per firmen|per kompaninen|pale|" + VERB + ")\\s+"
+        + NOUN + LIG + "(" + SEG + "(?:\\s+" + SEG + "){0,4})", "gu");
     let mm;
     while ((mm = re.exec(t))) {
         const from = (mm.index || 0) + mm[0].indexOf(mm[1]);

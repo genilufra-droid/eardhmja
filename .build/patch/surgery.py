@@ -83,8 +83,8 @@ def main():
             if sig == 'function vatOf(' and 'function rateOf(' in t and 'moneyForVat(' in t:
                 print('  • vatOf: tashmë me rateOf/moneyForVat')
                 continue
-            if sig == 'function partyOf(' and 'const SEG2' in t:
-                print('  • partyOf: tashmë me SEG2/thonjë')
+            if sig == 'function partyOf(' and txt in t:
+                print('  • partyOf: blloku tashmë në vend (identik)')
                 continue
             if check:
                 continue

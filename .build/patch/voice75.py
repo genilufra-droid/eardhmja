@@ -176,11 +176,11 @@ def main():
         'afat=%s · skip=%s' % (getv(p4, 'draft.pay_deadline'), str(p4.get('skipped'))[:110]))
 
     t05 = 'Jo, ndrysho: totali duhet 90 mijë.'
-    st, p5 = parse(t05, base=dict(d2, total=144000.0), extra={'answer': 'ndrysho totalin 90 mijë'})
+    st, p5 = parse(t05, base=dict(d2, total=144000.0, total_wo_vat=120000.0, vat=24000.0), extra={'answer': 'ndrysho totalin 90 mijë'})
     d5 = p5.get('draft') or {}
     rec('05 ndryshim i pjesshëm → pjesa tjetër ruhet', st == 200 and abs(float(d5.get('total') or 0) - 90000) < 1
         and d5.get('inv_num') == d2.get('inv_num') and abs(float(d5.get('total_wo_vat') or 0) - 75000) < 1,
-        'total=%s · pa TVSH=%s · pala=%s · fixed=%s' % (d5.get('total'), d5.get('total_wo_vat'), str(getv(d5, 'counterparty_name') or '?')[:20], p5.get('fixed')))
+        'total=%s · pa TVSH=%s · TVSH=%s · pala=%s · inv=%s · fixed=%s' % (d5.get('total'), d5.get('total_wo_vat'), d5.get('vat'), str(getv(d5, 'counterparty_name') or '?')[:20], d5.get('inv_num'), p5.get('fixed')))
 
     t13 = 'Dua të regjistroj diçka.'
     st, p13 = parse(t13)
@@ -210,10 +210,11 @@ def main():
 
     bad = dict(dsub)
     bad['total_wo_vat'] = 1.0
-    st, jb = port({'op': 'execute', 'draft': bad, 'token': p.get('token'), 'confirm': True, 'answer': 'po'})
+    st, jb = port({'op': 'execute', 'draft': bad, 'token': pF.get('token'), 'confirm': True, 'answer': 'po'})
     rec('09 draft i ndryshuar pas konfirmimit → 409/400', st in (400, 409), 'HTTP %d · %s' % (st, msg(jb)))
 
-    st, jr = port({'op': 'execute', 'draft': dsub, 'token': p.get('token'), 'confirm': True, 'answer': 'po',
+    st, pF = parse(t01, base=dsub)          # tokeni i DRAFTIT që do ekzekutohet
+    st, jr = port({'op': 'execute', 'draft': dsub, 'token': pF.get('token') or p.get('token'), 'confirm': True, 'answer': 'po',
                    'transcript': t01, 'via': p.get('via')})
     did = jr.get('id')
     rec('10 PO, konfirmo → rresht REAL në documents', st == 200 and bool(did),
@@ -233,7 +234,7 @@ def main():
     rec('10b audit_log: veprimi + transkripti i ruajtur', 'write' in str(ar.get('action', '')) and 'transcript' in ap,
         '%s · %s' % (ar.get('action'), ap[:110]))
 
-    st, jdup = port({'op': 'execute', 'draft': dsub, 'token': p.get('token'), 'confirm': True, 'answer': 'po'})
+    st, jdup = port({'op': 'execute', 'draft': dsub, 'token': pF.get('token'), 'confirm': True, 'answer': 'po'})
     st2, c1 = sql(tok, 'documents?select=id&description=like.' + TAG + '*')
     n1 = len(c1) if isinstance(c1, list) else -1
     rec('11 dërgim i DYTË → pa rresht të dytë (dedup/idemponca)', n1 == 1 and (jdup.get('deduped') or jdup.get('id') == did or st2 == 409),
