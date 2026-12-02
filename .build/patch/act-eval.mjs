@@ -52,6 +52,17 @@ function a(o) { return JSON.stringify(o) }
 // 1) transkript i shkurtër
 run('01 i shkurtër', 'Faturë për Qendra e Mobile, 45 000 lekë, sot.', null,
   { kind: 'sale', pal: 'Qendra e Mobile', wo: 45000, tot: 45000, date: '2026-11-26', missing: 1 /* numri */ });
+// 1b) i njëjti rast me FORMAT të thonjve dhe «për klientin "Emri"» (forma që dha
+//     400/`missing: emri i palës` live, 2026-11-26 — ndryshon nga forma 01, prandandues)
+run('01c për klientin "Emri" + TVSH ... për qind',
+  'Krijo një faturë shitje për klientin "Qendra e Mobile" me NIPT L5H4Z2K8P1F7, numri 4145, '
+  + 'datë 3 dhjetor 2026, vlera pa TVSH 120 mijë lekë, TVSH 20 për qind, pagesa është marrë më '
+  + '20 dhjetor, afati i pagesës 20 dhjetor, shënim: dorëzim në depo 2.', null,
+  { kind: 'sale', pal: 'Qendra e Mobile', nipt: 'L5H4Z2K8P1F7', inv: '4145', wo: 120000, vat: 24000,
+    tot: 144000, date: '2026-12-03', dead: '2026-12-20', paid: true, missing: 0 });
+// 1d) «TVSH 120» nuk duhet lexuar kurrë si shkalla 12% (defekti real: 14 400 vs 24 000)
+run('01d shkalla vetëm me % ose «për qind»', 'Faturë nga Alustil 33 000 lekë pa TVSH, TVSH 20 për qind, datë 25 nëntor.', null,
+  { wo: 33000, vat: 6600, tot: 39600, pal: 'Alustil', date: '2026-11-25' });
 // 2) transkript i gjatë (shumë fusha një herë)
 run('02 i gjatë', 'Regjistro faturën 4145 për Alustil Sh.a, NIPT L5H4Z2K8P1F7, datë 3 dhjetor 2026, '
   + '120 000 lekë pa TVSH, plus TVSH 20%, paguar, dhe afati i pagesës deri më 20 dhjetor.', null,

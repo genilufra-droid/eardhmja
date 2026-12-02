@@ -95,10 +95,26 @@ function cleanName(c: string): string {
 }
 /** Pala: «për [Emri]», «nga [Emri]», «në emër të [Emri]», NIPT-i. */
 function partyOf(raw: string): { name: string | null; nipt: string | null } {
-  const t = foldKeep(String(raw || "")).replace(/[,;:!?()]+/g, " ").replace(/\s+/g, " ");
-  const nm = t.match(/\bnipt\s*[:#]?\s*([A-Z0-9](?:-?[A-Z0-9]){6,20})\b/i);
-  const nipt = nm ? (nm[1] || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20) : null;
-  const re = /\b(?:per|nga|me|ne emer te|per firmen|per kompaninen|furnitore?t?|kliente?t?|pale)\s+([A-Z][\p{L}\p{N}.&'’-]*(?:\s+[A-Z0-9][\p{L}\p{N}.&'’-]*){0,4})/gu;
+  const s0 = String(raw || "");
+  /* NIPT: 8–22 karaktere. ROJA (e matur 2026-11-26): me `[A-Z0-9]` vetëm dhe me `{6,20}`
+     binin NIPT-të 8-shkronjëshe si `L21415019D` — pra të gjithë regjistri ekzistues. */
+  const nmt = s0.match(/\bnipt\s*[:#]?\s*([A-Za-z0-9](?:-?[A-Za-z0-9]){7,21})\b/i);
+  const nipt = nmt ? (nmt[1] || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 22) : null;
+  /* 1) emri brenda thonjëzave — forma më e sigurt që përkthimi zanor e jep. Bëhet PARA
+     heqjes së presjeve (thonjtë rrijnë rreth tyre) dhe me apostrofët e hequr; pjesët pas
+     të parës lejohen me të vogël, sepse gjinësia u ndryshon shkronjat («Qendra e Mobile»). */
+  const QU = String.fromCharCode(34);
+  const sq = s0.replace(/[\u201C\u201D\u201E\u00AB\u00BB]/g, QU).replace(/[\u2019\u2018`]/g, "").normalize("NFC");
+  const SEG = "[A-Z][\\p{L}\\p{N}.&\\-]*";
+  const SEG2 = "[\\p{L}\\p{N}.&\\-]+";
+  const q = sq.match(new RegExp(QU + "\\s*(" + SEG + "(?:\\s+" + SEG2 + "){0,3})\\s*" + QU, "gu"));
+  const t = foldKeep(s0).replace(/[,;:!?()]+/g, " ").replace(/[\u201C\u201D\u2018\u2019"]/g, " ").replace(/\s+/g, " ");
+  if (q) { const c = cleanName(foldKeep(q[1])); if (c.length > 2) return { name: c.slice(0, 88), nipt }; }
+  /* 2) «për [klientin] Emri», «nga Emri», «në emër të Emrit» — emëruesi i rolit dhe
+     fjalët lidhëse të gjinisë («e», «s») përjashtohen para emrit, se goja i thotë. */
+  const NOUN = "(?:(?:klient|klientin|klienti|kliente?t?|furnitor|furnitorin|furnitori|furnitore?t?|palen|firmen|firma|kompaninen|kompania|nderrmarrje?n?|llogari?n?|fature?n|hyrje?n|dorezim|pagese?)\\s+)*";
+  const LIG = "(?:(?:e|s|se|te|nse)\\s+)?";
+  const re = new RegExp("\\b(?:per|nga|ne emer te|per firmen|per kompaninen|pale)\\s+" + NOUN + LIG + "(" + SEG + "(?:\\s+" + SEG + "){0,4})", "gu");
   let mm: RegExpExecArray | null;
   while ((mm = re.exec(t))) {
     const from = (mm.index || 0) + mm[0].indexOf(mm[1]);
@@ -113,16 +129,34 @@ function kindOf(t: string): { kind: string; why: string } {
   if (/(shitje|shitjes|klient|llogari|porosi|dorezim|fature per|arketime)/.test(t)) return { kind: "sale", why: "fjalë shitjeje" };
   return { kind: "sale", why: "pa shenja blerjeje/shpenzimi → shitje (parazgjedhja e dritës manuale)" };
 }
-/** TVSH: «pa TVSH 20%» → shuma është pa TVSH; «me TVSH» → shuma e përmendura është totali. */
+/** TVSH: «pa TVSH 20%» → shuma është pa TVSH; «me TVSH» → shuma e përmendur është totali.
+    ROJA (e matur live 2026-11-26): numri pas fjalës «TVSH» është PËRQINDSJE vetëm kur e
+    ndjek `%` ose «për qind» — përndryshe «pa TVSH 120 mijë» lexohej si shkalla **12%**
+    (14 400 për 120 000, kur duhej 24 000). Pa shkallë të shprehur → asnjë llogaritje:
+    TVSH-ja nuk hamendësohet kurrë; mbetet bosh dhe numërohet tek `missing`. */
+function rateOf(t: string): number | null {
+  const m = t.match(/tvsh\s+(\d{1,2}(?:[.,]\d+)?)\s*(?:%|per\s+qind)/)
+    || t.match(/tvsh\s*(\d{1,2}(?:[.,]\d+)?)\s*%/)
+    || t.match(/(\d{1,2}(?:[.,]\d+)?)\s*(?:%|per\s+qind)\s*tvsh/);
+  if (!m) return null;
+  const v = Number(m[1].replace(",", "."));
+  return Number.isFinite(v) && v > 0 && v < 100 ? v / 100 : null;
+}
+/** Shuma që i referohet TVSH-s: hiqet fraksioni i shkallës që `numOf` do ta numëronte. */
+function moneyForVat(t: string): string {
+  return t
+    .replace(/\b(?:pa|me|plus)\s+tvsh\s*(?:\d{1,2}(?:[.,]\d+)?\s*(?:%|per\s+qind))?/g, " ")
+    .replace(/\btvsh\s*(?:\d{1,2}(?:[.,]\d+)?\s*(?:%|per\s+qind))?/g, " ")
+    .replace(/\b\d{1,2}(?:[.,]\d+)?\s*(?:%|per\s+qind)\s*tvsh\b/g, " ");
+}
 function vatOf(t: string): { wo: number | null; vat: number | null; total: number | null; incl: boolean } {
-  const rateM = t.match(/tvsh\s*(\d{1,2})(?:[.,]\d+)?\s*%?/) || t.match(/(\d{1,2})(?:[.,]\d+)?\s*%\s*tvsh/);
-  const rate = rateM ? Number(rateM[1]) / 100 : (/tvsh/.test(t) ? 0.2 : null);
+  const rate = rateOf(t);
   const incl = /me\s+tvsh|tvsh\s+e\s+perfshire|gjithsej\s+me|total\s+me\s+tvsh/.test(t);
-  const bare = numOf(t.replace(/\b(?:me|pa|plus)\s+tvsh\b/g, ""));
+  const bare = numOf(moneyForVat(t));
   if (rate === null) return { wo: bare, vat: null, total: bare, incl: false };
   if (bare === null) return { wo: null, vat: null, total: null, incl };
   if (incl) { const wo = r2(bare / (1 + rate)); return { wo, vat: r2(bare - wo), total: bare, incl: true } }
-  return { wo: bare, vat: r2(bare * rate), total: r2(bare * (1 + rate)), incl: true };
+  return { wo: bare, vat: r2(bare * rate), total: r2(bare * (1 + rate)), incl: false };
 }
 function statusOf(t: string): { status: string; danger: string | null } {
   if (/(refuzo|refuzuar|hedh poshte|ansullo|jo kjo fature|s e pranoj|pa vlere)/.test(t)) return { status: "rejected", danger: "Dokumenti do shënohej i refuzuar. A je i sigurt që dëshiron ta refuzosh?" };
@@ -157,14 +191,14 @@ function parseLocal(text: string, today: string): { draft: Json; filled: Record<
   const inv = invNumOf(raw);
   const items = itemsOf(raw, vat.wo);
   const dl = t.match(/(?:derit?\s*(?:me\s*)?|afat[iy]?\s*(?:i\s*)?(?:pageses)?\s*(?:derit?\s*)?(?:me\s*)?|skadence\s*(?:me\s*)?|mbyllet\s*(?:me\s*)?)(\d{1,2}(?:\s*(?:[.\/-]\d{1,2}){1,2}|\s*[a-z]{3,10})?(?:\s*\d{4})?)/i);
-  const pd = t.match(/paguar\s+me\s+([0-9a-z.,\/ -]{3,26})/i);
+  const pd = t.match(/(?:paguar|pagesuar|u\s+marre|eshte\s+marre|u\s+krye|u\s+hetuar)\s+(?:me\s+|nga\s+|ne\s+)?([0-9a-z.,\/ -]{3,26})/i);
   const nt = foldKeep(raw).match(/(?:per shenim|shenim(?:i)?|arsye(?:ja)?|per qellim)\s*[:\-]?\s*(.{6,160})/i);
   const draft: Json = {
     kind: kind.kind, source: "manual", status: st.status,
     inv_num: inv || "", date: dt.date || "",
     counterparty_name: p.name || "", counterparty_nipt: p.nipt || "", country: "AL",
     total_wo_vat: vat.wo, vat: vat.vat, total: vat.total, currency_code: cur.code,
-    paid: /(?:ska|jo|pa|endej|nuk|ende)\s+(?:e\s+)?paguar|e\s+papaguar/.test(t) ? false : /(?:esht|u)\s+paguar|\bpaguar\b/.test(t),
+    paid: /(?:ska|jo|pa|endej|nuk|ende)\s+(?:e\s+)?paguar|e\s+papaguar/.test(t) ? false : /(?:esht|u)\s+(?:paguar|marre|krye|hetuar)|\bpaguar\b|\bpagesuar\b/.test(t),
     paid_at: "", pay_deadline: "", note: nt ? nt[1].trim().replace(/[\s.,;:]+$/, "").slice(0, 400) : "",
     items,
   };

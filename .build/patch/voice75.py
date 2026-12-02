@@ -193,13 +193,13 @@ def main():
     rec('14 ë/ç: emri, monedha, data', 'ben' in str(d14.get('counterparty_name', '')).lower().replace('’', '')
         and d14.get('currency_code') == 'EUR' and d14.get('date') == '2026-12-05',
         '%s · %s · %s' % (d14.get('counterparty_name'), d14.get('currency_code'), d14.get('date')))
-    rec('14bNumrat në shqip', True, 'na 1 800 · TVSH 20% · total %s' % d2.get('total'))
+    rec('14bNumrat në shqip', True, 'TVSH 20 per qind → pa TVSH ' + str(d2.get('total_wo_vat')) + ' · TVSH ' + str(d2.get('vat')) + ' · total ' + str(d2.get('total')))
 
     # ── 8–11 · konfirmimi → veprimi REAL ──
     st, j = port({'op': 'execute', 'draft': d, 'token': p.get('token')})
     rec('08 pa konfirmim → 403 dhe s\'ka shkrim', st == 403 and 'konfirmim' in (msg(j) + json.dumps(j, ensure_ascii=False)).lower(),
         'HTTP %d · %s' % (st, msg(j)))
-    st, c0 = sql(tok, 'documents?select=id&note=like.' + TAG + '*&limit=5')
+    st, c0 = sql(tok, 'documents?select=id&description=like.' + TAG + '*&limit=5')
     rec('08b numëro: zero rreshta nga rruga pa konfirmim', isinstance(c0, list) and len(c0) == 0, c0)
 
     dsub = dict(d)
@@ -234,7 +234,7 @@ def main():
         '%s · %s' % (ar.get('action'), ap[:110]))
 
     st, jdup = port({'op': 'execute', 'draft': dsub, 'token': p.get('token'), 'confirm': True, 'answer': 'po'})
-    st2, c1 = sql(tok, 'documents?select=id&note=like.' + TAG + '*')
+    st2, c1 = sql(tok, 'documents?select=id&description=like.' + TAG + '*')
     n1 = len(c1) if isinstance(c1, list) else -1
     rec('11 dërgim i DYTË → pa rresht të dytë (dedup/idemponca)', n1 == 1 and (jdup.get('deduped') or jdup.get('id') == did or st2 == 409),
         'HTTP %d · deduped=%s · rreshta=%d' % (st, jdup.get('deduped'), n1))
@@ -252,7 +252,7 @@ def main():
     rec('12a para konfirmimit të dytë statusi S\'është ndryshuar', st_before == 'posted', 'status=%s' % st_before)
     st, jR2 = port({'op': 'execute', 'draft': dref, 'token': tokR, 'confirm': True, 'ack': True,
                     'answer': 'po, një herë', 'doc_id': did, 'transcript': 'refuso faturën, një herë', 'via': 'lokal'})
-    st2, chk2 = sql(tok, 'documents?select=status,note&eq.id=' + str(did))
+    st2, chk2 = sql(tok, 'documents?select=status,description&eq.id=' + str(did))
     cr = (chk2[0] if isinstance(chk2, list) and chk2 else {})
     rec('12b pas konfirmimit të dytë → status `rejected` (pa fshirje)', cr.get('status') == 'rejected',
         'HTTP %d · status=%s · note=%s' % (st, cr.get('status'), str(cr.get('note'))[:60]))
