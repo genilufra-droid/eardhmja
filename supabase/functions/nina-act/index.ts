@@ -1,0 +1,635 @@
+// nina-act · dora e asistentës: zë → draft → KONFIRMIM → veprim real (dhe asnjë hap para).
+//
+// Pse një funksion veç `nina-talk`:
+//  · `nina-talk` është lexues, me rregull të shprehur në kreun e vet: «NUK shkruan asgjë».
+//    Që asistentja të mund edhe të veprojë pa e dobësuar atë premtim, shkrimi vendoset
+//    këtu, në një derë me autorizacion më të rreptë.
+//  · Ç'do shkrim kalon nëpër RPC-në ekzistuese `put_document(p_doc jsonb)` (0013/0014),
+//    ME JWT-NË E PËRDORUESIT. RLS + `writable_roles()` + `documents_check` (aritmetika
+//    e TVSH-së) + `audit_log` i bazës vlejnë ashtu si për redaktuesin manual të faqes.
+//    Ky funksion nuk ka SQL të lirë, nuk pranon SQL nga klienti, dhe nuk përdor
+//    service key për shkrime (vetëm si reserve për rreshtin e audit-it, si `assistant-sql`).
+//  · Veprimet u lejohen vetëm rolit `owner` (vendim i pronarit, 2026-12-02), të kontrolluar
+//    dy herë: këtu dhe në bazë.
+//  · Fshirje: asnjë. Dokumenti fiskal s'fshihet — ofrohet status `rejected` + korrigjim
+//    `corr_type='nk'` nga faqja, me konfirmim të dytë kur përfshin refuzim.
+//
+// Kontrata (JSON, POST, të gjitha nën Bearer):
+//   {op:"whoami"}                                        → role, owner, can_act, ç'bëj/ç's'bëj
+//   {op:"parse", transcript, company_id, today?, base?} → draft + fusha + ç'mungon/ç'paqart
+//   {op:"execute", draft, token, confirm:true, answer?} → veprimi real + audit (ose refuzim)
+// Refuzimet kthehen si {ok:false, rejected:"…"} — pa SQL, pa tekst Postgres, pa çelësa.
+//
+// Artefakti: `assets/fn/nina-act.js`, i pinjur me SHA nga ngarkuesi i faqes.
+
+import { json, withCors } from "../_shared/config.ts";
+import { authorize, AuthError } from "../_shared/auth.ts";
+import { adminClient, userClient } from "../_shared/admin.ts";
+import { sha256Hex } from "../_shared/normalize.ts";
+import type { RestClient } from "../_shared/rest.ts";
+
+type Json = Record<string, unknown>;
+type Caller = Awaited<ReturnType<typeof authorize>>;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const KINDS = ["sale", "purchase", "expense"];
+const STATES = ["posted", "review", "rejected"];
+const MAX_T = 1400;      // kufi i transkriptit që përpunohet
+const LLM_MS = 20000;
+
+/* Fushat REALË të regjistrit (0001_tables.sql · documents, dhe ç'merr put_document 0014).
+   Asistentja nuk shpik emra: ç'ka këtu është ç'mund të shkruajë. */
+const FIELD_LABEL: Record<string, string> = {
+  kind: "Lloji", status: "Statusi", inv_num: "Numri", date: "Data",
+  counterparty_name: "Pala (klient/furnitor)", counterparty_nipt: "NIPT", country: "Shteti",
+  total_wo_vat: "Pa TVSH", vat: "TVSH", total: "Totali", currency_code: "Cenca",
+  paid: "E paguar", paid_at: "Datë pagese", pay_deadline: "Afat pagese", note: "Shënim",
+  items: "Vijat",
+};
+/* Ç'përmend njeriu që s'ka vend në këtë skemë → thuhet hapur, nuk futet fshehurazi. */
+const NOT_IN_SCHEMA: Record<string, string> = {
+  "orë": "documents nuk ka kolonë ore, vetëm datën (issue_date)",
+  "prioritet": "nuk ka prioritet në këtë regjistër",
+  "përgjegjës": "nuk ka caktim përgjegjësie (asistentja punon me dokumente)",
+  "kategori": "kategoria = activity_id (uuid), caktohet nga faqja e kompanisë",
+  "adresë": "adresa nuk ruhet te documentet; pala mban emrin dhe NIPT-in",
+  "titull": "titulli = numri i faturës (inv_num) ose shënimi (note)",
+  "përshkrim": "përshkrimi = fusha note",
+};
+const MONTHS = ["janar", "shkurt", "mars", "prill", "maj", "qershor", "korrik", "gusht", "shtator", "tetor", "nëntor", "dhjetor"];
+
+// ── vegla minimale ───────────────────────────────────────────────────────────
+function env(k: string): string { try { return Deno.env.get(k) || "" } catch { return "" } }
+function s(p: Json, k: string, d = ""): string {
+  const v = p[k];
+  return typeof v === "string" ? v : typeof v === "number" ? String(v) : d;
+}
+function obj(p: Json, k: string): Json {
+  const v = p[k];
+  return v && typeof v === "object" && !Array.isArray(v) ? (v as Json) : {};
+}
+/** Fold: të vogla + pa diakritikë (ë/ç) + hapësira të shtruara, pa pikëimuj. */
+/** si `norm`, por pa prekur ndarësit e datës (5.12 / 5-12 / 5/12) — për `dateOf` */
+function normSoft(t: string): string {
+  return String(t || "").normalize("NFC").toLowerCase().replace(/ë/g, "e").replace(/ç/g, "c").replace(/\s+/g, " ").trim();
+}
+/** si `norm` por ruan shkronjat e mëdha (për emra): ë→e, ç→c, 1:1 në gjatësi,
+    që indekset e kapjes të përkthehen drejt e në origjinal. */
+function foldKeep(t: string): string {
+  return String(t || "").normalize("NFC").replace(/Ë/g, "E").replace(/ë/g, "e").replace(/Ç/g, "C").replace(/ç/g, "c");
+}
+function norm(t: string): string {
+  return String(t || "").normalize("NFC").toLowerCase()
+    .replace(/ë/g, "e").replace(/ç/g, "c")
+    .replace(/[.,;:!?"`()[\]{}]/g, " ").replace(/\s+/g, " ").trim();
+}
+function num(v: unknown): number | null {
+  const x = typeof v === "number" ? v : Number(String(v == null ? "" : v).replace(/\s/g, "").replace(/,/g, "."));
+  return Number.isFinite(x) ? Math.round(x * 100) / 100 : null;
+}
+function money(v: number | null): string {
+  if (v === null || !Number.isFinite(v)) return "—";
+  return v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+}
+function r2(v: number): number { return Math.round(v * 100) / 100 }
+function todayOf(t: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : new Date().toISOString().slice(0, 10);
+}
+function shiftDate(iso: string, days: number): string {
+  const d = new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+function lastDayPrevMonth(iso: string): string {
+  const y = +iso.slice(0, 4), m = +iso.slice(5, 7) - 2;
+  const ny = y + Math.floor(m / 12), nm = ((m % 12) + 12) % 12;
+  return `${ny}-${String(nm + 1).padStart(2, "0")}-${String(new Date(Date.UTC(ny, nm + 1, 0)).getUTCDate()).padStart(2, "0")}`;
+}
+function isDate(iso: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+  const d = new Date(iso + "T12:00:00Z");
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso;
+}
+function sqDate(iso: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  return +iso.slice(8, 10) + " " + MONTHS[+iso.slice(5, 7) - 1] + " " + iso.slice(0, 4);
+}
+function kindSq(v: unknown): string { return ({ sale: "shitje", purchase: "blerje", expense: "shpenzim" } as Record<string, string>)[String(v)] || String(v) }
+function stateSq(v: unknown): string { return ({ posted: "e postuar", review: "në rishikim", rejected: "e refuzuar" } as Record<string, string>)[String(v)] || String(v) }
+
+/* ── nxjerrja e fushave nga e folmja ──────────────────────────────────────────
+   Rregulla të vendosura (numra, data, numër fature, klasifikim). Modeli vjen vetëm
+   pastaj dhe vetëm për boshet.
+   RREGULL NDËRTIMOR: të gjitha modelet këtu janë ASCII të pastër dhe matohen mbi tekst
+   të FOLDUAR (`norm` / `normSoft` / `foldKeep`: ë→e, ç→c). Ndërrrimi me diakritike
+   (shih ## 75: `[ée]` e shkruar gabim si `é`) hesht pa gabim — prandaj roja
+   `act-eval.mjs` e ndalon: asnjë kark jo-ASCII në literal regex, përveç vetë funksioneve
+   të shtrirjes. */
+
+/** Shuma/numri: «45 000», «1.245.500», «45mijë», «1,2 milion», «2.5 miliard». */
+function numOf(t: string): number | null {
+  const re = /(\d{1,3}(?:[ .]\d{3})+|\d+(?:[.,]\d{1,2})?)(?:\s*(mij[e]?|mil[iy]+|mn|mnj|mlrd|miliard[e]?))?\b/g;
+  let best: number | null = null, mm: RegExpExecArray | null;
+  while ((mm = re.exec(t))) {
+    let v = Number(mm[1].replace(/[ .]/g, "").replace(",", "."));
+    if (!Number.isFinite(v) || v <= 0) continue;
+    const u = mm[2] || "";
+    if (/miliard|mlrd/.test(u)) v *= 1e9;
+    else if (/mil[iy]/.test(u)) v *= 1e6;
+    else if (u) v *= 1e3;
+    if (best === null || v > best) best = v;
+  }
+  return best === null ? null : r2(best);
+}
+function curOf(t: string): { code: string; said: boolean } {
+  if (/(euro|eur)/.test(t)) return { code: "EUR", said: true };
+  if (/(dollar|usd)/.test(t)) return { code: "USD", said: true };
+  if (/(leke|all)/.test(t)) return { code: "ALL", said: true };
+  return { code: "ALL", said: false };
+}
+/** Data në shqip: sot/dje/paradje/nesër, «5.12», «më 3 dhjetor 2026», «muajin e kaluar». */
+function dateOf(raw: string, today: string): { date: string | null; unclear: string | null } {
+  const t = normSoft(raw);
+  if (/\bsot\b/.test(t)) return { date: today, unclear: null };
+  if (/\bdje\b|\bdjeve\b/.test(t)) return { date: shiftDate(today, -1), unclear: null };
+  if (/\bparadje\b|\bparadjeve\b/.test(t)) return { date: shiftDate(today, -2), unclear: null };
+  if (/\bneser\b/.test(t)) return { date: shiftDate(today, 1), unclear: null };
+  let m = t.match(/\b(\d{1,2})[.\/-](\d{1,2})(?:[.\/-](\d{2,4}))?\b/);
+  if (m && +m[1] <= 31 && +m[2] >= 1 && +m[2] <= 12) {
+    const mo = +m[2], d = +m[1];
+    const y = m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3])
+      : (mo < +today.slice(5, 7) ? +today.slice(0, 4) + 1 : +today.slice(0, 4));   // kaluar → vit tjetër
+    const iso = `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    return isDate(iso) ? { date: iso, unclear: null } : { date: null, unclear: "datë e pamundur: " + iso };
+  }
+  m = t.match(/\b(\d{1,2})\s+(janar|shkurt|mars|prill|maj|qershor|korrik|gusht|shtator|tetor|nentor|dhjetor)\b(?:\s*(\d{4}))?/)
+    || t.match(/\b(janar|shkurt|mars|prill|maj|qershor|korrik|gusht|shtator|tetor|nentor|dhjetor)\b(?:\s*(\d{4}))?/);
+  if (m) {
+    const w = m[2] || m[1];
+    const mi = MONTHS.findIndex((x) => norm(x) === w);
+    if (mi >= 0) {
+      const day = m[1] && m[2] ? +m[1] : null;
+      const y = m[3] ? +m[3] : (mi + 1 < +today.slice(5, 7) ? +today.slice(0, 4) + 1 : +today.slice(0, 4));
+      if (day === null) return { date: null, unclear: "u përmend vetëm muaji " + w + ", pa ditë" };
+      const iso = `${y}-${String(mi + 1).padStart(2, "0")}-${String(Math.min(31, day)).padStart(2, "0")}`;
+      return isDate(iso) ? { date: iso, unclear: null } : { date: null, unclear: "datë e pamundur: " + iso };
+    }
+  }
+  if (/muajin e kaluar/.test(t)) return { date: lastDayPrevMonth(today), unclear: "«muajin e kaluar» pa ditë → u mor fundi i muajit të kaluar" };
+  if (/kete muaj|muajin kete/.test(t)) return { date: today, unclear: null };
+  return { date: null, unclear: null };
+}
+/** Numri i dokumentit: «fatura 4145», «faturën 4145», «nr. 88/2026», «QIRA-2026-09». */
+function invNumOf(raw: string): string | null {
+  const t = normSoft(String(raw || ""));
+  let m = t.match(/\b(?:fatura|faturen?|fte|nr\.?|numri|no\.?)\s*[:#-]?\s*([a-z]{0,4}[-/]?\d{1,6}(?:[/-]\d{2,4})?)/);
+  if (m) return m[1].toUpperCase();
+  m = t.match(/\b([a-z]{2,4}-\d{2,6}(?:-\d{2,4})?)\b/i);
+  return m ? m[1].toUpperCase() : null;
+}
+/** Ndarës për emrat: fjalë strukturore të regjistrit (teksti këtu është i folduar). */
+const STOP_WORDS = ["nji", "dy", "tre", "kater", "pes", "gjashte", "shtate", "tet", "neune", "dhyjte",
+  "totali", "total", "shuma", "shume", "fatura", "fature", "klienti", "klient", "furnitori", "furnitor",
+  "arsye", "muaji", "muaj", "sot", "dje", "neser", "paradje", "data", "date", "ora", "ores", "tvsh",
+  "leke", "euro", "dollar", "pagesa", "pagese", "dhe", "ku", "qe", "si", "deri", "afati", "afat",
+  "skadence", "mire", "eshte", "jan", "ka", "me", "pa", "per", "nga", "ne", "te", "se", "saj", "tij",
+  "nipt", "nr", "numri", "regjistro", "krijo", "ndrysho", "hiq", "shto", "anulo", "konfirmo", "pohko",
+  "hap", "mbyll", "postuar", "refuzuar", "paguar", "pershkrim", "shenim", "qellim", "kese", "asaj", "onte"];
+const STOP_RE = new RegExp("^(?:" + STOP_WORDS.join("|") + ")$", "i");
+/* Fjalë-çelës me të mëdha (NIPT/TVSH/…), jo emra të tillë. */
+const KEYWORD_CAPS = /^(?:NIPT|TVSH|AL|BYR|LLK|USD|EUR|ALL|PK|PKA|KES|OK|DPT|FIC|IIC)$/;
+function cleanName(c: string): string {
+  const out: string[] = [];
+  for (const w of String(c || "").replace(/\s+/g, " ").split(" ")) {
+    const x = w.replace(/[^\p{L}\p{N}.'’-]/gu, "");
+    if (!x) continue;
+    const f = x.normalize("NFC").replace(/ë/g, "e").replace(/ç/g, "c").toLowerCase();
+    if (/^[0-9]+([.,][0-9]+)?$/.test(f) || STOP_RE.test(f) || KEYWORD_CAPS.test(x)) break;
+    out.push(x);
+    if (out.length >= 5) break;
+  }
+  return out.join(" ").trim();
+}
+/** Pala: «për [Emri]», «nga [Emri]», «në emër të [Emri]», NIPT-i. */
+function partyOf(raw: string): { name: string | null; nipt: string | null } {
+  const t = foldKeep(String(raw || "")).replace(/[,;:!?()]+/g, " ").replace(/\s+/g, " ");
+  const nm = t.match(/\bnipt\s*[:#]?\s*([A-Z0-9](?:-?[A-Z0-9]){6,20})\b/i);
+  const nipt = nm ? (nm[1] || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20) : null;
+  const re = /\b(?:per|nga|me|ne emer te|per firmen|per kompaninen|furnitore?t?|kliente?t?|pale)\s+([A-Z][\p{L}\p{N}.&'’-]*(?:\s+[A-Z0-9][\p{L}\p{N}.&'’-]*){0,4})/gu;
+  let mm: RegExpExecArray | null;
+  while ((mm = re.exec(t))) {
+    const from = (mm.index || 0) + mm[0].indexOf(mm[1]);
+    const c = cleanName(t.slice(from, from + mm[0].length + 24));
+    if (c.length > 2) return { name: c.slice(0, 88), nipt };
+  }
+  return { name: null, nipt };
+}
+function kindOf(t: string): { kind: string; why: string } {
+  if (/(shpenzim|derivate|karburant|qira|rroge?|ujjesjelles|drita|internet|telefon|reklam|marketing|taksa|hipotek|orenta|bankomat)/.test(t)) return { kind: "expense", why: "fjalë shpenzimi" };
+  if (/(blerje|blerjes|furnitor|hyrje mall|arsye blerje|mall per shitje\?)/.test(t) && !/shit[ee]?/.test(t)) return { kind: "purchase", why: "fjalë blerjeje" };
+  if (/(shitje|shitjes|klient|llogari|porosi|dorezim|fature per|arketime)/.test(t)) return { kind: "sale", why: "fjalë shitjeje" };
+  return { kind: "sale", why: "pa shenja blerjeje/shpenzimi → shitje (parazgjedhja e dritës manuale)" };
+}
+/** TVSH: «pa TVSH 20%» → shuma është pa TVSH; «me TVSH» → shuma e përmendura është totali. */
+function vatOf(t: string): { wo: number | null; vat: number | null; total: number | null; incl: boolean } {
+  const rateM = t.match(/tvsh\s*(\d{1,2})(?:[.,]\d+)?\s*%?/) || t.match(/(\d{1,2})(?:[.,]\d+)?\s*%\s*tvsh/);
+  const rate = rateM ? Number(rateM[1]) / 100 : (/tvsh/.test(t) ? 0.2 : null);
+  const incl = /me\s+tvsh|tvsh\s+e\s+perfshire|gjithsej\s+me|total\s+me\s+tvsh/.test(t);
+  const bare = numOf(t.replace(/\b(?:me|pa|plus)\s+tvsh\b/g, ""));
+  if (rate === null) return { wo: bare, vat: null, total: bare, incl: false };
+  if (bare === null) return { wo: null, vat: null, total: null, incl };
+  if (incl) { const wo = r2(bare / (1 + rate)); return { wo, vat: r2(bare - wo), total: bare, incl: true } }
+  return { wo: bare, vat: r2(bare * rate), total: r2(bare * (1 + rate)), incl: true };
+}
+function statusOf(t: string): { status: string; danger: string | null } {
+  if (/(refuzo|refuzuar|hedh poshte|ansullo|jo kjo fature|s e pranoj|pa vlere)/.test(t)) return { status: "rejected", danger: "Dokumenti do shënohej i refuzuar. A je i sigurt që dëshiron ta refuzosh?" };
+  if (/(postoje|postuar|postone|aprov|mirato|e miratuar|fatoje)/.test(t)) return { status: "posted", danger: null };
+  return { status: "review", danger: null };
+}
+function itemsOf(raw: string, wo: number | null): Json[] {
+  const t = foldKeep(String(raw || "")).replace(/\s+/g, " ");
+  const m = t.match(/\b(\d+(?:[.,]\d+)?)\s*(njesi|copa|pes|kg|gram|litra?|m2|metra?|kuti|pallet)\b(?:\s*(?:per|me|@)\s*(\d[\d .,]*))?/i);
+  if (!m) return [];
+  const qty = Number(m[1].replace(",", "."));
+  if (!(qty > 0)) return [];
+  const priceM = m[3] ? numOf(norm(m[3])) : null;
+  const unit = priceM !== null ? priceM : (wo !== null ? r2(wo / qty) : null);
+  const after = t.slice((m.index || 0) + m[0].length, (m.index || 0) + m[0].length + 44)
+    .replace(/^[\s.,;:-]+/, "").split(/\s+(?:per|me|pa|plus|total|tvsh|deri|ne)\b/i)[0].trim();
+  const nm = (after || (t.match(/\b(?:per|me)\s+([A-Z][\p{L}]{3,24}(?:-[A-Z0-9]{2,8})?)/u) || [])[1] || "Vije nga zëri").slice(0, 120);
+  return [{ name: nm, qty, unit_price: unit, line_total: unit !== null ? r2(unit * qty) : wo }];
+}
+
+/** Draft nga transkripti. `filled` shëndon burimin e ç'do vlere (rojë kundër shpikjes). */
+function parseLocal(text: string, today: string): { draft: Json; filled: Record<string, string>; unclear: string[]; skipped: string[] } {
+  const raw = String(text || "").slice(0, MAX_T);
+  const t = norm(raw);
+  const filled: Record<string, string> = {}, unclear: string[] = [], skipped: string[] = [];
+  const kind = kindOf(t);
+  const dt = dateOf(raw, today);
+  const cur = curOf(t);
+  const vat = vatOf(t);
+  const p = partyOf(raw);
+  const st = statusOf(t);
+  const inv = invNumOf(raw);
+  const items = itemsOf(raw, vat.wo);
+  const dl = t.match(/(?:derit?\s*(?:me\s*)?|afat[iy]?\s*(?:i\s*)?(?:pageses)?\s*(?:derit?\s*)?(?:me\s*)?|skadence\s*(?:me\s*)?|mbyllet\s*(?:me\s*)?)(\d{1,2}(?:\s*(?:[.\/-]\d{1,2}){1,2}|\s*[a-z]{3,10})?(?:\s*\d{4})?)/i);
+  const pd = t.match(/paguar\s+me\s+([0-9a-z.,\/ -]{3,26})/i);
+  const nt = foldKeep(raw).match(/(?:per shenim|shenim(?:i)?|arsye(?:ja)?|per qellim)\s*[:\-]?\s*(.{6,160})/i);
+  const draft: Json = {
+    kind: kind.kind, source: "manual", status: st.status,
+    inv_num: inv || "", date: dt.date || "",
+    counterparty_name: p.name || "", counterparty_nipt: p.nipt || "", country: "AL",
+    total_wo_vat: vat.wo, vat: vat.vat, total: vat.total, currency_code: cur.code,
+    paid: /(?:ska|jo|pa|endej|nuk|ende)\s+(?:e\s+)?paguar|e\s+papaguar/.test(t) ? false : /(?:esht|u)\s+paguar|\bpaguar\b/.test(t),
+    paid_at: "", pay_deadline: "", note: nt ? nt[1].trim().replace(/[\s.,;:]+$/, "").slice(0, 400) : "",
+    items,
+  };
+  filled.kind = "rregull";
+  if (dt.date) filled.date = "rregull";
+  if (inv) filled.inv_num = "rregull";
+  if (p.name) filled.counterparty_name = "rregull";
+  if (p.nipt) filled.counterparty_nipt = "rregull";
+  if (vat.wo !== null) { filled.total_wo_vat = "rregull"; filled.total = "rregull" }
+  if (vat.vat !== null) filled.vat = "rregull";
+  if (cur.said) filled.currency_code = "rregull";
+  if (st.status !== "review") filled.status = "rregull";
+  if (nt) filled.note = "rregull";
+  if (dl) { const g = dateOf(dl[1], today); if (g.date) { draft.pay_deadline = g.date; filled.pay_deadline = "rregull" } }
+  if (pd) { const g = dateOf(pd[1], today); if (g.date) { draft.paid_at = g.date; draft.paid = true; filled.paid_at = "rregull"; filled.paid = "rregull" } }
+  const TRIG: Record<string, RegExp> = {
+    "orë": /\bor[ee]?n?\b|\bore\b|\d{1,2}:\d{2}\b|\bme\s+(?:ora|o\.)\s*\d/i,
+    "prioritet": /\bprioritet|\burgjenc|\be rendes/i,
+    "përgjegjës": /\bp[ee]rgjegj|\bcakto(?:ja)?\s+(?:person|punonj|pyet)/i,
+    "kategori": /\bkategor/i,
+    "adresë": /\badres/i,
+    "titull": /\btitull/i,
+    "përshkrim": /\bp[ee]rshkrim/i,
+  };
+  const t2 = normSoft(raw);   // orët «14:30» humbasin dy-punktin në `norm`, prandaj këtu duhet tekst i papërlyer
+  for (const k of Object.keys(TRIG)) {
+    if (TRIG[k].test(t) || TRIG[k].test(t2)) skipped.push(k + " — " + NOT_IN_SCHEMA[k]);
+  }
+  if (!dt.date) unclear.push(dt.unclear || "data mungon (p.sh. «më 3 dhjetor» ose «sot»)");
+  if (vat.vat === null && vat.wo !== null) unclear.push("TVSH s'u përmend → regjistrohet pa TVSH (vat 0)");
+  if (!p.name && /(?:fature|shpenzim|blerje)/.test(t)) unclear.push("palën s'e gjeta (emri i klientit/furnitorit)");
+  return { draft, filled, unclear, skipped };
+}
+
+/* ── modeli: vetëm shton mbi bazën vendosëse; pa çelës = asnjë dëm, asnjë 500 ── */
+const SYS_ACT = "Je program që nxj fusha nga transkripti i folur në shqip, për regjistrimin e një dokumenti në një sistem fiskal. "
+  + "Ktheh VETËM një objekt JSON me këta çelës (tjerët ndalohen): kind(sale|purchase|expense), status(posted|review|rejected), "
+  + "inv_num, date(YYYY-MM-DD), counterparty_name, counterparty_nipt, total_wo_vat, vat, total, currency_code(ALL|EUR|USD), "
+  + "paid(true|false), pay_deadline, note. Cdo vlere qe nuk thuhet shprehimisht lejo ta mungose — MOS SHPIK. "
+  + "Ora, prioriteti, pergjegjesi, adresa dhe kategoria nuk ekzistojne ne ketu: per to kthehe me \"skipped\" arsyeine. Numra pa presje dhjetore.";
+async function llmAsk(sys: string, user: string): Promise<Json | null> {
+  const url = env("LLM_API_URL"), key = env("LLM_API_KEY");
+  if (!url || !key) return null;
+  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const tm = ctrl ? setTimeout(() => { try { ctrl.abort() } catch { /* injorohet */ } }, LLM_MS) : null;
+  try {
+    const r = await fetch(url.replace(/\/+$/, "") + "/chat/completions", {
+      method: "POST", signal: ctrl ? ctrl.signal : undefined,
+      headers: { "content-type": "application/json", authorization: "Bearer " + key },
+      body: JSON.stringify({
+        model: env("LLM_MODEL") || "gpt-4o-mini", temperature: 0, max_tokens: 700,
+        messages: [{ role: "system", content: sys }, { role: "user", content: user }],
+      }),
+    });
+    if (!r.ok) return null;
+    const o = (await r.json().catch(() => ({}))) as Json;
+    const c = (((o.choices as Json[]) || [])[0] || {}) as Json;
+    const txt = String(((c.message as Json) || {}).content || "").trim()
+      .replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
+    if (!txt) return null;
+    const j = JSON.parse(txt) as unknown;
+    return j && typeof j === "object" ? (j as Json) : null;
+  } catch { return null } finally { if (tm) clearTimeout(tm) }
+}
+/** Rrjedha e redaktimit: bazat e draftit të mëparshëm ruhen; ZËSHTOHEN vetëm fushat që
+    transkripti i ri i prek me siguri (`filled`). Pa këtë, «bëje 90 mijë» do t\u2019i humbte pala. */
+function mergeBase(base: Json, next: Json, filled: Record<string, string>): Json {
+  const keys = Object.keys(base || {});
+  if (!keys.length) return next;
+  const out: Json = { ...base };
+  for (const k of Object.keys(next)) {
+    if (k === "company_id" || k === "id" || k === "_ua") continue;
+    if (!filled[k]) continue;
+    out[k] = next[k];
+  }
+  if (base.id) out.id = base.id;
+  if (base._ua) out._ua = base._ua;
+  return out;
+}
+
+/** Bashkimi: forcat e rregullave (numra/data) mbeten; modeli mbush vetëm boshet. */
+function mergeLLM(draft: Json, filled: Record<string, string>, j: Json) {
+  const take = (k: string, ok: (v: unknown) => boolean) => {
+    if (filled[k]) return;
+    const v = j[k];
+    if (v === undefined || v === null || v === "") return;
+    if (!ok(v)) return;
+    draft[k] = v; filled[k] = "model";
+  };
+  take("kind", (v) => KINDS.includes(String(v)));
+  take("status", (v) => STATES.includes(String(v)));
+  take("currency_code", (v) => ["ALL", "EUR", "USD"].includes(String(v).toUpperCase()));
+  take("inv_num", (v) => /^[\w/.-]{1,24}$/.test(String(v)));
+  take("counterparty_name", (v) => String(v).trim().length > 2 && String(v).trim().length < 90);
+  take("counterparty_nipt", (v) => /^[A-Za-z0-9]{5,20}$/.test(String(v)));
+  take("note", (v) => String(v).length > 3 && String(v).length < 400);
+  take("total_wo_vat", (v) => (num(v) || 0) >= 0);
+  take("vat", (v) => (num(v) || 0) >= 0);
+  take("total", (v) => (num(v) || 0) >= 0);
+  take("date", (v) => isDate(String(v)));
+  take("pay_deadline", (v) => isDate(String(v)));
+  take("paid_at", (v) => isDate(String(v)));
+  if (j.paid === true && !filled.paid) { draft.paid = true; filled.paid = "model" }
+}
+
+/* ── pastrimi final para shkrimit (lista e mbyllur e fushave) ────────────────── */
+function sanitize(draftIn: Json): { d: Json; missing: string[]; danger: string | null; fixed: string[] } {
+  const draft = draftIn || {};
+  const d: Json = {}, fixed: string[] = [];
+  d.kind = KINDS.includes(String(draft.kind)) ? String(draft.kind) : "sale";
+  d.status = STATES.includes(String(draft.status)) ? String(draft.status) : "review";
+  d.source = "manual";
+  const inv = String(draft.inv_num || "").trim().replace(/[^\w./-]/g, "").slice(0, 24);
+  if (inv) d.inv_num = inv;
+  if (isDate(String(draft.date || ""))) d.date = String(draft.date);
+  const name = String(draft.counterparty_name || "").replace(/\s+/g, " ").trim().slice(0, 88);
+  if (name) d.counterparty_name = name;
+  const nipt = String(draft.counterparty_nipt || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 20);
+  if (nipt) d.counterparty_nipt = nipt;
+  d.country = ["AL", "XK", "MK", "ME", "RS", "GR"].includes(String(draft.country || "").toUpperCase()) ? String(draft.country).toUpperCase() : "AL";
+  d.currency_code = ["ALL", "EUR", "USD"].includes(String(draft.currency_code || "").toUpperCase()) ? String(draft.currency_code).toUpperCase() : "ALL";
+  let wo = num(draft.total_wo_vat), vat = num(draft.vat), tot = num(draft.total);
+  if (vat === null) vat = 0;
+  if (wo === null && tot !== null) { wo = r2(tot - (vat > 0 ? Math.min(vat, tot) : 0)); if (vat > 0 && tot > vat) fixed.push("pa TVSH u llogarit nga totali"); }
+  if (wo !== null) {
+    if (wo < 0) { wo = Math.abs(wo); fixed.push("shuma negative u mor si vlerë absolute") }
+    vat = Math.max(0, vat);
+    const need = r2(wo + vat);
+    // dokumenti ka check |pa_TVSH + TVSH - total| < 1 → totali ndjek gjithmonë mbledhjen
+    if (tot === null || Math.abs(tot - need) >= 1) {
+      if (tot !== null && Math.abs(tot - need) >= 1) fixed.push("totali u rregullua (pa TVSH + TVSH)");
+      tot = need;
+    }
+    d.total_wo_vat = r2(wo); d.vat = r2(vat); d.total = r2(tot);
+  } else if (tot !== null) {
+    // u tha vetëm totali: me TVSH e përmendur → zbret; pa të → gjithçka pa TVSH
+    const hasVat = vat !== null && vat > 0;
+    const wo2 = r2(hasVat ? tot / (1 + vat / tot) : tot);
+    d.total_wo_vat = wo2;
+    d.vat = r2(hasVat ? tot - wo2 : 0);
+    d.total = r2(tot);
+    fixed.push(hasVat ? "pa TVSH u llogarit nga totali" : "TVSH 0 (s'u përmend)");
+  }
+  if (draft.paid === true || draft.paid === "true") d.paid = true;
+  if (isDate(String(draft.paid_at || ""))) { d.paid_at = String(draft.paid_at); d.paid = true }
+  if (isDate(String(draft.pay_deadline || ""))) d.pay_deadline = String(draft.pay_deadline);
+  const note = String(draft.note || "").replace(/\s+/g, " ").trim().slice(0, 400);
+  if (note) d.note = note;
+  if (UUID_RE.test(String(draft.id || ""))) d.id = String(draft.id);
+  const cid = String(draft.company_id || "").trim();
+  if (UUID_RE.test(cid)) d.company_id = cid;
+  const items = Array.isArray(draft.items) ? (draft.items as Json[])
+    .filter((x) => x && typeof x === "object" && String((x as Json).name || "").trim())
+    .slice(0, 40)
+    .map((x) => ({ name: String(x.name).slice(0, 120), qty: num(x.qty), unit_price: num(x.unit_price), line_total: num(x.line_total) })) : [];
+  if (items.length) d.items = items;
+  const missing: string[] = [];
+  if (!d.inv_num) missing.push("numri i faturës (put_document e kërkon)");
+  if (!d.date) missing.push("data (issue_date, e detyrueshme)");
+  if (!d.counterparty_name) missing.push("emri i palës");
+  if (d.total_wo_vat === undefined) missing.push("shuma");
+  const danger = d.status === "rejected"
+    ? "Dokumenti do shënohej i refuzuar. A je i sigurt që dëshiron ta refuzosh?" : null;
+  return { d, missing, danger, fixed };
+}
+function fieldList(d: Json): Json[] {
+  const out: Json[] = [];
+  for (const k of ["kind", "status", "inv_num", "date", "counterparty_name", "counterparty_nipt", "total_wo_vat", "vat", "total", "currency_code", "paid", "paid_at", "pay_deadline", "note"]) {
+    const v = d[k];
+    if (v === undefined || v === "" || v === null) continue;
+    let show: unknown = v;
+    if (typeof v === "boolean") show = v ? "po" : "jo";
+    else if (typeof v === "number") show = money(v) + (d.currency_code === "ALL" ? " lekë" : " " + String(d.currency_code));
+    else if (k === "kind") show = kindSq(v);
+    else if (k === "status") show = stateSq(v);
+    else if (k === "date" || k === "paid_at" || k === "pay_deadline") show = sqDate(String(v));
+    out.push({ k, label: FIELD_LABEL[k] || k, value: show });
+  }
+  const items = Array.isArray(d.items) ? (d.items as Json[]) : [];
+  if (items.length) out.push({ k: "items", label: "Vijat", value: items.length + " vije: " + items.slice(0, 3).map((x) => String(x.name) + " × " + String(x.qty)).join(", ") });
+  return out;
+}
+function summaryOf(d: Json): string {
+  const head = d.kind === "expense" ? "Shpenzim" : d.kind === "purchase" ? "Faturë blerjeje" : "Faturë shitje";
+  const bits = [head + ' për "' + String(d.counterparty_name || "pa palë") + '"'];
+  if (d.inv_num) bits.push("numër " + d.inv_num);
+  if (d.date) bits.push("datë " + sqDate(String(d.date)));
+  if (d.total_wo_vat !== undefined) bits.push(money(num(d.total_wo_vat)) + " " + (d.currency_code === "ALL" ? "lekë" : String(d.currency_code)) + " pa TVSH");
+  if (num(d.vat)) bits.push("TVSH " + money(num(d.vat)));
+  if (d.total !== undefined) bits.push("total " + money(num(d.total)) + " " + (d.currency_code === "ALL" ? "lekë" : String(d.currency_code)));
+  bits.push("statusi " + stateSq(d.status));
+  if (d.paid) bits.push("e paguar");
+  if (d.pay_deadline) bits.push("me afat " + sqDate(String(d.pay_deadline)));
+  if (d.note) bits.push('shënim "' + String(d.note).slice(0, 80) + '"');
+  return bits.join(", ");
+}
+async function tokenOf(uid: string, d: Json): Promise<string> {
+  const canon = JSON.stringify(Object.keys(d).sort().reduce((a: Json, k) => { a[k] = d[k]; return a }, {} as Json));
+  try { return (await sha256Hex(new TextEncoder().encode(uid + "|" + canon).buffer)).slice(0, 16) } catch { return "pa-token" }
+}
+
+/* ── audit i asistentës + mbrojtje nga dërgimi i dyfishtë ───────────────────── */
+const DONE = new Map<string, { at: number; res: Json }>();
+function doneGet(k: string): Json | null {
+  const v = DONE.get(k);
+  if (!v) return null;
+  if (Date.now() - v.at > 15 * 60 * 1000) { DONE.delete(k); return null }
+  return v.res;
+}
+function doneSet(k: string, res: Json) {
+  if (DONE.size > 400) { const first = DONE.keys().next().value; if (first) DONE.delete(first) }
+  DONE.set(k, { at: Date.now(), res });
+}
+async function audit(sb: RestClient, uid: string, cid: string, action: string, payload: Json): Promise<string> {
+  const row = { actor: uid, company_id: cid, action, payload };
+  const a = await sb.from("audit_log").insert(row) as { error?: { message?: string } };
+  if (a.error) {
+    const b = await adminClient().from("audit_log").insert(row) as { error?: { message?: string } };
+    return b.error ? "refuzuar" : "ok(reserve)";
+  }
+  return "ok";
+}
+function pickCompany(caller: Caller, want: string): { cid: string | null; err: string | null } {
+  const ids = Object.keys(caller.roles);
+  if (want) return UUID_RE.test(want) ? { cid: want, err: null } : { cid: null, err: "company_id duhet të jetë uuid" };
+  if (ids.length === 1) return { cid: ids[0], err: null };
+  return { cid: null, err: "ke " + ids.length + " kompani anëtarësie — dërgo company_id që të mos hamendësoj" };
+}
+/* Pohimi i thjeshtë. Refuzimet janë jashtë qëllimisht: «jo», «anulo», «ndrysho» s'janë
+   leje për të shkruar — rruga e tyre është dega e redaktimit, jo ekzekutimi. */
+const AFFIRM = /^(po|po e|ok|ok2|keso|ashtu|1|nje|konfirmo|pohko|afato|yes|confirm)$/;
+
+async function handle(req: Request): Promise<Response> {
+  let caller: Caller;
+  try { caller = await authorize(req) } catch (e) {
+    const x = e as AuthError;
+    return json({ ok: false, rejected: (x && x.message ? String(x.message) : "autorizim i munguar").slice(0, 160) }, (x && x.status) || 401);
+  }
+  if (caller.isService || !caller.userId) return json({ ok: false, rejected: "veprimet me zë kërkojnë përdorues me sesion (jo cron/shërbës)" }, 403);
+  const uid = String(caller.userId);
+  const raw = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  let body: Json = {};
+  try { body = (await req.json()) as Json } catch { body = {} }
+  const op = s(body, "op", "whoami");
+  const pc = pickCompany(caller, s(body, "company_id"));
+  if (pc.err) return json({ ok: false, rejected: pc.err }, 400);
+  const cid = String(pc.cid);
+  const role = caller.roles[cid] || "";
+  const sb = userClient(raw);
+
+  if (op === "whoami") {
+    return json({
+      ok: true, role, owner: role === "owner", can_act: role === "owner",
+      gated_by: "roli owner në portë + writable_roles()/RLS në bazë",
+      companies: Object.keys(caller.roles).map((id) => ({ id, role: caller.roles[id] })),
+      writes: ["krijo dokument", "ndrysho dokument", "ndrysho statusin", "shëno pagesë"],
+      never: ["fshirje", "SQL i lirë", "shkrim pa konfirmim të shprehur"],
+    });
+  }
+  const today = todayOf(s(body, "today"));
+
+  if (op === "parse") {
+    const transcript = s(body, "transcript").slice(0, MAX_T);
+    if (transcript.trim().length < 4) return json({ ok: false, rejected: "nuk kuptova asgjë nga dëgjimi (transkript bosh)" }, 400);
+    const loc = parseLocal(transcript, today);
+    const draft: Json = { ...mergeBase(obj(body, "base"), loc.draft, loc.filled), company_id: cid };
+    let via = "lokal";
+    if (env("LLM_API_KEY")) {
+      const base = obj(body, "base");
+      const j = await llmAsk(SYS_ACT, "Sot: " + today + "\nTranskripti: " + transcript
+        + (Object.keys(base).length ? "\nDrafti ekzistues (bazë: ndrysho VETËM ç'thongjolla fjalimi): " + JSON.stringify(base) : ""));
+      if (j) { mergeLLM(draft, loc.filled, j); via = "lokal+model" }
+    }
+    const san = sanitize(draft);
+    let isEdit = !!san.d.id;
+    if (!isEdit && san.d.inv_num) {
+      const { data } = await sb.from("documents").select("id, updated_at, status").eq("company_id", cid).eq("inv_num", String(san.d.inv_num)).limit(1) as { data: Json[] | null };
+      const hit = (data || [])[0];
+      if (hit) { san.d.id = hit.id; san.d._ua = hit.updated_at; isEdit = true }
+    }
+    const changed: string[] = [];
+    const base0 = obj(body, "base");
+    for (const k of Object.keys(san.d)) {
+      if (k === "company_id" || k === "_ua") continue;
+      if (Object.keys(base0).length && String(base0[k] === undefined ? "" : base0[k]) === String(san.d[k] === undefined ? "" : san.d[k])) continue;
+      if (Object.keys(base0).length && !loc.filled[k] && san.d[k] === "" ) continue;
+      if (san.d[k] !== undefined && san.d[k] !== "" && san.d[k] !== null) changed.push(FIELD_LABEL[k] || k);
+    }
+    const res: Json = {
+      ok: true, via, action: isEdit ? "edit_document" : "create_document",
+      draft: san.d, fields: fieldList(san.d), filled: loc.filled, changed,
+      missing: san.missing, unclear: loc.unclear, skipped: loc.skipped,
+      fixed: san.fixed, danger: san.danger, confirm_required: true,
+      token: await tokenOf(uid, san.d), doc_id: san.d.id || null, transcript,
+      summary: summaryOf(san.d),
+      say: (isEdit ? "Do ta ndryshoja këtë:" : "Do të regjistroja këtë:") + " " + summaryOf(san.d) + ". A dëshiron ta konfirmosh?",
+      question: "A dëshiron ta konfirmosh?",
+    };
+    return json(res);
+  }
+
+  if (op === "execute") {
+    if (body.confirm !== true) return json({ ok: false, rejected: "pa konfirmim të shprehur — asgjë s'u shkrua" }, 403);
+    if (role !== "owner") return json({ ok: false, rejected: "veprimet me zë i takojnë vetëm Pronarit (roli yt: " + (role || "pa anësi") + ")" }, 403);
+    const ans = norm(s(body, "answer", "po"));
+    if (ans && !AFFIRM.test(ans)) return json({ ok: false, rejected: 'përgjigja "' + ans.slice(0, 24) + '" nuk është pohim i qartë' }, 400);
+    const san = sanitize(obj(body, "draft"));
+    if (san.missing.length) return json({ ok: false, rejected: "mungon: " + san.missing.join(", ") + " — drafti s'u dërgua" }, 400);
+    if (san.danger && body.ack !== true) return json({ ok: false, need_second: true, rejected: san.danger }, 200);
+    if (!san.d.id) delete san.d.id;
+    const mine = await tokenOf(uid, san.d);
+    const want = s(body, "token");
+    if (want && want !== mine) return json({ ok: false, rejected: "drafti ndryshoi pas konfirmimit — rishikoje para se të veproj" }, 409);
+    const dk = uid + "|" + mine;
+    const prev = doneGet(dk);
+    if (prev) return json({ ...prev, deduped: true });
+    const ua = s(obj(body, "draft"), "_ua") || null;
+    const rr = await sb.rpc("put_document", { p_doc: san.d, p_if_updated_at: ua }) as { data?: Json; error?: { message?: string; code?: string } };
+    if (rr.error) return json({ ok: false, rejected: "baza e refuzoi shkrimin (" + String(rr.error.message || rr.error.code || "gabim").replace(/[<>]/g, "").slice(0, 150) + ")" }, 400);
+    const out = rr.data || {};
+    if (out.conflict === true) return json({ ok: false, conflict: true, rejected: "dikush tjetër e redaktoi më parë — rifresko dhe riprovoni" }, 409);
+    const docId = String(out.id || san.d.id || "");
+    const g = await audit(sb, uid, cid, "assistant_voice_" + (san.d.id ? "edit" : "create"), {
+      transcript: s(body, "transcript").slice(0, 900), action: san.d.id ? "edit_document" : "create_document",
+      draft: san.d, confirmed: true, token: mine, via: s(body, "via", "portë"), answer: s(body, "answer", "buton"),
+      document_id: docId, skipped: Array.isArray(body.skipped) ? (body.skipped as Json[]) : [],
+    });
+    const res: Json = {
+      ok: true, id: docId, action: san.d.id ? "edit_document" : "create_document", status: san.d.status,
+      audit: g, conflict: false, fixed: san.fixed,
+      say: (san.d.id ? "Ndryshimi u regjistrua: " : "U regjistrua: ") + summaryOf(san.d)
+        + (g === "ok" || g === "ok(reserve)" ? " Veprimi ka gjurmë në audit_log." : " (Gjurma në audit_log u refuzua — kontrollo të drejtat.)"),
+      action_route: "inbox",
+    };
+    doneSet(dk, res);
+    return json(res);
+  }
+  return json({ ok: false, rejected: "op i panjohur: " + op + " (whoami|parse|execute)" }, 400);
+}
+
+Deno.serve((req: Request) => withCors(req, async (r) => {
+  try {
+    if (r.method === "GET") return json({ ok: true, fn: "nina-act", ops: ["whoami", "parse", "execute"], note: "vetëm POST; asnjë shkrim pa konfirmim" });
+    return await handle(r);
+  } catch (e) {
+    const x = e as { message?: string };
+    if (x instanceof AuthError) return json({ ok: false, rejected: String(x.message).slice(0, 160) }, x.status || 401);
+    /* Asnjë Postgres/SQL në trup: vetëm arsye e lexueshme + ndihmë konfigurimi. */
+    return json({ ok: false, rejected: "porta s'mundi të përfundojë: " + String(x && x.message || x).slice(0, 140), hint: "sekretet e nevojshme: SUPABASE_URL, SUPABASE_ANON_KEY (LLM_API_* janë opsionale)" }, 503);
+  }
+}));
