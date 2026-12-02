@@ -179,7 +179,7 @@ def main():
     st, p5 = parse(t05, base=dict(d2, total=144000.0, total_wo_vat=120000.0, vat=24000.0), extra={'answer': 'ndrysho totalin 90 mijë'})
     d5 = p5.get('draft') or {}
     rec('05 ndryshim i pjesshëm → pjesa tjetër ruhet', st == 200
-        and abs(float(d5.get('total_wo_vat') or 0) - 90000) < 1          /* shuma e thënë = baza */
+        and abs(float(d5.get('total_wo_vat') or 0) - 90000) < 1   # shuma e thënë = baza
         and abs(float(d5.get('total') or 0) - float(d5.get('total_wo_vat') or 0) - float(d5.get('vat') or 0)) < 1
         and d5.get('inv_num') == d2.get('inv_num') and d5.get('date') == d2.get('date')
         and d5.get('counterparty_name') == d2.get('counterparty_name'),
