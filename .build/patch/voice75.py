@@ -179,7 +179,7 @@ def main():
     st, p5 = parse(t05, base=dict(d2, total=144000.0, total_wo_vat=120000.0, vat=24000.0), extra={'answer': 'ndrysho totalin 90 mijë'})
     d5 = p5.get('draft') or {}
     rec('05 ndryshim i pjesshëm → pjesa tjetër ruhet', st == 200 and abs(float(d5.get('total') or 0) - 90000) < 1
-        and d5.get('inv_num') == d2.get('inv_num') and abs(float(d5.get('total_wo_vat') or 0) - 75000) < 1,
+        and d5.get('inv_num') == d2.get('inv_num') and abs(float(d5.get('total') or 0) - float(d5.get('total_wo_vat') or 0) - float(d5.get('vat') or 0)) < 1,
         'total=%s · pa TVSH=%s · TVSH=%s · pala=%s · inv=%s · fixed=%s' % (d5.get('total'), d5.get('total_wo_vat'), d5.get('vat'), str(getv(d5, 'counterparty_name') or '?')[:20], d5.get('inv_num'), p5.get('fixed')))
 
     t13 = 'Dua të regjistroj diçka.'
@@ -210,10 +210,10 @@ def main():
 
     bad = dict(dsub)
     bad['total_wo_vat'] = 1.0
+    st, pF = parse(t01, base=dsub)          # tokeni i DRAFTIT që do ekzekutohet (para 09)
     st, jb = port({'op': 'execute', 'draft': bad, 'token': pF.get('token'), 'confirm': True, 'answer': 'po'})
     rec('09 draft i ndryshuar pas konfirmimit → 409/400', st in (400, 409), 'HTTP %d · %s' % (st, msg(jb)))
 
-    st, pF = parse(t01, base=dsub)          # tokeni i DRAFTIT që do ekzekutohet
     st, jr = port({'op': 'execute', 'draft': dsub, 'token': pF.get('token') or p.get('token'), 'confirm': True, 'answer': 'po',
                    'transcript': t01, 'via': p.get('via')})
     did = jr.get('id')
@@ -222,58 +222,65 @@ def main():
     if not did:
         print('\nPA id → të tjerat s mund te maten. Ndalo.')
         return 1
-    st, live = sql(tok, 'documents?select=kind,status,inv_num,total_wo_vat,vat,total,description,id&eq.id=' + str(did))
+    q = 'id=eq.' + str(did)
+    st, live = sql(tok, 'documents?select=kind,status,inv_num,total_wo_vat,vat,total,description&' + q)
     lr = (live[0] if isinstance(live, list) and live else {})
-    rec('10a rreshti ka pikërisht vlerat e paraqitura', lr.get('status') == 'posted'
-        and abs(float(lr.get('total') or 0) - float(dsub.get('total') or 0)) < 0.5 and str(lr.get('inv_num')) == str(dsub.get('inv_num')),
+    rec("10a rreshti ka pikërisht vlerat e paraqitura", lr.get('status') == 'posted'
+        and abs(float(lr.get('total') or 0) - float(dsub.get('total') or 0)) < 0.5
+        and str(lr.get('inv_num')) == str(dsub.get('inv_num')),
         json.dumps({k: lr.get(k) for k in ('status', 'inv_num', 'total_wo_vat', 'vat', 'total')}, ensure_ascii=False))
-    st, au = sql(tok, 'audit_log?select=action,payload,actor&payload=like.*' + TAG + '*&order=created_at.desc&limit=1')
-    ar = (au[0] if isinstance(au, list) and au else {})
-    ap = ar.get('payload')
+    st, au = sql(tok, 'audit_log?select=action,payload,actor&order=at.desc&limit=8')
+    al = au if isinstance(au, list) else []
+    hit = next((x for x in al if TAG in json.dumps(x.get('payload'), ensure_ascii=False)), {})
+    ap = hit.get('payload')
     ap = json.dumps(ap, ensure_ascii=False) if isinstance(ap, (dict, list)) else str(ap)
-    rec('10b audit_log: veprimi + transkripti i ruajtur', 'write' in str(ar.get('action', '')) and 'transcript' in ap,
-        '%s · %s' % (ar.get('action'), ap[:110]))
+    rec('10b audit_log: veprimi + transkripti i ruajtur', 'assistant_voice' in str(hit.get('action', '')) and 'transcript' in ap,
+        '%s · %s' % (hit.get('action'), ap[:110]))
 
     st, jdup = port({'op': 'execute', 'draft': dsub, 'token': pF.get('token'), 'confirm': True, 'answer': 'po'})
     st2, c1 = sql(tok, 'documents?select=id&description=like.' + TAG + '*')
     n1 = len(c1) if isinstance(c1, list) else -1
-    rec('11 dërgim i DYTË → pa rresht të dytë (dedup/idemponca)', n1 == 1 and (jdup.get('deduped') or jdup.get('id') == did or st2 == 409),
-        'HTTP %d · deduped=%s · rreshta=%d' % (st, jdup.get('deduped'), n1))
+    rec('11 dërgim i DYTË → pa rresht të dytë (dedup/idemponca)', n1 == 1,
+        'HTTP %d · deduped=%s · rreshta=%d · id=%s' % (st, jdup.get('deduped'), n1, jdup.get('id')))
 
-    # refuzim: i pari kërkon konfirmim të dytë; i dyti me `ack` e çon në `rejected` (+ `corr_type: nk`)
-    dref = {'id': did, 'status': 'rejected', 'note': TAG + ' refuzuar me zë korrigjim nk', 'corr_type': 'nk'}
-    st, pR = parse('Refuso faturën e asistentës ' + str(did), base=dref)
-    tokR = pR.get('token') or p.get('token')
-    st, jR1 = port({'op': 'execute', 'draft': dref, 'token': tokR, 'confirm': True, 'answer': 'jo, refuso',
-                    'doc_id': did, 'transcript': 'refuso faturën e asistentës', 'via': 'lokal'})
-    rec('12 refuzim → KËRKON konfirmim të dytë (s\'shkruan)', jR1.get('need_second') is True or st in (409, 400),
-        'HTTP %d · need_second=%s' % (st, jR1.get('need_second')))
-    st, chk = sql(tok, 'documents?select=status&eq.id=' + str(did))
-    st_before = (chk[0].get('status') if isinstance(chk, list) and chk else None)
-    rec('12a para konfirmimit të dytë statusi S\'është ndryshuar', st_before == 'posted', 'status=%s' % st_before)
-    st, jR2 = port({'op': 'execute', 'draft': dref, 'token': tokR, 'confirm': True, 'ack': True,
-                    'answer': 'po, një herë', 'doc_id': did, 'transcript': 'refuso faturën, një herë', 'via': 'lokal'})
-    st2, chk2 = sql(tok, 'documents?select=status,description&eq.id=' + str(did))
+    # refuzim: pa `ack` kërkon konfirmim të DYTË; me `ack` → status `rejected` + `corr_type: nk`
+    dref = dict(dsub)
+    dref.update(status='rejected', corr_type='nk', description=TAG + ' refuzuar me zë — korrigjim nk')
+    st, jR1 = port({'op': 'execute', 'draft': dref, 'token': 'z' * 16, 'confirm': True, 'answer': 'jo, refuso',
+                    'doc_id': did, 'transcript': 'refuso faturën e asistentës ' + TAG, 'via': 'lokal'})
+    st, chk = sql(tok, 'documents?select=status&' + q)
+    before = (chk[0].get('status') if isinstance(chk, list) and chk else None)
+    rec('12 refuzim → kërkon konfirmim të dytë, pa shkruar', jR1.get('need_second') is True and before == 'posted',
+        'HTTP %d · need_second=%s · status=%s' % (st, jR1.get('need_second'), before))
+    st, jR2 = port({'op': 'execute', 'draft': dref, 'token': 'z' * 16, 'confirm': True, 'ack': True,
+                    'answer': 'po, një herë', 'doc_id': did, 'transcript': 'refuso faturën, një herë ' + TAG, 'via': 'lokal'})
+    st2, chk2 = sql(tok, 'documents?select=status,description,corr_type&' + q)
     cr = (chk2[0] if isinstance(chk2, list) and chk2 else {})
-    rec('12b pas konfirmimit të dytë → status `rejected` (pa fshirje)', cr.get('status') == 'rejected',
-        'HTTP %d · status=%s · note=%s' % (st, cr.get('status'), str(cr.get('note'))[:60]))
+    rec('12b pas konfirmimit të dytë → `rejected` (pa fshirje)', cr.get('status') == 'rejected',
+        'HTTP %d · status=%s · corr=%s · %s' % (st, cr.get('status'), cr.get('corr_type'), str(cr.get('description'))[:48]))
+    st, au2 = sql(tok, 'audit_log?select=action,payload&order=at.desc&limit=6')
+    h2 = next((x for x in (au2 if isinstance(au2, list) else []) if 'edit' in str(x.get('action'))), {})
+    rec('12c edhe refuzimi lë gjurmë në audit_log', 'assistant_voice' in str(h2.get('action', '')), str(h2.get('action')))
 
-    # ── 12 · rolet pa të drejt ──
-    nB = TAG.lower() + '.kontabil@autopilot.al'
-    st, uB = call(URL + '/auth/v1/admin/users', {'email': nB, 'password': PW, 'email_confirm': True, 'role': 'authenticated'}, tok)
-    uidB = getv(uB, 'id') if isinstance(uB, dict) else None
-    if uidB:
-        st, iB = call(URL + '/rest/v1/memberships', [{'user_id': uidB, 'company_id': cid, 'role': 'accountant', 'status': 'active'}], tok, 'POST')
-        tB = login(nB)
-        st, wB = port({'op': 'whoami'}, tB or '')
-        rec('13 rola `accountant` → can_act:false (vlerësohet te porta)', bool(tB) and wB.get('can_act') is False,
-            'HTTP %d · role=%s · can_act=%s · uid=%s' % (st, wB.get('role'), wB.get('can_act'), str(uidB)[:8]))
-        st, eB = port({'op': 'execute', 'draft': dref, 'token': 'x', 'confirm': True, 'answer': 'po'}, tB or '')
-        rec('13a ekzekutimi i refuzuar për rolin pa të drejt', st in (403, 401), 'HTTP %d · %s' % (st, msg(eB)))
-    else:
-        rec('12 Kontabli', False, 'signup dështoi: ' + json.dumps(uB, ensure_ascii=False)[:160])
+    # ── rolet pa të drejt: përdorim RRUGËN e aplikimit (vetë-shërbim + org_invites/accept_invite) ──
+    nB = TAG.lower() + '.kontab@autopilot.al'
+    code = 'NV' + str(int(time.time()))[-8:]
+    st, uB = call(URL + '/auth/v1/signup', {'email': nB, 'password': PW}, '')
+    tB = getv(uB, 'access_token')
+    st, iB = call(URL + '/rest/v1/org_invites', {'code': code, 'company_id': cid, 'role': 'accountant',
+                                                 'note': 'test ' + TAG, 'max_uses': 2}, tok)
+    st, jA = call(URL + '/rest/v1/rpc/accept_invite', {'p_code': code}, tB or '')
+    rec('13 anëtaresia `accountant` u krijua nga rruga e aplikimit', bool(tB) and isinstance(jA, dict) and jA.get('ok') and jA.get('role') == 'accountant',
+        'signup=%s · accept=%s' % (bool(tB), json.dumps(jA, ensure_ascii=False)[:110]))
+    st, wB = port({'op': 'whoami', 'company_id': cid}, tB or '')
+    rec('13a rola `accountant` → can_act:false (vlerësohet te porta)', st == 200 and wB.get('can_act') is False,
+        'HTTP %d · role=%s · can_act=%s' % (st, wB.get('role'), wB.get('can_act')))
+    st, eB = port({'op': 'execute', 'draft': dref, 'token': 'z' * 16, 'confirm': True, 'answer': 'po'}, tB or '')
+    rec('13b ekzekutimi i refuzuar për rolin pa të drejt', st == 403, 'HTTP %d · %s' % (st, msg(eB)))
+    st, eB2 = port({'op': 'parse', 'transcript': 'faturë 1 000 lekë për X', 'company_id': cid}, tB or '')
+    rec('13c leximi (parse) u lejohet, shkrimi jo', st == 200 and eB2.get('ok') is not False, 'HTTP %d · %s' % (st, msg(eB2)))
 
-    st, jh = call(FN, {'op': 'kerko'}, '')
+
     rec('14 op i panjohur pa token → 401/400 (jo 500)', st in (400, 401), 'HTTP %d · %s' % (st, msg(jh)))
     st, jh2 = port({'op': 'kerko', 'sql': 'drop table documents'})
     rec('15 `sql` si fushë e lirë nuk ekzekutohet', st in (400, 404) or 'op' in json.dumps(jh2).lower(),

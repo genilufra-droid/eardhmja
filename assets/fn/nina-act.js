@@ -1088,6 +1088,14 @@ function sanitize(draftIn) {
         d.note = note;
     if (UUID_RE.test(String(draft.id || "")))
         d.id = String(draft.id);
+    /* Korrigjimi fiskal ekziston vërtet në regjistër (`corr_type`, `corr_of`) — kalohet
+       vetëm si etiketë e sigurt, sepse `put_document` i merr (0014:91). Pa to, një
+       refuzim do të shkruante statusin pa treguar se dokumenti u zëvendësua. */
+    const ct = String(draft.corr_type || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
+    if (ct)
+        d.corr_type = ct;
+    if (UUID_RE.test(String(draft.corr_of || "")))
+        d.corr_of = String(draft.corr_of);
     const cid = String(draft.company_id || "").trim();
     if (UUID_RE.test(cid))
         d.company_id = cid;
