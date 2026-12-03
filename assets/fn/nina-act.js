@@ -1091,8 +1091,10 @@ function sanitize(draftIn) {
     /* Korrigjimi fiskal ekziston vërtet në regjistër (`corr_type`, `corr_of`) — kalohet
        vetëm si etiketë e sigurt, sepse `put_document` i merr (0014:91). Pa to, një
        refuzim do të shkruante statusin pa treguar se dokumenti u zëvendësua. */
-    const ct = String(draft.corr_type || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
-    if (ct)
+    /* Regjistri lejon VETËM `nk` | `nd` me shkronja të vogla (documents_corr_type_check,
+       e matur 2026-11-26: `NK` kthente 400) → normalizojmë në bashkësinë e lejuar. */
+    const ct = String(draft.corr_type || "").toLowerCase().replace(/[^a-z]/g, "");
+    if (ct === "nk" || ct === "nd")
         d.corr_type = ct;
     if (UUID_RE.test(String(draft.corr_of || "")))
         d.corr_of = String(draft.corr_of);

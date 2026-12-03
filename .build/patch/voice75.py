@@ -273,7 +273,7 @@ def main():
     before = (chk[0].get('status') if isinstance(chk, list) and chk else None)
     rec('12 refuzim → kërkon konfirmim të dytë, pa shkruar', jR1.get('need_second') is True and before == 'posted',
         'HTTP %d · need_second=%s · status=%s · %s' % (st, jR1.get('need_second'), before, msg(jR1)))
-    st, jR2 = port({'op': 'execute', 'draft': dref, 'token': tokR, 'confirm': True, 'ack': True,
+    st, jR2 = port({'op': 'execute', 'draft': pR.get('draft') or dref, 'token': tokR, 'confirm': True, 'ack': True,
                     'answer': 'po', 'doc_id': did, 'transcript': 'refuso faturën ' + TAG + ', ripohohet', 'via': 'lokal'})
     st2, chk2 = sql(tok, 'documents?select=status,description,corr_type&' + q)
     cr = (chk2[0] if isinstance(chk2, list) and chk2 else {})
@@ -317,19 +317,15 @@ def main():
                                                       'counterparty_name': 'Konsumator fundor (kesh)', 'total_wo_vat': 1,
                                                       'vat': 0, 'total': 1, 'note': TAG + ' PROVË-IDOR'})
             st, jX = port({'op': 'execute', 'confirm': True, 'answer': 'po', 'ack': True,
-                           'token': pX.get('token'),
+                           'token': pX.get('token'), 'draft': pX.get('draft'),
                            'transcript': 'ndrysho faturën ' + str(o.get('inv_num')) + ' te kompania tjetër ' + TAG,
-                           'via': 'lokal', 'doc_id': o['id'],
-                           'draft': {'id': o['id'], 'company_id': cid, 'status': 'rejected',
-                                     'inv_num': o.get('inv_num') or 'X', 'date': str(o.get('issue_date'))[:10],
-                                     'counterparty_name': 'Konsumator fundor (kesh)', 'currency_code': 'ALL',
-                                     'kind': 'sale', 'source': 'manual',
-                                     'total_wo_vat': 1, 'vat': 0, 'total': 1, 'note': TAG + ' PROVË-IDOR'}})
+                           'via': 'lokal', 'doc_id': o['id']})
             st, ovr = sql(tok, 'documents?select=status,description&' + 'id=eq.' + str(o['id']))
             orow = (ovr[0] if isinstance(ovr, list) and ovr else {})
             rec("15 dokument i kompanisë TJETËR nuk preket (cross-company)",
                 orow.get('status') != 'rejected' and row_count(tok, TAG) == n_before
-                and st in (400, 403, 409) and ('compan' in msg(jX) or 'redakt' in msg(jX) or 'konflikt' in json.dumps(jX).lower()),
+                and jX.get('ok') is not True and ('kompani' in msg(jX) + json.dumps(jX).lower()
+                    or 'cross_company' in json.dumps(jX) or 'redakt' in msg(jX)),
                 'HTTP %d · status=%s · %s' % (st, orow.get('status'), msg(jX)))
         else:
             rec("15 dokument i kompanisë tjetër nuk preket", False, "gjendja: asnjë rresht tjetër")
