@@ -253,13 +253,17 @@ def main():
     st2, c1 = sql(tok, 'documents?select=id&description=like.' + TAG + '*')
     n1 = len(c1) if isinstance(c1, list) else -1
     rec('11 dërgim i DYTË → pa rresht të dytë (dedup/idemponca)', n1 == 1,
-        'HTTP %d · deduped=%s · rreshta=%d · id=%s' % (st, jdup.get('deduped'), n1, jdup.get('id')))
+        'HTTP %d · deduped=%s · conflict=%s · rreshta=%d · id=%s'
+        % (st, jdup.get('deduped'), jdup.get('conflict'), n1, jdup.get('id')))
+
+    st, c0 = sql(tok, 'documents?select=id&' + q)
+    rec("11a rreshti ekziston ende (s'u fshi)", isinstance(c0, list) and len(c0) == 1, json.dumps(c0, ensure_ascii=False)[:80])
 
     # refuzim: pa `ack` kërkon konfirmim të DYTË; me `ack` → status `rejected` + `corr_type: nk`
     dref = dict(dsub)
     dref.update(status='rejected', corr_type='nk', description=TAG + ' refuzuar me zë — korrigjim nk')
-    st, pR = parse('Fatura ' + str(did), base=dref)
-    tokR = pR.get('token') or 'z' * 16
+    st, pR = parse('Fatura ' + str(dsub.get('inv_num')), base=dref)
+    tokR = pR.get('token') or 'z' * 16   # tokeni i VËRTETË i draftit të refuzimit
     # shënim: `answer` duhet të jetë POHIM i qartë — «jo, refuso» është përgjigje e
     # degës së redaktimit (UI e dërgon atje, jo te execute); porta e refuzon qëllimisht
     # (roja kundër pëlqimit të lexuar gabim nga goja). Këtu matet vetë konfirmimi i dytë.
@@ -270,14 +274,17 @@ def main():
     rec('12 refuzim → kërkon konfirmim të dytë, pa shkruar', jR1.get('need_second') is True and before == 'posted',
         'HTTP %d · need_second=%s · status=%s · %s' % (st, jR1.get('need_second'), before, msg(jR1)))
     st, jR2 = port({'op': 'execute', 'draft': dref, 'token': tokR, 'confirm': True, 'ack': True,
-                    'answer': 'po', 'doc_id': did, 'transcript': 'refuso faturën, një herë ' + TAG, 'via': 'lokal'})
+                    'answer': 'po', 'doc_id': did, 'transcript': 'refuso faturën ' + TAG + ', ripohohet', 'via': 'lokal'})
     st2, chk2 = sql(tok, 'documents?select=status,description,corr_type&' + q)
     cr = (chk2[0] if isinstance(chk2, list) and chk2 else {})
     rec('12b pas konfirmimit të dytë → `rejected` (pa fshirje)', cr.get('status') == 'rejected',
         'HTTP %d · status=%s · corr=%s · %s · %s' % (st, cr.get('status'), cr.get('corr_type'), str(cr.get('description'))[:36], msg(jR2)))
-    st, au2 = sql(tok, 'audit_log?select=action,payload&order=at.desc&limit=6')
-    h2 = next((x for x in (au2 if isinstance(au2, list) else []) if 'edit' in str(x.get('action'))), {})
-    rec('12c edhe refuzimi lë gjurmë në audit_log', 'assistant_voice' in str(h2.get('action', '')), str(h2.get('action')))
+    st, au2 = sql(tok, 'audit_log?select=action,payload,at&order=at.desc&limit=10')
+    a2 = (au2 if isinstance(au2, list) else [])
+    h2 = next((x for x in a2 if 'assistant_voice' in str(x.get('action'))), {})
+    h2p = json.dumps(h2.get('payload'), ensure_ascii=False) if h2 else ''
+    rec('12c edhe refuzimi lë gjurmë në audit_log (edit)', 'assistant_voice' in str(h2.get('action', ''))
+        and 'edit_document' in h2p, 'actions=%s' % ','.join(str(x.get('action')) for x in a2[:4]))
 
     # ── rolet pa të drejt: përdorim RRUGËN e aplikimit (vetë-shërbim + org_invites/accept_invite) ──
     nB = TAG.lower() + '.kontab@autopilot.al'
@@ -305,16 +312,24 @@ def main():
         o = (od[0] if isinstance(od, list) and od else {})
         if o.get('id'):
             n_before = row_count(tok, TAG)
+            st, pX = parse('Ndrysho faturën ' + str(o.get('inv_num')), base={'id': o['id'], 'status': 'rejected',
+                                                      'inv_num': o.get('inv_num') or 'X', 'date': str(o.get('issue_date'))[:10],
+                                                      'counterparty_name': 'Konsumator fundor (kesh)', 'total_wo_vat': 1,
+                                                      'vat': 0, 'total': 1, 'note': TAG + ' PROVË-IDOR'})
             st, jX = port({'op': 'execute', 'confirm': True, 'answer': 'po', 'ack': True,
+                           'token': pX.get('token'),
                            'transcript': 'ndrysho faturën ' + str(o.get('inv_num')) + ' te kompania tjetër ' + TAG,
                            'via': 'lokal', 'doc_id': o['id'],
-                           'draft': {'id': o['id'], 'status': 'rejected', 'inv_num': o.get('inv_num') or 'X',
-                                     'date': str(o.get('issue_date'))[:10], 'counterparty_name': 'Konsumator fundor (kesh)',
+                           'draft': {'id': o['id'], 'company_id': cid, 'status': 'rejected',
+                                     'inv_num': o.get('inv_num') or 'X', 'date': str(o.get('issue_date'))[:10],
+                                     'counterparty_name': 'Konsumator fundor (kesh)', 'currency_code': 'ALL',
+                                     'kind': 'sale', 'source': 'manual',
                                      'total_wo_vat': 1, 'vat': 0, 'total': 1, 'note': TAG + ' PROVË-IDOR'}})
             st, ovr = sql(tok, 'documents?select=status,description&' + 'id=eq.' + str(o['id']))
             orow = (ovr[0] if isinstance(ovr, list) and ovr else {})
             rec("15 dokument i kompanisë TJETËR nuk preket (cross-company)",
-                st in (400, 403, 409) and orow.get('status') != 'rejected' and row_count(tok, TAG) == n_before,
+                orow.get('status') != 'rejected' and row_count(tok, TAG) == n_before
+                and st in (400, 403, 409) and ('compan' in msg(jX) or 'redakt' in msg(jX) or 'konflikt' in json.dumps(jX).lower()),
                 'HTTP %d · status=%s · %s' % (st, orow.get('status'), msg(jX)))
         else:
             rec("15 dokument i kompanisë tjetër nuk preket", False, "gjendja: asnjë rresht tjetër")
@@ -323,9 +338,7 @@ def main():
 
     st, jh = call(FN, {'op': 'kerko'}, '')        # pa token, op i panjohur
     rec('14 op i panjohur pa token → 401/400 (jo 500)', st in (400, 401), 'HTTP %d · %s' % (st, msg(jh)))
-    st, cr0 = sql(tok, 'documents?select=status&' + q)
-    rec("14a rreshti i testit s'u fshi kurrë (vetëm status)", (cr0[0].get('status') if isinstance(cr0, list) and cr0 else None) == 'rejected',
-        json.dumps(cr0, ensure_ascii=False)[:90])
+
     st, jh2 = port({'op': 'kerko', 'sql': 'drop table documents'})
     rec('15 `sql` si fushë e lirë nuk ekzekutohet', st in (400, 404) or 'op' in json.dumps(jh2).lower(),
         'HTTP %d · %s' % (st, json.dumps(jh2, ensure_ascii=False)[:110]))

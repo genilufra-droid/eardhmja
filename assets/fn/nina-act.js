@@ -1177,8 +1177,14 @@ function summaryOf(d) {
         bits.push('shënim "' + String(d.note).slice(0, 80) + '"');
     return bits.join(", ");
 }
+/* Fusha që s'kanë rëndësi për konfirmimin: `corr_type`/`replace_items` i vendos
+   vetë porta (ose klienti pas korrigjimit) dhe `parse` s'mund t'i kthejë kurrë,
+   prandaj një draft me to nuk duhet të dështojë me "drafti ndryshoi" (i matur
+   live 2026-11-26: refuzimi me `corr_type: nk` merrte 409 para se të shkruante). */
+const TOKEN_SKIP = ["corr_type", "corr_of", "replace_items", "_ua", "company_id"];
 async function tokenOf(uid, d) {
-    const canon = JSON.stringify(Object.keys(d).sort().reduce((a, k) => { a[k] = d[k]; return a; }, {}));
+    const canon = JSON.stringify(Object.keys(d).filter((k) => !TOKEN_SKIP.includes(k)).sort()
+        .reduce((a, k) => { a[k] = d[k]; return a; }, {}));
     try {
         return (await sha256Hex(new TextEncoder().encode(uid + "|" + canon).buffer)).slice(0, 16);
     }
@@ -1376,6 +1382,19 @@ async function handle(req) {
         const prev = doneGet(dk);
         if (prev)
             return json({ ...prev, deduped: true });
+        /* Idempotenca e Qëndrueshme: `DONE` është hartë brenda izoles (fshihet në
+           ç'do rinizim), prandaj dy dërgesa pas njëra-tjetrës mund të krijonin dy
+           fatura me të njëjtin numër (e matur live 2026-11-26: rreshta=2). Numri i
+           faturës është unik në kompani → kontroll këtu, jo në kujtesë. */
+        if (!san.d.id && san.d.inv_num) {
+            const { data: dup } = await sb.from("documents").select("id, inv_num, updated_at, status")
+                .eq("company_id", cid).eq("inv_num", String(san.d.inv_num)).limit(1);
+            const hit = (dup || [])[0];
+            if (hit)
+                return json({ ok: false, conflict: true, existing_id: hit.id,
+                    rejected: 'numri "' + san.d.inv_num + '" ekziston tashmë (statusi ' + String(hit.status || "—")
+                        + ') — si ndryshim duhet hapur nga ekrani, si të ri ndrysho numrin', }, 409);
+        }
         const ua = s(obj(body, "draft"), "_ua") || null;
         const rr = await sb.rpc("put_document", { p_doc: san.d, p_if_updated_at: ua });
         if (rr.error)
