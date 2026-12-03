@@ -1106,14 +1106,27 @@ function sanitize(draftIn) {
     if (items.length)
         d.items = items;
     const missing = [];
-    if (!d.inv_num)
-        missing.push("numri i faturës (put_document e kërkon)");
-    if (!d.date)
-        missing.push("data (issue_date, e detyrueshme)");
-    if (!d.counterparty_name)
-        missing.push("emri i palës");
-    if (d.total_wo_vat === undefined)
-        missing.push("shuma");
+    if (d.id) {
+        /* Ndryshim (patch): `put_document` shkruan `coalesce(excluded.x, d.x)` — fusha që
+           s'përmendet ruhet nga rreshti, prandaj redaktimi i statusit/shënimit s'duhet të
+           kërkojë ripërsëritjen e numrit, datës dhe shumës (e matur live 2026-11-26:
+           «refuso faturën X» bllokohej me «mungon: numri i faturës»). Kërkohet vetëm që
+           ndryshimi të ekzistojë dhe të mos shuhet dokumenti pa konfirmim të dytë. */
+        if (Object.keys(d).length <= 2)
+            missing.push("asnjë ndryshim s'u tha");
+        if (!d.status)
+            d.status = "review";
+    }
+    else {
+        if (!d.inv_num)
+            missing.push("numri i faturës (put_document e kërkon)");
+        if (!d.date)
+            missing.push("data (issue_date, e detyrueshme)");
+        if (!d.counterparty_name)
+            missing.push("emri i palës");
+        if (d.total_wo_vat === undefined)
+            missing.push("shuma");
+    }
     const danger = d.status === "rejected"
         ? "Dokumenti do shënohej i refuzuar. A je i sigurt që dëshiron ta refuzosh?" : null;
     return { d, missing, danger, fixed };
