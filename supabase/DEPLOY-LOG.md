@@ -2859,3 +2859,41 @@ artefakt 47 520 B `a123f38e5c17`) · `nina-talk` **v28** (pin
 rikusin artefaktin sipas URL-së (pin i ri = refresh i garantuar).
 Pas matjes live: sqlbind **13/13** (dy pyetje të reja), nina-probe 21/21, vcheck 0,
 live-probe 15/15 · 0 gabime, proto-test 644/644 (+3 roje: plani #19, tiraneNow, planRoute).
+
+## 75 · 2026-12-02/03 — Nina Live: dritarja me zë bëri veprime reale + një vrimë sigurie u mbyll
+Kërkesa: asistent zë+vizual si Axhenda, pa rindërtuar hyrjen/DB/rolet — 21 pika pranimi,
+katër vendime: (1) dokumentet krijohen dhe ndryshohen vetëm me `put_document`, (2) vetëm
+`owner`, (3) buton mikrofoni + VAD që mbyvet, (4) PA FSHIRJE kurrë + gjithmonë konfirmim i dytë;
+plus: porta thotë PËR CILËN kompani vepron (kurrë pa e emërtuar).
+
+· **Porta** `nina-act` (e re): `parse` (dialog local pa LLM kur `NINA_ACT_LLM=off`) →
+  `execute` me token + konfirmim; `danger` (refuzim) kërkon `ack:true` — roja e `danger`-it
+  vendoset MBI konfliktin e `updated_at` që konfirmimi i dytë të mos përpinë kurrë;
+  `whoami` lexon para portës `pickCompany`; `say`-i prefixohet «<Kompania> · …».
+· **UI** (`nv.js`/`nv.css` të spjekuara në `index.html`, 9 618 rreshta): mikrofon +
+  transkript i gjallë + kartelë konfirmimi; `nvCo()` → `defCo()` e faqes.
+· **MIGRIM 0017** (`0017_put_document_company_guard.sql`, aplikuar si
+  `20261203060952`): provë IDOR e MATUR — me JWT-në e `arjan.lala` porta shkroi mbi
+  dokumentin e Green Life-s (`287/2026`) nën kontekstin e LALA-s (HTTP 200!).
+  Trupi i gjallë (marrë me `pg_get_functiondef`, JO nga 0014) + roja: kur `p_doc->>'id'`
+  ekziston, lexohet gjithmonë rreshti; `v_row->>'company_id' <> v_comp` →
+  `{ok:false, conflict:true, reason:'cross_company'}`; edhe kontrolli i `updated_at`
+  bëhet i pashmangshëm (ishte vetëm brenda `p_if_updated_at`). Provë pas fix-it: i
+  njëjti sulm → refuzuar, rreshti i pandryshuar. Testi **15** e mat këtë live.
+· **Rikthimi i dëmit**: `287/2026` (`8792d3d4-…`) → `posted · 1 180/236/1 416 ·
+  ACT 9bac1a00 · WH 9be92600 · Konsumator fundor (kesh) · 2026-11-26`, përmasa sipas
+  `audit_log doc.put 2026-11-29T00:26:47Z (items:1, sum_items:1416.00)`; vijë-elementi
+  nuk rikthehet — DB nuk ruan asnjë burim rreshtash (sync_runs/extraction_runs/export_log
+  bosh); palët qesh me motrat 286/293 (CASH). Pala e testit u shënua
+  «Provat e sigurisë (test, pa dokumente)» — s'u fshi (parimi pa fshirje).
+· **Defekte të portës që shti baterie live** (jo testin): `sanitize` kërkonte fushat e
+  KRIJIMIT edhe për patch (refuzimi vdiste me «mungon numri i faturës») → tani degë
+  patch/create; `corr_type`-i uppercase shkaktonte 400 (check: `nk|nd`) → normalizohet;
+  dedup-i ishte vetëm hartë izoleje → tani kontroll `inv_num` në dokumente (409 nëse
+  ekziston); tokeni ndryshonte nga fusha që `parse` s'i kthen kurrë → `TOKEN_SKIP`.
+· **Deploy**: `nina-act` **v10** (pin `bab6cfbe0c90c358acce6d6060d667d28cf10f5c`,
+  artefakt 70 622 B `971d460c0cb9`) · faqja publike **identike me HEAD**
+  (790 197 bait `57ff80a38e3e` — Nina Live është ONLINE).
+Pas matjes live: **VOICE75 · 35 pika · 35 ✓ · 0 ✗** (shkrimi real, 403 pa konfirmim,
+409 token, 401 pa JWT, rolet `accountant`, cross-company, SQL e lirë s'ekzekutohet) ·
+ACT-EVAL 17/17 · proto-test 659/659 · typecheck OK · check_migrations 378 pohime · 0 gabime.
