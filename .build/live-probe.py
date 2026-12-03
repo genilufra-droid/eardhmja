@@ -25,11 +25,12 @@ def _pwlibs_fix():
         for d in glob.glob(os.path.join(base, '**', 'lib*'), recursive=True):
             if not os.path.isdir(d):
                 continue
-            for f in glob.glob(os.path.join(d, '*.so.*.*')):
+            for f in (glob.glob(os.path.join(d, '*.so.*.*'))
+                       + glob.glob(os.path.join(d, '*', '*.so.*.*'))):
                 m = re.match(r'^(lib.*?)\.so\.(\d+)', os.path.basename(f))
                 if not m:
                     continue
-                link = os.path.join(d, m.group(1) + '.so.' + m.group(2))
+                link = os.path.join(os.path.dirname(f), m.group(1) + '.so.' + m.group(2))
                 if not os.path.exists(link):
                     try:
                         os.symlink(os.path.basename(f), link)
